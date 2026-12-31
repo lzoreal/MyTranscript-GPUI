@@ -114,6 +114,12 @@ fun ExSearchView(
         delay(SEARCH_ONLINE_DEBOUNCE_MS)
         send(ExIntent.SearchOnline(q))
     }
+    // 音乐走 music-home 插件跨来源检索，与在线目录同样的输入防抖。
+    LaunchedEffect(q, state.searchMusicMatched) {
+        if (q.isEmpty() || state.searchMusicMatched) return@LaunchedEffect
+        delay(SEARCH_ONLINE_DEBOUNCE_MS)
+        send(ExIntent.SearchMusic(q))
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -148,7 +154,7 @@ fun ExSearchView(
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     if (state.searchQuery.isEmpty()) {
-                        ExText("搜索节目、单集、电台", size = 16.sp, weight = FontWeight.Bold, color = p.onSurfaceVariant)
+                        ExText("搜索节目、单集、电台、音乐", size = 16.sp, weight = FontWeight.Bold, color = p.onSurfaceVariant)
                     }
                     BasicTextField(
                         value = state.searchQuery,
@@ -161,7 +167,7 @@ fun ExSearchView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
-                            .semantics { contentDescription = "搜索节目、单集、电台" },
+                            .semantics { contentDescription = "搜索节目、单集、电台、音乐" },
                     )
                 }
                 AnimatedVisibility(
@@ -320,7 +326,7 @@ private fun SearchResultList(
             emptyList()
         }
         val stationsVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Radio) state.searchStations else emptyList()
-        val onlineRaw = if (scope == ExSearchScope.All || scope == ExSearchScope.Online) state.searchOnlineHits else emptyList()
+        val onlineRaw = if (scope == ExSearchScope.All || scope == ExSearchScope.Online) state.searchOnline.hits else emptyList()
         // 「全部」里本地已订阅节目优先：在线目录中同名节目不再重复列一遍（切到「在线」仍可看原始目录结果）。
         val onlineVisible = if (scope == ExSearchScope.All) {
             val subscribed = state.searchShows.map { it.name.trim().lowercase() }.toSet()
@@ -330,9 +336,14 @@ private fun SearchResultList(
         }
         val transcriptVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) state.searchTranscriptHits else emptyList()
         val transcriptLoading = (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) && state.searchTranscriptLoading
+        val musicRaw = if (scope == ExSearchScope.All || scope == ExSearchScope.Music) state.searchMusic.hits else emptyList()
+        // 「全部」只露前 5 首，避免音乐结果把播客/单集/电台结果挤出首屏；切到「音乐」看全部。
+        val musicVisible = if (scope == ExSearchScope.All) musicRaw.take(5) else musicRaw
+        val musicWaiting = state.searchMusicWaiting
+        val musicError = state.searchMusic.error
         val localEmpty = showsVisible.isEmpty() && episodesVisible.isEmpty() && stationsVisible.isEmpty()
         val onlineWaiting = state.searchOnlineWaiting
-        val onlineError = state.searchOnlineError
+        val onlineError = state.searchOnline.error
 
         items(showsVisible, key = { "show:${it.id}" }, contentType = { "show" }) { card ->
             SearchHitRow(
@@ -380,6 +391,36 @@ private fun SearchResultList(
                 },
             )
         }
+        if ((scope == ExSearchScope.All || scope == ExSearchScope.Music) && musicVisible.isNotEmpty()) {
+            item(key = "music-label", contentType = "label") { SearchSectionLabel("音乐") }
+        }
+        if ((scope == ExSearchScope.All || scope == ExSearchScope.Music) && musicWaiting && musicVisible.isEmpty() && (scope == ExSearchScope.Music || localEmpty)) {
+            item(key = "music-loading", contentType = "status") { SearchStatus("正在搜索音乐…") }
+        } else if ((scope == ExSearchScope.All || scope == ExSearchScope.Music) && musicError != null && musicVisible.isEmpty() && (scope == ExSearchScope.Music || localEmpty)) {
+            item(key = "music-error", contentType = "status") { SearchStatus(musicError) }
+        }
+        items(musicVisible, key = { "music:${it.key}" }, contentType = { "music" }) { hit ->
+            MusicHitRow(
+                hit = hit,
+                onClick = { send(ExIntent.PlayMusicSearchHit(hit.key)) },
+                modifier = exAnimateItem(),
+            )
+        }
+        if (scope == ExSearchScope.All && musicRaw.size > musicVisible.size) {
+            item(key = "music-more", contentType = "status") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .exClick(onClick = { send(ExIntent.SearchScope(ExSearchScope.Music)) }, pressScale = 0.98f, highlight = 0.04f)
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExText("全部 ${musicRaw.size} 首音乐", size = 12.5.sp, weight = FontWeight.SemiBold, color = p.primary)
+                }
+            }
+        }
         if ((scope == ExSearchScope.All || scope == ExSearchScope.Episodes) && (transcriptVisible.isNotEmpty() || transcriptLoading)) {
             item(key = "transcript-label", contentType = "label") { SearchSectionLabel("文字稿") }
         }
@@ -409,9 +450,13 @@ private fun SearchResultList(
                 modifier = exAnimateItem(),
             )
         }
-        val allEmpty = localEmpty && transcriptVisible.isEmpty() && !transcriptLoading && onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
+        val musicBlocking = musicVisible.isEmpty() && (musicWaiting || musicError != null)
+        val allEmpty = localEmpty && transcriptVisible.isEmpty() && !transcriptLoading &&
+            onlineVisible.isEmpty() && !onlineWaiting && onlineError == null &&
+            musicVisible.isEmpty() && !musicWaiting && musicError == null
         val emptyInScope = when (scope) {
             ExSearchScope.Online -> onlineVisible.isEmpty() && !onlineWaiting && onlineError == null
+            ExSearchScope.Music -> musicVisible.isEmpty() && !musicBlocking
             ExSearchScope.All -> allEmpty
             ExSearchScope.Episodes -> localEmpty && transcriptVisible.isEmpty() && !transcriptLoading
             else -> localEmpty
@@ -424,8 +469,9 @@ private fun SearchResultList(
                     val episodeCount = (state.searchEpisodeHits ?: state.searchResults).size +
                         state.searchTranscriptHits.size
                     val stationCount = state.searchStations.size
-                    val onlineCount = state.searchOnlineHits.size
-                    if (scope != ExSearchScope.All && (showCount + episodeCount + stationCount + onlineCount) > 0) {
+                    val onlineCount = state.searchOnline.hits.size
+                    val musicCount = state.searchMusic.hits.size
+                    if (scope != ExSearchScope.All && (showCount + episodeCount + stationCount + onlineCount + musicCount) > 0) {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -442,6 +488,9 @@ private fun SearchResultList(
                             }
                             if (onlineCount > 0 && scope != ExSearchScope.Online && onlineVisible.isEmpty()) {
                                 ExChip(text = "在线节目 $onlineCount", onClick = { send(ExIntent.SearchScope(ExSearchScope.Online)) }, height = 32.dp)
+                            }
+                            if (musicCount > 0 && scope != ExSearchScope.Music && musicVisible.isEmpty()) {
+                                ExChip(text = "音乐 $musicCount", onClick = { send(ExIntent.SearchScope(ExSearchScope.Music)) }, height = 32.dp)
                             }
                             ExChip(text = "全部", onClick = { send(ExIntent.SearchScope(ExSearchScope.All)) }, height = 32.dp)
                         }
@@ -653,6 +702,68 @@ private fun SearchHitRow(
             }
         }
         ExText(text = tag, size = 11.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceFaint, maxLines = 1)
+    }
+}
+
+/** 音乐搜索命中行：专辑封面 + 标题 + 歌手/专辑/时长 + 来源标签；点按起播该曲。 */
+@Composable
+private fun MusicHitRow(
+    hit: ExMusicHit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    val duration = if (hit.duration > 0) "${hit.duration / 60}:${(hit.duration % 60).toString().padStart(2, '0')}" else ""
+    val meta = listOf(hit.artist, hit.album, duration).filter { it.isNotBlank() }.joinToString(" · ")
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .exClick(onClick = onClick, pressScale = 0.985f, highlight = 0.04f)
+            .padding(horizontal = 2.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        MusicHitArt(hit)
+        Column(Modifier.weight(1f)) {
+            ExText(text = hit.title, size = 13.sp, weight = FontWeight.SemiBold, maxLines = 2, lineHeight = 18.sp)
+            if (meta.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                ExText(text = meta, size = 11.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant, maxLines = 1)
+            }
+        }
+        ExText(text = hit.providerLabel, size = 11.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceFaint, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MusicHitArt(hit: ExMusicHit) {
+    val p = exPalette()
+    val loader = LocalExpressiveArtwork.current
+    val art by produceState<ImageBitmap?>(initialValue = null, key1 = hit.coverUrl) {
+        value = if (hit.coverUrl.isBlank()) null else runCatching { loader.load(hit.coverUrl) }.getOrNull()
+    }
+    Box(
+        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)).background(p.surfaceTop),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = art
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            ExText(
+                text = hit.title.take(1),
+                size = 16.sp,
+                weight = FontWeight.Bold,
+                color = p.onSurfaceVariant,
+            )
+        }
     }
 }
 

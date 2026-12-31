@@ -221,6 +221,13 @@ object PluginMusicHome {
         return parseTracks(v, provider)
     }
 
+    /** 全局搜索：由插件并行检索网易云、QQ 音乐与免费音频并合并结果。 */
+    fun searchAll(context: Context, query: String): List<MusicTrack> =
+        search(context, "all", query)
+
+    /** 跨来源搜索结果的唯一键（provider 前缀避免不同平台 id 冲突）。 */
+    fun searchKey(track: MusicTrack): String = "${track.provider}:${track.id}"
+
     fun lyrics(context: Context, track: MusicTrack): String {
         val v = invoke(
             context,

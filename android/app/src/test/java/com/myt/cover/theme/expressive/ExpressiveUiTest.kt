@@ -371,8 +371,9 @@ class ExpressiveUiTest {
         launch()
         // 对齐 SimpMusic 首页：无页头大标题，「播客」只出现在底部 Dock 标签
         compose.onAllNodesWithText("播客").assertCountEquals(1)
-        // 页头只留头像圆钮（→ 我的）+ 筛选胶囊 + 外观圆钮；日期、旧图标入口不再出现
+        // 页头只留「我的」圆钮 + 设置 / 模块 / 外观圆钮 + 筛选胶囊；日期、旧图标入口不再出现
         compose.onNodeWithContentDescription("我的").assertExists()
+        compose.onNodeWithContentDescription("设置").assertExists()
         compose.onNodeWithText("12月26日 星期六").assertDoesNotExist()
         compose.onAllNodesWithContentDescription("收听历史").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("收听统计").assertCountEquals(0)
@@ -548,7 +549,7 @@ class ExpressiveUiTest {
         launch()
         compose.onNodeWithTag("ex-dock-search").performClick()
         assertEquals(ExIntent.OpenSearch, intents.last())
-        compose.onNodeWithText("搜索节目、单集、电台").assertExists()
+        compose.onNodeWithText("搜索节目、单集、电台、音乐").assertExists()
 
         compose.onNode(hasSetTextAction()).performTextInput("Light Brigade")
         assertEquals(ExIntent.SetSearchQuery("Light Brigade"), intents.last())

@@ -877,11 +877,68 @@ async function testNeteaseAlignment() {
   assert.equal(flatTrack.duration, 200);
 }
 
+async function testGlobalSearch() {
+  const router = makeRouter(async (req) => {
+    if (req.url.includes("/weapi/cloudsearch/get/web")) return jsonResponse({ code: 50000005 });
+    if (req.url.includes("interface.music.163.com/eapi/cloudsearch/pc")) {
+      return jsonResponse({
+        result: {
+          songs: [{ id: 1001, name: "晴天", ar: [{ name: "周杰伦" }], al: { name: "叶惠美", picUrl: "http://p4.music.126.net/x.jpg" }, dt: 269000 }],
+        },
+      });
+    }
+    if (req.url.includes("c.y.qq.com/soso/fcgi-bin/search_cp")) {
+      return jsonResponse({
+        data: { song: { list: [{ songmid: "qqmid1", songname: "晴天", singer: [{ name: "周杰伦" }], albumname: "叶惠美", interval: 268 }] } },
+      });
+    }
+    if (req.url.includes("archive.org/advancedsearch.php")) {
+      return jsonResponse({
+        response: { docs: [{ identifier: "rain-study", title: "Rain Study", creator: "Field Notes", year: "2024" }] },
+      });
+    }
+    throw new Error("unexpected " + req.url);
+  });
+  const res = await loadPlugin(router.http).register.search({ query: "晴天", provider: "all" });
+  assert.equal(res.provider, "all");
+  assert.deepEqual(res.items.map((i) => i.provider), ["netease", "qq", "archive"]);
+  assert.equal(res.items[0].title, "晴天");
+  assert.equal(res.items[1].title, "晴天");
+  assert.equal(res.items[2].id, "archive:rain-study");
+
+  // 单个来源失败不拖垮全局搜索：QQ 报错时仍返回网易云与免费音频结果。
+  const partialRouter = makeRouter(async (req) => {
+    if (req.url.includes("/weapi/cloudsearch/get/web")) return jsonResponse({ code: 50000005 });
+    if (req.url.includes("interface.music.163.com/eapi/cloudsearch/pc")) {
+      return jsonResponse({
+        result: { songs: [{ id: 1001, name: "晴天", ar: [{ name: "周杰伦" }], al: { name: "叶惠美", picUrl: "http://p4.music.126.net/x.jpg" }, dt: 269000 }] },
+      });
+    }
+    if (req.url.includes("c.y.qq.com/soso/fcgi-bin/search_cp")) throw new Error("qq down");
+    if (req.url.includes("archive.org/advancedsearch.php")) {
+      return jsonResponse({ response: { docs: [{ identifier: "rain-study", title: "Rain Study" }] } });
+    }
+    throw new Error("unexpected " + req.url);
+  });
+  const partial = await loadPlugin(partialRouter.http).register.search({ query: "晴天", provider: "all" });
+  assert.deepEqual(partial.items.map((i) => i.provider), ["netease", "archive"]);
+
+  // 三个来源全部失败时才抛错，让宿主显示失败态。
+  const failRouter = makeRouter(async () => {
+    throw new Error("offline");
+  });
+  await assert.rejects(
+    () => loadPlugin(failRouter.http).register.search({ query: "晴天", provider: "all" }),
+    /音乐搜索失败|offline/,
+  );
+}
+
 async function main() {
   await testNeteaseQr();
   await testQqQr();
   await testDataLayers();
   await testNeteaseAlignment();
+  await testGlobalSearch();
   console.log("music-home plugin tests passed");
 }
 

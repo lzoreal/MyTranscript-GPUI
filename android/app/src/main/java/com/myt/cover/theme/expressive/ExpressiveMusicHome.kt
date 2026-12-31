@@ -543,22 +543,36 @@ fun ExMusicHomeView(
         ),
     ) {
         item(key = "music-header") {
-            ExTopBar(
-                title = "音乐",
-                backContentDescription = "返回",
-                onBack = if (showBack) ({ send(ExIntent.Back) }) else null,
-                trailing = {
-                    if (provider != "archive") {
-                        MusicAccountButton(
-                            loggedIn = loggedIn,
-                            account = account,
-                            providerLabel = providerLabel,
-                            syncing = controller.loadingHome && controller.accounts.isEmpty(),
-                            onClick = { send(ExIntent.OpenMusicAccount) },
-                        )
-                    }
-                },
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showBack) {
+                    ExIconButton(
+                        icon = MpIconKind.Back,
+                        contentDescription = "返回",
+                        onClick = { send(ExIntent.Back) },
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        glass = false,
+                        tint = p.onSurface,
+                    )
+                } else {
+                    ExHomeMeButton(onClick = { send(ExIntent.OpenMe) })
+                }
+                Spacer(Modifier.weight(1f))
+                if (provider != "archive") {
+                    MusicAccountButton(
+                        loggedIn = loggedIn,
+                        account = account,
+                        providerLabel = providerLabel,
+                        syncing = controller.loadingHome && controller.accounts.isEmpty(),
+                        onClick = { send(ExIntent.OpenMusicAccount) },
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                ExHomeSettingsButton(onClick = { send(ExIntent.OpenSettings) })
+            }
         }
         item(key = "music-providers") {
             Row(

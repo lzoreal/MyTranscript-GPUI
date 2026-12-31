@@ -207,6 +207,7 @@ enum class ExHeroReason { Playing, Resume, New, Latest }
 /** 搜索范围芯片：只保留真实可过滤的范围（对齐经典 SEARCH_TABS，不摆没有索引的假范围）。 */
 enum class ExSearchScope(val key: String, val label: String) {
     All("all", "全部"),
+    Music("music", "音乐"),
     Podcasts("podcasts", "节目"),
     Episodes("episodes", "单集"),
     Radio("radio", "电台"),
@@ -222,6 +223,44 @@ data class ExOnlineHit(
     val artworkUrl: String = "",
     val subscribed: Boolean = false,
     val busy: Boolean = false,
+)
+
+/** 音乐搜索命中一行（来自 music-home 插件的跨来源搜索；key 用于回查可播曲目）。 */
+@Immutable
+data class ExMusicHit(
+    val key: String,
+    val provider: String,
+    val title: String,
+    val artist: String = "",
+    val album: String = "",
+    val coverUrl: String = "",
+    val duration: Int = 0,
+) {
+    val providerLabel: String
+        get() = when (provider) {
+            "netease" -> "网易云"
+            "qq" -> "QQ 音乐"
+            "archive" -> "免费音频"
+            else -> "音乐"
+        }
+}
+
+/** 在线目录搜索状态：已发出关键词（用于与当前输入对齐）、命中、加载与错误。 */
+@Immutable
+data class ExSearchOnlineState(
+    val query: String = "",
+    val hits: List<ExOnlineHit> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
+/** 音乐搜索状态：已发出关键词（用于与当前输入对齐）、命中、加载与错误。 */
+@Immutable
+data class ExSearchMusicState(
+    val query: String = "",
+    val hits: List<ExMusicHit> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
 )
 
 /**
@@ -1431,12 +1470,10 @@ data class ExUiState(
     val searchShows: List<ExShowCard> = emptyList(),
     /** 本地搜索命中的电台（仅搜索视图且关键词非空时填充）。 */
     val searchStations: List<ExStation> = emptyList(),
-    /** 在线目录检索已发出的关键词（对齐 vm.onlineQuery）；用来判断本次关键词是否已对齐 / 仍在等。 */
-    val searchOnlineQuery: String = "",
-    /** 在线目录命中（仅本次关键词已对齐时填充）。 */
-    val searchOnlineHits: List<ExOnlineHit> = emptyList(),
-    val searchOnlineLoading: Boolean = false,
-    val searchOnlineError: String? = null,
+    /** 在线目录搜索结果（由 vm.loadRadio("all") + vm.searchOnline 提供）：关键词对齐、命中、加载与错误。 */
+    val searchOnline: ExSearchOnlineState = ExSearchOnlineState(),
+    /** 音乐搜索（由 music-home 插件跨来源检索）：关键词对齐、命中、加载与错误。 */
+    val searchMusic: ExSearchMusicState = ExSearchMusicState(),
     val transcriptLoading: Boolean = false,
     /** 当前单集文字稿加载失败原因；仅加载请求失败时非空，真实无稿为空。 */
     val transcriptError: String? = null,
@@ -1880,14 +1917,28 @@ data class ExUiState(
     val searchOnlineMatched: Boolean
         get() {
             val q = searchQuery.trim()
-            return q.isNotEmpty() && searchOnlineQuery.equals(q, ignoreCase = true)
+            return q.isNotEmpty() && searchOnline.query.equals(q, ignoreCase = true)
         }
 
     /** 在线结果等待态：关键词非空且尚未对齐，或已对齐但仍在加载。 */
     val searchOnlineWaiting: Boolean
         get() {
             val q = searchQuery.trim()
-            return q.isNotEmpty() && (!searchOnlineMatched || searchOnlineLoading)
+            return q.isNotEmpty() && (!searchOnlineMatched || searchOnline.loading)
+        }
+
+    /** 音乐关键词是否已对齐检索（大小写不敏感）。 */
+    val searchMusicMatched: Boolean
+        get() {
+            val q = searchQuery.trim()
+            return q.isNotEmpty() && searchMusic.query.equals(q, ignoreCase = true)
+        }
+
+    /** 音乐结果等待态：关键词非空且尚未对齐，或已对齐但仍在加载。 */
+    val searchMusicWaiting: Boolean
+        get() {
+            val q = searchQuery.trim()
+            return q.isNotEmpty() && (!searchMusicMatched || searchMusic.loading)
         }
 
     val transcript: List<ExTranscriptLine> get() {
@@ -2010,6 +2061,10 @@ sealed interface ExIntent {
     data class DeleteRecentSearch(val term: String) : ExIntent
     /** 输入停顿后的在线目录检索（420ms 防抖由界面层负责；桥接调 vm.loadRadio("all") + vm.searchOnline）。 */
     data class SearchOnline(val query: String) : ExIntent
+    /** 输入停顿后的音乐检索（420ms 防抖由界面层负责；桥接调 music-home 插件的跨来源搜索）。 */
+    data class SearchMusic(val query: String) : ExIntent
+    /** 点音乐搜索结果：起播该曲目（队列 = 本次音乐搜索结果）。 */
+    data class PlayMusicSearchHit(val key: String) : ExIntent
     /** 点在线目录命中：订阅该播客（已订阅 / 订阅中由桥接忽略）。 */
     data class SubscribeOnline(val feedUrl: String) : ExIntent
     /** 底栏「播客」：从任意页回首页；已在首页则重置筛选并回到顶部。 */

@@ -499,6 +499,40 @@ fun ExGlyphButton(
     }
 }
 
+/** 一级首页页头统一的「我的」圆钮（对齐播客首页头像位：36dp 实底圆 + 耳机图标）。 */
+@Composable
+fun ExHomeMeButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val p = exPalette()
+    Box(
+        modifier = modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(p.surfaceHigh)
+            .exClick(onClick = onClick, pressScale = 0.94f)
+            .semantics { contentDescription = "我的" },
+        contentAlignment = Alignment.Center,
+    ) {
+        ExGlyph(ExGlyphKind.Headphones, Modifier, p.onSurface, 19.dp)
+    }
+}
+
+/** 一级首页页头统一的「设置」圆钮（对齐首页右侧圆钮：40dp 实底圆 + 齿轮图标）。 */
+@Composable
+fun ExHomeSettingsButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val p = exPalette()
+    ExIconButton(
+        icon = MpIconKind.Gear,
+        contentDescription = "设置",
+        onClick = onClick,
+        modifier = modifier,
+        size = 40.dp,
+        iconSize = 18.dp,
+        glass = false,
+        container = p.surfaceHigh,
+        tint = p.onSurfaceVariant,
+    )
+}
+
 @Composable
 private fun ExIconButtonShell(
     contentDescription: String,

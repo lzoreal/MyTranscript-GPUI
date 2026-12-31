@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -80,10 +81,18 @@ class ExpressiveAllShowsUiTest {
         )
         launch(ExUiState(view = ExView.Discover, episodes = eps, discover = discover))
 
-        // 发现页「本站目录」右侧「全部」→ OpenAllShows
-        compose.onNodeWithContentDescription("全部节目").assertExists().performClick()
+        // 发现页已移除「全部节目」跳转入口；从「全部功能」里的宽条入口进入全部节目页
+        compose.onAllNodesWithContentDescription("全部节目").assertCountEquals(0)
+        compose.onNodeWithContentDescription("我的").assertExists()
+        compose.onNodeWithContentDescription("设置").assertExists()
+        compose.onAllNodesWithText("全部节目").assertCountEquals(0)
+
+        state = ExUiState(view = ExView.Home, sheet = ExSheet.Features, episodes = eps)
+        intents.clear()
+        compose.onNodeWithText("全部节目").performClick()
         assertEquals(ExIntent.OpenAllShows, intents.last())
         assertEquals(ExView.AllShows, state.view)
+        assertEquals(ExSheet.None, state.sheet)
 
         // 全部节目页：标题 + 计数 + 整份目录（超出本站目录前 4 档）
         compose.onNodeWithText("全部节目").assertExists()
@@ -92,18 +101,9 @@ class ExpressiveAllShowsUiTest {
         compose.onAllNodesWithText(shows[0].name).onFirst().assertExists()
         compose.onAllNodesWithText(allRows()[0].meta).onFirst().assertExists()
 
-        // 返回键 → Back 并回发现页
+        // 返回键 → Back 并回发现页（不再依赖发现页入口）
         compose.onNodeWithContentDescription("返回").performClick()
         assertEquals(ExIntent.Back, intents.last())
-        assertEquals(ExView.Discover, state.view)
-
-        // 全部功能里的宽条入口「全部节目」也能直达
-        state = ExUiState(view = ExView.Home, sheet = ExSheet.Features, episodes = eps)
-        intents.clear()
-        compose.onNodeWithText("全部节目").performClick()
-        assertEquals(ExIntent.OpenAllShows, intents.last())
-        assertEquals(ExView.AllShows, state.view)
-        assertEquals(ExSheet.None, state.sheet)
     }
 
     @Test

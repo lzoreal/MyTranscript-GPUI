@@ -2418,6 +2418,31 @@ music.register({
     const query = String((payload && payload.query) || "").trim();
     const provider = String((payload && payload.provider) || "netease").toLowerCase();
     if (!query) return { provider, items: [] };
+    if (provider === "all") {
+      // 全局搜索：并行检索网易云、QQ 音乐与免费音频，任一来源失败不影响其他来源结果。
+      const [wy, qq, archive] = await Promise.allSettled([
+        searchNetease(query, getAuth("netease")),
+        searchQq(query, getAuth("qq")),
+        archiveSearchDocs(query, "", 12).then((docs) => docs.map(archiveMusicTrack)),
+      ]);
+      const items = [];
+      const append = (res, limit) => {
+        if (res.status === "fulfilled" && Array.isArray(res.value)) {
+          for (let i = 0; i < res.value.length && i < limit; i++) items.push(res.value[i]);
+        }
+      };
+      append(wy, 12);
+      append(qq, 12);
+      append(archive, 8);
+      if (!items.length) {
+        const errors = [wy, qq, archive].filter((r) => r.status === "rejected");
+        if (errors.length === 3) {
+          const reason = errors[0].reason;
+          throw new Error((reason && reason.message) || "音乐搜索失败");
+        }
+      }
+      return { provider: "all", items };
+    }
     if (provider === "archive") {
       const docs = await archiveSearchDocs(query, "", 20);
       return { provider, items: docs.map(archiveMusicTrack) };

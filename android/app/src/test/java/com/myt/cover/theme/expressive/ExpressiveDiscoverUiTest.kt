@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -109,9 +110,12 @@ class ExpressiveDiscoverUiTest {
         compose.onAllNodesWithText("发现").onLast().performClick()
         assertEquals(ExIntent.OpenDiscover, intents.last())
         assertEquals(ExView.Discover, state.view)
-        // 标题 + 底栏「发现」标签各一处（全部功能 Sheet 已收）
-        compose.onAllNodesWithText("发现").assertCountEquals(2)
-        compose.onNodeWithText("搜索节目、单集、电台").assertExists()
+        // 页头大标题已移除（只剩底栏「发现」标签），改为「我的」+「设置」圆钮；「全部节目」跳转入口不再出现
+        compose.onAllNodesWithText("发现").assertCountEquals(1)
+        compose.onNodeWithContentDescription("我的").assertExists()
+        compose.onNodeWithContentDescription("设置").assertExists()
+        compose.onAllNodesWithContentDescription("全部节目").assertCountEquals(0)
+        compose.onNodeWithText("搜索节目、单集、电台、音乐").assertExists()
         // 八个分类芯片全部在
         EX_DISC_CHIPS.forEach { compose.onAllNodesWithText(it).onFirst().assertExists() }
         // 三块：排行榜 / 精选合集 / 本站目录
@@ -131,7 +135,7 @@ class ExpressiveDiscoverUiTest {
         compose.onAllNodesWithText(countLabel).onFirst().assertExists()
 
         // 搜索入口
-        compose.onNodeWithText("搜索节目、单集、电台").performClick()
+        compose.onNodeWithText("搜索节目、单集、电台、音乐").performClick()
         assertEquals(ExIntent.OpenSearch, intents.last())
         assertEquals(ExView.Search, state.view)
     }

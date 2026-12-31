@@ -164,19 +164,11 @@ fun ExHomeView(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 头像位（SimpMusic HomeAccountButton）：36dp 圆形 → 「我的」。
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(p.surfaceHigh)
-                            .exClick(onClick = { send(ExIntent.OpenMe) }, pressScale = 0.94f)
-                            .semantics { contentDescription = "我的" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ExGlyph(ExGlyphKind.Headphones, Modifier, p.onSurface, 19.dp)
-                    }
+                    ExHomeMeButton(onClick = { send(ExIntent.OpenMe) })
                     Spacer(Modifier.weight(1f))
-                    // 右圆钮（对齐 SimpMusic 顶栏 CreateActions 圆钮）：自定义首页模块 + 外观切换。
+                    // 右圆钮（对齐 SimpMusic 顶栏 CreateActions 圆钮）：设置 + 自定义首页模块 + 外观切换。
+                    ExHomeSettingsButton(onClick = { send(ExIntent.OpenSettings) })
+                    Spacer(Modifier.width(6.dp))
                     ExHomeModulesButton(
                         state = state,
                         onClick = { send(ExIntent.OpenHomeModules) },

@@ -1084,6 +1084,72 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    // 全局搜索的音乐命中：由 music-home 插件的跨来源搜索提供（网易云 / QQ 音乐 / 免费音频），与音乐首页自身搜索状态分开。
+    var musicSearchQuery by mutableStateOf("")
+        private set
+    var musicSearchHits by mutableStateOf<List<com.myt.cover.plugin.MusicTrack>>(emptyList())
+        private set
+    var musicSearchLoading by mutableStateOf(false)
+        private set
+    var musicSearchError by mutableStateOf<String?>(null)
+        private set
+    private var musicSearchGen = 0
+
+    fun searchMusic(term: String) {
+        val q = term.trim()
+        val gen = ++musicSearchGen
+        musicSearchQuery = q
+        if (q.isEmpty()) {
+            musicSearchHits = emptyList()
+            musicSearchLoading = false
+            musicSearchError = null
+            return
+        }
+        if (!com.myt.cover.plugin.PluginMusicHome.available()) {
+            musicSearchHits = emptyList()
+            musicSearchLoading = false
+            musicSearchError = "音乐插件未启用"
+            return
+        }
+        musicSearchLoading = true
+        musicSearchError = null
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { com.myt.cover.plugin.PluginMusicHome.searchAll(getApplication(), q) }
+            }
+            if (gen != musicSearchGen) return@launch
+            musicSearchLoading = false
+            res.onSuccess { list ->
+                musicSearchHits = list
+                musicSearchError = null
+            }.onFailure { e ->
+                musicSearchHits = emptyList()
+                musicSearchError = friendlyMusicSearchError(e.message.orEmpty())
+            }
+        }
+    }
+
+    /** 插件透传的底层宿主错误（域名解析/连接失败/堆栈）不直接展示给用户，只保留可行动的一句话。 */
+    private fun friendlyMusicSearchError(raw: String): String {
+        val text = raw.lowercase()
+        return when {
+            text.contains("域名解析") || text.contains("lookup") || text.contains("network") ||
+                text.contains("connect") || text.contains("timeout") || text.contains("offline") -> "网络不可用，请检查网络后重试"
+            else -> "音乐检索失败，请稍后重试"
+        }
+    }
+
+    fun playMusicSearchHit(key: String) {
+        val hits = musicSearchHits
+        val index = hits.indexOfFirst { com.myt.cover.plugin.PluginMusicHome.searchKey(it) == key }
+        if (index < 0) {
+            toast("歌曲结果已失效，请重新搜索")
+            return
+        }
+        // 播放队列 = 本次音乐搜索结果，起播后可在播放页继续下一首 / 切换模式。
+        musicHomeController.playFrom(hits, index)
+    }
+
     private fun registerMusicEpisode(track: com.myt.cover.plugin.MusicTrack, stream: String): Episode {
         val providerLabel = when (track.provider) {
             "netease" -> "网易云音乐"

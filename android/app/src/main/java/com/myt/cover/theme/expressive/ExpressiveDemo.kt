@@ -1167,12 +1167,11 @@ class ExpressiveDemoController(
     private fun syncSearch(s: ExUiState): ExUiState {
         if (s.view != ExView.Search) {
             val stale = s.searchShows.isNotEmpty() || s.searchStations.isNotEmpty() || s.searchEpisodeHits != null ||
-                s.searchOnlineHits.isNotEmpty() || s.searchOnlineQuery.isNotEmpty() || s.searchRecent != recentSearches
+                s.searchOnline.hits.isNotEmpty() || s.searchOnline.query.isNotEmpty() || s.searchRecent != recentSearches
             return if (stale) {
                 s.copy(
                     searchShows = emptyList(), searchEpisodeHits = null, searchStations = emptyList(),
-                    searchOnlineQuery = "", searchOnlineHits = emptyList(),
-                    searchOnlineLoading = false, searchOnlineError = null, searchRecent = recentSearches,
+                    searchOnline = ExSearchOnlineState(), searchMusic = ExSearchMusicState(), searchRecent = recentSearches,
                 )
             } else {
                 s
@@ -1206,10 +1205,10 @@ class ExpressiveDemoController(
             searchShows = showHits,
             searchEpisodeHits = episodeHits,
             searchStations = stationHits,
-            searchOnlineQuery = onlineQuery,
-            searchOnlineHits = if (matched) demoOnlineHits(q) else emptyList(),
-            searchOnlineLoading = false,
-            searchOnlineError = null,
+            searchOnline = ExSearchOnlineState(
+                query = onlineQuery,
+                hits = if (matched) demoOnlineHits(q) else emptyList(),
+            ),
         )
     }
 
@@ -1552,7 +1551,7 @@ class ExpressiveDemoController(
             if (q.isEmpty()) s else {
                 recentSearches = (listOf(q) + recentSearches.filter { it != q }).take(8)
                 onlineQuery = q
-                s.copy(searchQuery = q, searchScope = ExSearchScope.All)
+                s.copy(searchQuery = q, searchScope = ExSearchScope.All, searchMusic = s.searchMusic.copy(query = q))
             }
         }
         is ExIntent.DeleteRecentSearch -> {
@@ -1567,6 +1566,11 @@ class ExpressiveDemoController(
                 s
             }
         }
+        is ExIntent.SearchMusic -> {
+            val q = intent.query.trim()
+            if (q.isEmpty()) s else s.copy(searchMusic = s.searchMusic.copy(query = q))
+        }
+        is ExIntent.PlayMusicSearchHit -> s
         is ExIntent.SubscribeOnline -> {
             val q = s.searchQuery.trim()
             if (q.isNotEmpty() && onlineQuery.equals(q, ignoreCase = true) && demoOnlineHits(q).any { it.feedUrl == intent.feedUrl }) {

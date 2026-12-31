@@ -90,28 +90,17 @@ fun ExDiscoverView(
         ),
     ) {
         item(key = "header", contentType = "header") {
-            ExTopBar(
-                title = "发现",
-                gutter = ExPageGutter,
-                trailing = {
-                    // 全部节目入口（对应封面墙「全部」分段）：本站目录只摆前几档，整份节目目录在这里展开。
-                    Row(
-                        modifier = Modifier
-                            .exClick(onClick = { send(ExIntent.OpenAllShows) }, pressScale = 0.95f, highlight = 0.05f)
-                            .semantics { contentDescription = "全部节目" }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        ExText("全部节目", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
-                        MpIcon(
-                            MpIconKind.ChevronDown,
-                            Modifier.size(13.dp).graphicsLayer { rotationZ = -90f },
-                            p.primary,
-                        )
-                    }
-                },
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(start = ExPageGutter, end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExHomeMeButton(onClick = { send(ExIntent.OpenMe) })
+                Spacer(Modifier.weight(1f))
+                ExHomeSettingsButton(onClick = { send(ExIntent.OpenSettings) })
+            }
         }
         item(key = "search", contentType = "search") {
             Row(
@@ -128,7 +117,7 @@ fun ExDiscoverView(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 MpIcon(MpIconKind.Search, Modifier.size(18.dp), p.onSurfaceVariant)
-                ExText("搜索节目、单集、电台", size = 14.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
+                ExText("搜索节目、单集、电台、音乐", size = 14.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
             }
         }
         item(key = "chips", contentType = "chips") {

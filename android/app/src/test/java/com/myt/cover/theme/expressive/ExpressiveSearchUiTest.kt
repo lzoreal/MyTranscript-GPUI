@@ -31,10 +31,10 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * 表现力主题「搜索页」界面验收（对齐经典 SearchOverlay）：
  * - 空词：最近搜索（点按即搜 / 单条删除 / 空态）+ 试试搜索（去重后的推荐词）；
- * - 顶栏：占位「搜索节目、单集、电台」、清除按钮、「搜索」主色胶囊（空词禁用、有词提交）；
- * - 范围芯片：全部 / 节目 / 单集 / 电台 / 在线，按范围只显示对应分组；
- * - 本地三类命中（节目 / 单集 / 电台）文案与点击意图；在线命中「在线节目」+ 订阅态胶囊与订阅意图；
- * - 在线等待 / 失败 / 未命中空态；输入停顿后防抖发起在线检索。
+ * - 顶栏：占位「搜索节目、单集、电台、音乐」、清除按钮、「搜索」主色胶囊（空词禁用、有词提交）；
+ * - 范围芯片：全部 / 音乐 / 节目 / 单集 / 电台 / 在线，按范围只显示对应分组；
+ * - 本地三类命中（节目 / 单集 / 电台）文案与点击意图；音乐命中起播意图；在线命中「在线节目」+ 订阅态胶囊与订阅意图；
+ * - 在线 / 音乐等待 / 失败 / 未命中空态；输入停顿后防抖发起在线与音乐检索。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
@@ -60,6 +60,8 @@ class ExpressiveSearchUiTest {
     private val onlineA = ExOnlineHit(feedUrl = "feed:a", name = "慢速电台", artist = "Slow Radio")
     private val onlineB = ExOnlineHit(feedUrl = "feed:b", name = "每日新闻", artist = "Daily Show", subscribed = true)
     private val onlineBusy = ExOnlineHit(feedUrl = "feed:c", name = "订阅中节目", artist = "Busy Show", busy = true)
+    private val musicA = ExMusicHit(key = "netease:1", provider = "netease", title = "蓝色列车", artist = "林间", album = "夜行", duration = 215)
+    private val musicB = ExMusicHit(key = "archive:rain", provider = "archive", title = "Rain Study", artist = "Field Notes")
 
     private fun base(
         query: String = "",
@@ -72,6 +74,10 @@ class ExpressiveSearchUiTest {
         onlineHits: List<ExOnlineHit> = emptyList(),
         onlineLoading: Boolean = false,
         onlineError: String? = null,
+        musicQuery: String = query,
+        musicHits: List<ExMusicHit> = emptyList(),
+        musicLoading: Boolean = false,
+        musicError: String? = null,
     ) = ExUiState(
         view = ExView.Search,
         episodes = eps,
@@ -86,23 +92,33 @@ class ExpressiveSearchUiTest {
         searchShows = shows,
         searchEpisodeHits = episodes,
         searchStations = stations,
-        searchOnlineQuery = onlineQuery,
-        searchOnlineHits = onlineHits,
-        searchOnlineLoading = onlineLoading,
-        searchOnlineError = onlineError,
+        searchOnline = ExSearchOnlineState(
+            query = onlineQuery,
+            hits = onlineHits,
+            loading = onlineLoading,
+            error = onlineError,
+        ),
+        searchMusic = ExSearchMusicState(
+            query = musicQuery,
+            hits = musicHits,
+            loading = musicLoading,
+            error = musicError,
+        ),
     )
 
-    /** 只落与界面显示相关的搜索态（范围 / 输入 / 删除记录 / 在线对齐），业务跳转意图只记录。 */
+    /** 只落与界面显示相关的搜索态（范围 / 输入 / 删除记录 / 在线与音乐对齐），业务跳转意图只记录。 */
     private fun reduce(s: ExUiState, i: ExIntent): ExUiState = when (i) {
         is ExIntent.SetSearchQuery -> s.copy(searchQuery = i.query)
         is ExIntent.SearchScope -> s.copy(searchScope = i.scope)
-        is ExIntent.SearchOnline -> s.copy(searchOnlineQuery = i.query.trim())
+        is ExIntent.SearchOnline -> s.copy(searchOnline = s.searchOnline.copy(query = i.query.trim()))
+        is ExIntent.SearchMusic -> s.copy(searchMusic = s.searchMusic.copy(query = i.query.trim()))
         is ExIntent.SubmitSearch -> {
             val q = i.query.trim()
             if (q.isEmpty()) s else s.copy(
                 searchQuery = q,
                 searchScope = ExSearchScope.All,
-                searchOnlineQuery = q,
+                searchOnline = s.searchOnline.copy(query = q),
+                searchMusic = s.searchMusic.copy(query = q),
                 searchRecent = (listOf(q) + s.searchRecent.filter { it != q }).take(8),
             )
         }
@@ -139,7 +155,7 @@ class ExpressiveSearchUiTest {
         compose.onNodeWithText("记忆").assertExists()
         compose.onNodeWithText("算法").assertExists()
         // 占位文案（空输入时的提示）
-        compose.onNodeWithText("搜索节目、单集、电台").assertExists()
+        compose.onNodeWithText("搜索节目、单集、电台、音乐").assertExists()
 
         compose.onNodeWithText("排练").performClick()
         assertEquals(ExIntent.SubmitSearch("排练"), intents.last())
@@ -180,11 +196,13 @@ class ExpressiveSearchUiTest {
 
         compose.onNode(hasSetTextAction()).performTextInput("算法")
         assertEquals(ExIntent.SetSearchQuery("算法"), intents.last())
-        // 停顿后（防抖 420ms）自动发起在线检索
+        // 停顿后（防抖 420ms）自动发起在线与音乐检索
         compose.mainClock.advanceTimeBy(600)
         compose.waitForIdle()
         assertTrue(intents.contains(ExIntent.SearchOnline("算法")))
+        assertTrue(intents.contains(ExIntent.SearchMusic("算法")))
         assertTrue(state.searchOnlineMatched)
+        assertTrue(state.searchMusicMatched)
 
         // 有词后「搜索」胶囊可点 → 提交并记录最近搜索
         compose.onNodeWithTag("ex-search-pill").assertIsEnabled()
@@ -328,5 +346,40 @@ class ExpressiveSearchUiTest {
 
         compose.onNodeWithTag("ex-search-scope-podcasts").performClick()
         compose.onNodeWithText("没有匹配「zzz」的结果").assertExists()
+    }
+
+    @Test
+    fun music_hits_render_provider_label_and_click_plays() {
+        launch(
+            base(
+                query = "rain",
+                shows = listOf(showA),
+                musicHits = listOf(musicA, musicB),
+            ),
+        )
+        compose.onNodeWithTag("ex-search-scope-music").assertExists()
+        compose.onNodeWithText("蓝色列车").assertExists()
+        compose.onNodeWithText("林间 · 夜行 · 3:35").assertExists()
+        compose.onNodeWithText("网易云").assertExists()
+        compose.onNodeWithText("Rain Study").assertExists()
+        compose.onNodeWithText("免费音频").assertExists()
+        compose.onNodeWithText("蓝色列车").performClick()
+        assertEquals(ExIntent.PlayMusicSearchHit("netease:1"), intents.last())
+
+        // 切换「音乐」范围：只显示音乐命中
+        compose.onNodeWithTag("ex-search-scope-music").performClick()
+        assertEquals(ExIntent.SearchScope(ExSearchScope.Music), intents.last())
+        compose.onNodeWithText("Rain Study").assertExists()
+        compose.onNodeWithText(showA.meta).assertDoesNotExist()
+    }
+
+    @Test
+    fun music_loading_and_error_copy_in_music_scope() {
+        launch(base(query = "rain", musicQuery = "rain", musicLoading = true, scope = ExSearchScope.Music))
+        compose.onNodeWithText("正在搜索音乐…").assertExists()
+        compose.onAllNodesWithText("没有匹配「rain」的结果").assertCountEquals(0)
+
+        state = base(query = "rain", musicQuery = "rain", musicError = "网络不可用，请检查网络后重试", scope = ExSearchScope.Music)
+        compose.onNodeWithText("网络不可用，请检查网络后重试").assertExists()
     }
 }

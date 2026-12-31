@@ -883,6 +883,24 @@ class ExpressiveBridge internal constructor(
             }
             val searchOnlineLoading = onlineMatch && vm.onlineLoading
             val searchOnlineError = if (onlineMatch) vm.onlineError else null
+            val musicMatch = searchQ.isNotEmpty() && vm.musicSearchQuery.equals(searchQ, ignoreCase = true)
+            val searchMusicHits = if (musicMatch) {
+                vm.musicSearchHits.map { t ->
+                    ExMusicHit(
+                        key = com.myt.cover.plugin.PluginMusicHome.searchKey(t),
+                        provider = t.provider,
+                        title = t.title,
+                        artist = t.artist,
+                        album = t.album,
+                        coverUrl = t.coverUrl,
+                        duration = t.duration,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            val searchMusicLoading = musicMatch && vm.musicSearchLoading
+            val searchMusicError = if (musicMatch) vm.musicSearchError else null
             // 电台详情浮层（sheet == Station）：按 vm 真实电台条目 / 收藏 / 活动台 / 节目单派生，不保存第二份真值。
             var radioDetail: ExStationDetail? = null
             if (ui.radioDetailId != null && (ui.sheet == ExSheet.Station || ui.sheet == ExSheet.None)) {
@@ -1531,10 +1549,18 @@ class ExpressiveBridge internal constructor(
                 searchShows = searchShows,
                 searchEpisodeHits = searchEpisodeHits,
                 searchStations = searchStations,
-                searchOnlineQuery = vm.onlineQuery,
-                searchOnlineHits = searchOnlineHits,
-                searchOnlineLoading = searchOnlineLoading,
-                searchOnlineError = searchOnlineError,
+                searchOnline = ExSearchOnlineState(
+                    query = vm.onlineQuery,
+                    hits = searchOnlineHits,
+                    loading = searchOnlineLoading,
+                    error = searchOnlineError,
+                ),
+                searchMusic = ExSearchMusicState(
+                    query = vm.musicSearchQuery,
+                    hits = searchMusicHits,
+                    loading = searchMusicLoading,
+                    error = searchMusicError,
+                ),
                 moduleNotes = vm.moduleNotes,
                 cardsEnabled = vm.pluginCardsEnabled,
                 live = live,
@@ -1939,6 +1965,7 @@ class ExpressiveBridge internal constructor(
                     vm.recordSearch(q)
                     vm.loadRadio("all")
                     vm.searchOnline(q)
+                    vm.searchMusic(q)
                     ui = ui.copy(searchQuery = q, searchScope = ExSearchScope.All)
                 }
             }
@@ -1951,6 +1978,11 @@ class ExpressiveBridge internal constructor(
                     vm.searchOnline(q)
                 }
             }
+            is ExIntent.SearchMusic -> {
+                val q = intent.query.trim()
+                if (q.isNotEmpty()) vm.searchMusic(q)
+            }
+            is ExIntent.PlayMusicSearchHit -> vm.playMusicSearchHit(intent.key)
             is ExIntent.SubscribeOnline -> {
                 val q = ui.searchQuery.trim()
                 val hit = vm.onlineHits.firstOrNull { it.feedUrl == intent.feedUrl && vm.onlineQuery.equals(q, ignoreCase = true) }

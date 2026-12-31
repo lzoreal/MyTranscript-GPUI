@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.myt.cover.ui.motion.Matter
@@ -276,7 +277,10 @@ class ExpressiveRadioUiTest {
     @Test
     fun radio_view_renders_header_chips_on_air_card_and_station_reel() {
         launch(radioState())
-        compose.onAllNodesWithText("电台").assertCountEquals(2) // 页头大标题 + Dock 标签
+        // 页头大标题已移除（只剩底栏「电台」标签），改为「我的」+「设置」圆钮
+        compose.onAllNodesWithText("电台").assertCountEquals(1)
+        compose.onNodeWithContentDescription("我的").assertExists()
+        compose.onNodeWithContentDescription("设置").assertExists()
         // 分类胶囊
         compose.onNodeWithText("全部").assertExists()
         compose.onNodeWithText("收藏").assertExists()
@@ -284,8 +288,8 @@ class ExpressiveRadioUiTest {
         compose.onAllNodesWithText("FIP").assertCountEquals(3)
         compose.onAllNodesWithText("Kind of Blue · Miles Davis").onFirst().assertExists()
         compose.onAllNodesWithContentDescription("播放电台").onFirst().assertExists()
-        // 刷新键
-        compose.onNodeWithContentDescription("刷新电台目录").assertExists()
+        // 刷新键已移除，改为内容置顶时下拉刷新
+        compose.onAllNodesWithContentDescription("刷新电台目录").assertCountEquals(0)
         // 分层分区：换台焦点 / 我的收藏（无收藏时不出现）
         compose.onNodeWithText("换台").assertExists()
         compose.onAllNodesWithTag("ex-radio-fav-shelf").assertCountEquals(0)
@@ -485,6 +489,15 @@ class ExpressiveRadioUiTest {
     }
 
     @Test
+    fun radio_pull_down_at_top_triggers_refresh() {
+        launch(radioState())
+        // 列表在顶部时下滑 → 触发 RetryRadio（原页头刷新键已移除）
+        compose.onNodeWithTag("ex-radio-list").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        assertEquals(ExIntent.RetryRadio, intents.last())
+    }
+
+    @Test
     fun radio_actions_dispatch_real_intents() {
         launch(radioState())
         compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-cat-grid"))
@@ -507,9 +520,9 @@ class ExpressiveRadioUiTest {
         // 在播卡片播放键
         compose.onAllNodesWithContentDescription("播放电台").onFirst().performClick()
         assertEquals(ExIntent.ToggleRadioPlay, intents.last())
-        // 刷新
-        compose.onNodeWithContentDescription("刷新电台目录").performClick()
-        assertEquals(ExIntent.RetryRadio, intents.last())
+        // 页头设置圆钮
+        compose.onNodeWithContentDescription("设置").performClick()
+        assertEquals(ExIntent.OpenSettings, intents.last())
     }
 
     @Test
@@ -982,7 +995,7 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("电台库").performClick()
         assertEquals(ExIntent.OpenRadioLibraryFromPlayer, intents.last())
         assertEquals(ExView.Radio, state.view)
-        compose.onAllNodesWithText("电台").assertCountEquals(2) // 页头大标题 + Dock 标签
+        compose.onAllNodesWithText("电台").assertCountEquals(1) // 页头大标题已移除，只剩 Dock 标签
         compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-cat-grid"))
         compose.onNodeWithText("新闻").assertExists()
     }
@@ -1103,7 +1116,7 @@ class ExpressiveRadioUiTest {
         )
         compose.onNodeWithText("打开电台库").performClick()
         assertEquals(ExIntent.OpenRadioLibraryFromPlayer, intents.last())
-        compose.onAllNodesWithText("电台").assertCountEquals(2) // 已落在电台页（页头 + Dock）
+        compose.onAllNodesWithText("电台").assertCountEquals(1) // 已落在电台页（仅 Dock 标签）
         intents.clear()
 
         state = radioState().copy(
@@ -1231,7 +1244,7 @@ class ExpressiveRadioUiTest {
         // 收起 → 回电台页（playerReturn = Radio）
         compose.onNodeWithContentDescription("收起电台播放器").performClick()
         assertEquals(ExIntent.CloseRadioPlayer, intents.last())
-        compose.onAllNodesWithText("电台").assertCountEquals(2) // 页头大标题 + Dock 标签
+        compose.onAllNodesWithText("电台").assertCountEquals(1) // 页头大标题已移除，只剩 Dock 标签
         compose.onNodeWithTag("ex-radio-list").performScrollToNode(hasTestTag("ex-radio-cat-grid"))
         compose.onNodeWithText("新闻").assertExists()
     }

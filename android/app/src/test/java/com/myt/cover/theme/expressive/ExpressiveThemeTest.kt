@@ -3051,7 +3051,7 @@ class ExpressiveThemeTest {
         assertTrue(c.state.searchShows.isEmpty())
         assertTrue(c.state.searchEpisodeHits!!.isEmpty())
         assertTrue(c.state.searchStations.isEmpty())
-        assertTrue(c.state.searchOnlineHits.isEmpty())
+        assertTrue(c.state.searchOnline.hits.isEmpty())
 
         // 提交搜索：裁剪空白、记录最近（前置去重）、立即对齐在线检索、范围回「全部」
         c.send(ExIntent.SearchScope(ExSearchScope.Radio))
@@ -3062,8 +3062,8 @@ class ExpressiveThemeTest {
         assertEquals(listOf("Light", "剧本", "排练", "地铁图"), c.state.searchRecent)
         assertTrue(c.state.searchOnlineMatched)
         assertFalse(c.state.searchOnlineWaiting)
-        assertEquals(listOf("Light · 慢速电台", "关于「Light」的一切"), c.state.searchOnlineHits.map { it.name })
-        assertFalse(c.state.searchOnlineHits[0].subscribed)
+        assertEquals(listOf("Light · 慢速电台", "关于「Light」的一切"), c.state.searchOnline.hits.map { it.name })
+        assertFalse(c.state.searchOnline.hits[0].subscribed)
         // 本地命中：单集按标题；节目 / 电台无匹配
         assertEquals(listOf("ep-1"), c.state.searchEpisodeHits!!.map { it.id })
         assertTrue(c.state.searchShows.isEmpty())
@@ -3104,29 +3104,29 @@ class ExpressiveThemeTest {
         c.send(ExIntent.SetSearchQuery("设计"))
         assertFalse(c.state.searchOnlineMatched)
         assertTrue(c.state.searchOnlineWaiting)
-        assertTrue(c.state.searchOnlineHits.isEmpty())
+        assertTrue(c.state.searchOnline.hits.isEmpty())
         c.send(ExIntent.SearchOnline("设计"))
         assertTrue(c.state.searchOnlineMatched)
         assertFalse(c.state.searchOnlineWaiting)
-        assertEquals(listOf("设计 · 慢速电台", "关于「设计」的一切"), c.state.searchOnlineHits.map { it.name })
+        assertEquals(listOf("设计 · 慢速电台", "关于「设计」的一切"), c.state.searchOnline.hits.map { it.name })
         assertEquals("算法", c.state.searchRecent.first())
 
         // 订阅在线命中：只订不退；非法 / 不对齐的命中忽略
         c.send(ExIntent.SubscribeOnline("demo-online:slow"))
-        assertTrue(c.state.searchOnlineHits[0].subscribed)
-        assertFalse(c.state.searchOnlineHits[1].subscribed)
+        assertTrue(c.state.searchOnline.hits[0].subscribed)
+        assertFalse(c.state.searchOnline.hits[1].subscribed)
         c.send(ExIntent.SubscribeOnline("demo-online:nope"))
-        assertTrue(c.state.searchOnlineHits[0].subscribed)
+        assertTrue(c.state.searchOnline.hits[0].subscribed)
         c.send(ExIntent.SubscribeOnline("demo-online:slow"))
-        assertEquals(listOf(true, false), c.state.searchOnlineHits.map { it.subscribed })
+        assertEquals(listOf(true, false), c.state.searchOnline.hits.map { it.subscribed })
 
         // 退出搜索：搜索派生（本地三类命中 / 在线命中 / 在线已发关键词）全部清空
         c.send(ExIntent.Back)
         assertEquals(ExView.Home, c.state.view)
         assertTrue(c.state.searchShows.isEmpty())
         assertTrue(c.state.searchStations.isEmpty())
-        assertTrue(c.state.searchOnlineHits.isEmpty())
-        assertEquals("", c.state.searchOnlineQuery)
+        assertTrue(c.state.searchOnline.hits.isEmpty())
+        assertEquals("", c.state.searchOnline.query)
         assertTrue(c.state.searchEpisodeHits == null)
     }
 

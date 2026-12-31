@@ -44,6 +44,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -90,6 +94,7 @@ import java.util.Locale
  * 接下来播出 / 分类探索 + 分层电台列表。目录项的地区 / 标签 / 编码 / 码率 / 线路数都来自
  * [ExStation] 真实字段，不编造额外数据。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExRadioView(
     state: ExUiState,
@@ -155,9 +160,25 @@ fun ExRadioView(
         if (state.radioScrollTopTick > 0) runCatching { listState.scrollToItem(0) }
     }
     // 真实目录单分类可达数百台：必须懒加载；横向架子不放在同一滚动列里，避免整表组合。
+    val pullState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = state.radioLoading && stations.isNotEmpty(),
+        onRefresh = { send(ExIntent.RetryRadio) },
+        state = pullState,
+        modifier = modifier.fillMaxSize(),
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullState,
+                isRefreshing = state.radioLoading && stations.isNotEmpty(),
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = p.surfaceHigh,
+                color = p.primary,
+            )
+        },
+    ) {
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize().testTag("ex-radio-list"),
+        modifier = Modifier.fillMaxSize().testTag("ex-radio-list"),
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding(),
             bottom = contentPadding.calculateBottomPadding() + 28.dp,
@@ -166,17 +187,12 @@ fun ExRadioView(
         item(key = "header", contentType = "header") {
             Column(Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(56.dp).padding(start = ExPageGutter, end = 6.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp).padding(start = ExPageGutter, end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ExText(
-                        text = "电台",
-                        size = 24.sp,
-                        weight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.2).sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    // 「我的电台」分类的入口是「添加电台」；收藏 / 我的电台都是本机列表，不显示目录刷新键。
+                    ExHomeMeButton(onClick = { send(ExIntent.OpenMe) })
+                    Spacer(Modifier.weight(1f))
+                    // 「我的电台」分类保留「添加电台」入口；目录刷新改为列表顶部下拉。
                     if (mineCategory) {
                         ExIconButton(
                             icon = MpIconKind.Plus,
@@ -187,17 +203,9 @@ fun ExRadioView(
                             glass = false,
                             tint = p.onSurfaceVariant,
                         )
-                    } else if (!favCategory) {
-                        ExIconButton(
-                            icon = MpIconKind.Refresh,
-                            contentDescription = "刷新电台目录",
-                            onClick = { send(ExIntent.RetryRadio) },
-                            size = 40.dp,
-                            iconSize = 20.dp,
-                            glass = false,
-                            tint = p.onSurfaceVariant,
-                        )
+                        Spacer(Modifier.width(6.dp))
                     }
+                    ExHomeSettingsButton(onClick = { send(ExIntent.OpenSettings) })
                 }
 
                 val air = state.radioOnAir
@@ -441,6 +449,7 @@ fun ExRadioView(
             }
             item(key = "list-foot", contentType = "foot") { Spacer(Modifier.height(4.dp)) }
         }
+    }
     }
 }
 

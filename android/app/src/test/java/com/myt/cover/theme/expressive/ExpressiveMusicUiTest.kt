@@ -125,11 +125,17 @@ class ExpressiveMusicUiTest {
                 extras = extras,
             ),
         )
-        // 账号区不再是整行「未登录 + 扫码登录」，只剩顶栏右侧一枚圆形头像入口。
+        // 账号区不再是整行「未登录 + 扫码登录」，只剩顶栏右侧圆形头像；页头左侧为「我的」，右侧另有设置键。
         compose.onNodeWithText("未登录").assertDoesNotExist()
         compose.onNodeWithText("扫码登录").assertDoesNotExist()
+        compose.onNodeWithContentDescription("我的").assertExists()
+        compose.onNodeWithContentDescription("设置").assertExists()
         compose.onNodeWithContentDescription("账号未登录").assertExists().performClick()
         assertTrue(intents.contains(ExIntent.OpenMusicAccount))
+
+        intents.clear()
+        compose.onNodeWithContentDescription("设置").performClick()
+        assertTrue(intents.contains(ExIntent.OpenSettings))
 
         intents.clear()
         state = state.copy(sheet = ExSheet.MusicAccount)
