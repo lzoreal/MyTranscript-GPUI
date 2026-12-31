@@ -1,10 +1,14 @@
-import { Scroll, View, windowSize, type ViewStyle } from "nsh";
+import { Scroll, View, signal, windowSize, type ViewStyle } from "nsh";
 import {
+  clearQueue,
+  clearSleepTimer,
+  cyclePlaybackRate,
   cycleRepeat,
   favorites,
   goBack,
   nextTrack,
   playback,
+  playbackRate,
   playDemo,
   playFromQueue,
   playerTab,
@@ -12,10 +16,13 @@ import {
   queue,
   queueIndex,
   queueOpen,
+  removeQueueItem,
   repeat,
   resolvedTheme,
   seekTo,
+  setSleepTimer,
   shuffle,
+  sleepTimer,
   toggleFavorite,
   togglePlayback,
   toggleQueue,
@@ -23,10 +30,34 @@ import {
   track,
 } from "../store";
 import type { Track } from "../store";
+import { activeLyricIndex } from "../content/lrc";
 import { alpha } from "../theme/color";
 import type { ResolvedTheme } from "../theme/types";
 import { Chip, Cover, Icon, IconButton, ScreenHeader, Txt, formatBitrate, formatTime, pressMotion } from "../ui";
 import type { IconName } from "../ui";
+
+const sleepPanelOpen = signal<boolean>(false);
+
+function formatRate(rate: number): string {
+  const text = Number.isInteger(rate) ? String(rate) : String(rate);
+  return `${text}×`;
+}
+
+function formatCountdown(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  return `${m}:${String(r).padStart(2, "0")}`;
+}
+
+function displayKindLabel(t: Track): string {
+  if (t.isLive || t.kind === "radio") return "直播";
+  if (t.kind === "podcast") return "播客";
+  if (t.kind === "music") return "音乐";
+  return "内置试听";
+}
 
 function statusLabel(status: string, isLive: boolean): string {
   switch (status) {
@@ -219,6 +250,78 @@ function Controls(props: { r: ResolvedTheme; t: Track }) {
   };
 }
 
+function PlaybackOptions(props: { r: ResolvedTheme }) {
+  return () => {
+    const r = props.r;
+    const rate = playbackRate();
+    const timer = sleepTimer();
+    const open = sleepPanelOpen();
+    const controls = r.playerStyle.controls;
+    const repeatMode = repeat();
+    const sleepLabel =
+      timer.kind === "off"
+        ? "定时关闭"
+        : timer.kind === "end-of-track"
+          ? "本曲结束后关闭"
+          : `定时 ${formatCountdown(timer.remainingSec)}`;
+    return (
+      <View style={{ gap: 8, alignItems: "center" }}>
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+          <Chip label={formatRate(rate)} selected={rate !== 1} testID="player-rate" onPress={cyclePlaybackRate} />
+          <Chip label={sleepLabel} selected={timer.kind !== "off"} testID="player-sleep" onPress={() => sleepPanelOpen.update((v) => !v)} />
+          {!controls.includes("queue") ? (
+            <Chip label="队列" selected={queueOpen()} testID="player-extra-queue" onPress={toggleQueue} />
+          ) : null}
+          {!controls.includes("shuffle") ? (
+            <Chip label="随机" selected={shuffle()} testID="player-extra-shuffle" onPress={toggleShuffle} />
+          ) : null}
+          {!controls.includes("repeat") ? (
+            <Chip
+              label={repeatMode === "one" ? "单曲循环" : repeatMode === "all" ? "列表循环" : "循环"}
+              selected={repeatMode !== "off"}
+              testID="player-extra-repeat"
+              onPress={cycleRepeat}
+            />
+          ) : null}
+        </View>
+        {open ? (
+          <View testID="sleep-panel" style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+            {[15, 30, 60].map((minutes) => (
+              <Chip
+                label={`${minutes} 分钟`}
+                selected={timer.kind === "duration" && timer.minutes === minutes}
+                testID={`sleep-${minutes}`}
+                onPress={() => {
+                  setSleepTimer(minutes);
+                  sleepPanelOpen.set(false);
+                }}
+              />
+            ))}
+            <Chip
+              label="本曲结束"
+              selected={timer.kind === "end-of-track"}
+              testID="sleep-end"
+              onPress={() => {
+                setSleepTimer("end-of-track");
+                sleepPanelOpen.set(false);
+              }}
+            />
+            <Chip
+              label="关闭"
+              testID="sleep-off"
+              onPress={() => {
+                clearSleepTimer();
+                sleepPanelOpen.set(false);
+              }}
+            />
+          </View>
+        ) : null}
+        {rate !== 1 ? <Txt size={11.5} tone="dim" align="center" testID="player-rate-label">倍速 {formatRate(rate)}</Txt> : null}
+      </View>
+    );
+  };
+}
+
 function lyricLineStyle(r: ResolvedTheme, active: boolean) {
   const p = r.palette;
   const ls = r.lyricStyle;
@@ -277,10 +380,11 @@ function LyricsPanel(props: { r: ResolvedTheme; t: Track }) {
     const tab = playerTab();
 
     if (!hasLyrics && !hasTranscript) {
+      const liveRadio = t.isLive || t.kind === "radio";
       return (
         <View style={{ borderRadius: r.cardRadius, backgroundColor: alpha(p.panel, 0.72), padding: 22, gap: 8 }}>
           <Txt size={15} weight={600} tone="soft">歌词</Txt>
-          <Txt size={13.5} tone="muted" testID="player-no-lyrics">直播电台暂无歌词</Txt>
+          <Txt size={13.5} tone="muted" testID="player-no-lyrics">{liveRadio ? "直播电台暂无歌词" : "暂无歌词"}</Txt>
         </View>
       );
     }
@@ -312,15 +416,12 @@ function LyricsView(props: { r: ResolvedTheme; t: Track }) {
     const lines = props.t.lyrics ?? [];
     const ls = r.lyricStyle;
     const current = playback().current;
-    let active = 0;
-    for (let i = 0; i < lines.length; i++) {
-      if (lines[i].time <= current + 0.05) active = i;
-    }
+    const active = activeLyricIndex(lines, current);
     if (lines.length === 0) return null;
 
     if (ls.layout === "focus") {
-      const from = Math.max(0, active - 1);
-      const to = Math.min(lines.length - 1, active + 1);
+      const from = active < 0 ? 0 : Math.max(0, active - 1);
+      const to = active < 0 ? Math.min(lines.length - 1, 2) : Math.min(lines.length - 1, active + 1);
       const visible: number[] = [];
       for (let i = from; i <= to; i++) visible.push(i);
       return (
@@ -417,26 +518,42 @@ function QueuePanel(props: { r: ResolvedTheme }) {
       <View style={{ borderRadius: r.cardRadius, backgroundColor: alpha(p.panel, 0.72), padding: 18, gap: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Txt font="title" size={17} weight={700}>播放队列</Txt>
-          <Txt size={12.5} tone="muted">{list.length} 项</Txt>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Txt size={12.5} tone="muted" testID="queue-count">{list.length} 项</Txt>
+            {list.length > 1 ? <Chip label="清空" testID="queue-clear" onPress={clearQueue} /> : null}
+          </View>
         </View>
         {list.map((item, i) => {
           const current = i === queueIndex();
           return (
             <View
-              role="button"
-              accessibilityLabel={`播放队列 ${item.title}`}
-              testID={`queue-item-${i}`}
-              onPress={() => playFromQueue(i)}
-              style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 7 }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
             >
-              <Txt size={12} font="mono" tone={current ? "accent" : "dim"} style={{ width: 22 }}>
-                {current ? "▶" : String(i + 1)}
-              </Txt>
-              <View style={{ flex: 1, gap: 1 }}>
-                <Txt size={14.5} weight={current ? 700 : 500} tone={current ? "accent" : "ink"} numberOfLines={1}>{item.title}</Txt>
-                <Txt size={12} tone="muted" numberOfLines={1}>{item.subtitle}</Txt>
+              <View
+                role="button"
+                accessibilityLabel={`播放队列 ${item.title}`}
+                testID={`queue-item-${i}`}
+                onPress={() => playFromQueue(i)}
+                style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 7 }}
+              >
+                <Txt size={12} font="mono" tone={current ? "accent" : "dim"} style={{ width: 22 }}>
+                  {current ? "▶" : String(i + 1)}
+                </Txt>
+                <View style={{ flex: 1, gap: 1 }}>
+                  <Txt size={14.5} weight={current ? 700 : 500} tone={current ? "accent" : "ink"} numberOfLines={1}>{item.title}</Txt>
+                  <Txt size={12} tone="muted" numberOfLines={1}>{item.subtitle}</Txt>
+                </View>
+                {item.isLive ? <Txt size={11.5} tone="dim">直播</Txt> : null}
               </View>
-              {item.isLive ? <Txt size={11.5} tone="dim">直播</Txt> : null}
+              <IconButton
+                icon="trash"
+                label={`移除 ${item.title}`}
+                testID={`queue-remove-${i}`}
+                size={30}
+                iconSize={15}
+                color={p.dim}
+                onPress={() => removeQueueItem(i)}
+              />
             </View>
           );
         })}
@@ -537,7 +654,7 @@ export function PlayerScreen() {
         </Txt>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: ps.archetype === "minimal" ? "flex-start" : "center" }}>
           <Txt size={11.5} weight={700} color={p.accent} style={{ backgroundColor: alpha(p.accent, 0.14), paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: "hidden" }}>
-            {t.isLive ? "直播" : "内置试听"}
+            {displayKindLabel(t)}
           </Txt>
           {t.codec || (t.bitrate && t.bitrate > 0) ? (
             <Txt size={12.5} tone="dim">
@@ -561,8 +678,9 @@ export function PlayerScreen() {
     const errorBlock = <ErrorBlock />;
 
     const controlsBlock = (
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: 10 }}>
         <Controls r={r} t={t} />
+        <PlaybackOptions r={r} />
         {repeat() === "one" ? (
           <Txt size={11.5} tone="dim" align="center">单曲循环</Txt>
         ) : null}

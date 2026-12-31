@@ -813,6 +813,21 @@ export const shuffle = signal<boolean>(false);
 export const repeat = signal<"off" | "all" | "one">("off");
 export const queueOpen = signal<boolean>(false);
 export const playerTab = signal<"lyrics" | "transcript">("lyrics");
+export const playbackRate = signal<number>(1);
+export type SleepTimerKind = "off" | "duration" | "end-of-track";
+export interface SleepTimerState {
+  kind: SleepTimerKind;
+  endsAt: number | null;
+  remainingSec: number;
+  minutes: number;
+}
+export const sleepTimer = signal<SleepTimerState>({
+  kind: "off",
+  endsAt: null,
+  remainingSec: 0,
+  minutes: 0,
+});
+let sleepInterval: ReturnType<typeof setInterval> | undefined;
 
 let activePlayer: AudioPlayer | null = null;
 let playerUnsubs: Array<() => void> = [];
@@ -977,7 +992,7 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
     }
     let player: AudioPlayer;
     try {
-      player = new AudioPlayer(source, { volume: 0.9, loop: false });
+      player = new AudioPlayer(source, { volume: 0.9, loop: false, rate: playbackRate() });
     } catch (err) {
       failPlayback(err instanceof Error ? err.message : "播放器不可用");
       return;
@@ -1004,6 +1019,11 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
       }),
       player.on("end", () => {
         if (!isCurrent()) return;
+        if (sleepTimer().kind === "end-of-track") {
+          clearSleepTimer();
+          setPlaybackState({ ...playback(), status: "ended", current: playback().duration || 0 });
+          return;
+        }
         if (repeat() === "one") {
           try {
             player.seek(0);
@@ -1112,6 +1132,7 @@ export function togglePlayback(): void {
 
 export function stopPlayback(): void {
   playbackGeneration++;
+  clearSleepTimer();
   disposePlayer();
   track.set(null);
   setPlaybackState({ status: "idle", current: 0, duration: 0, buffering: false, error: null }, false);
@@ -1194,6 +1215,121 @@ export function playFromQueue(index: number): void {
   startQueueAt(index);
 }
 
+export function enqueueTrack(next: Track, position: "end" | "next" = "end"): void {
+  const list = queue();
+  if (list.length === 0) {
+    queue.set([next]);
+    queueIndex.set(0);
+    return;
+  }
+  if (position === "next") {
+    const at = Math.min(list.length, queueIndex() + 1);
+    const out = [...list.slice(0, at), next, ...list.slice(at)];
+    queue.set(out);
+    if (queueIndex() >= at) queueIndex.update((i) => i + 1);
+    return;
+  }
+  queue.set([...list, next]);
+}
+
+export function removeQueueItem(index: number): void {
+  const list = queue();
+  if (index < 0 || index >= list.length) return;
+  const currentIdx = queueIndex();
+  const remaining = list.filter((_, i) => i !== index);
+  if (remaining.length === 0) {
+    queue.set([]);
+    queueIndex.set(0);
+    stopPlayback();
+    return;
+  }
+  if (index < currentIdx) {
+    queue.set(remaining);
+    queueIndex.set(currentIdx - 1);
+    return;
+  }
+  if (index > currentIdx) {
+    queue.set(remaining);
+    queueIndex.set(currentIdx);
+    return;
+  }
+  const nextIdx = Math.min(index, remaining.length - 1);
+  queue.set(remaining);
+  queueIndex.set(nextIdx);
+  startTrack(remaining[nextIdx], { keepQueue: true });
+}
+
+export function clearQueue(): void {
+  const current = track();
+  if (current) {
+    queue.set([current]);
+    queueIndex.set(0);
+  } else {
+    queue.set([]);
+    queueIndex.set(0);
+  }
+}
+
+const RATE_STEPS = [1, 1.25, 1.5, 1.75, 2, 0.75, 0.5];
+
+export function setPlaybackRate(rate: number): void {
+  const clamped = Math.max(0.5, Math.min(2, Math.round(rate * 100) / 100));
+  playbackRate.set(clamped);
+  if (activePlayer) {
+    try {
+      activePlayer.rate = clamped;
+    } catch {
+      /* ignore */
+    }
+  }
+  persistState();
+}
+
+export function cyclePlaybackRate(): void {
+  const idx = RATE_STEPS.indexOf(playbackRate());
+  setPlaybackRate(RATE_STEPS[(idx + 1) % RATE_STEPS.length] ?? 1);
+}
+
+function clearSleepInterval(): void {
+  if (sleepInterval !== undefined) {
+    clearInterval(sleepInterval);
+    sleepInterval = undefined;
+  }
+}
+
+export function clearSleepTimer(): void {
+  clearSleepInterval();
+  if (sleepTimer().kind !== "off") {
+    sleepTimer.set({ kind: "off", endsAt: null, remainingSec: 0, minutes: 0 });
+  }
+}
+
+export function setSleepTimer(option: number | "end-of-track" | null): void {
+  clearSleepInterval();
+  if (option === null) {
+    sleepTimer.set({ kind: "off", endsAt: null, remainingSec: 0, minutes: 0 });
+    return;
+  }
+  if (option === "end-of-track") {
+    sleepTimer.set({ kind: "end-of-track", endsAt: null, remainingSec: 0, minutes: 0 });
+    return;
+  }
+  const minutes = Math.max(1, Math.round(option));
+  const endsAt = Date.now() + minutes * 60_000;
+  sleepTimer.set({ kind: "duration", endsAt, remainingSec: minutes * 60, minutes });
+  sleepInterval = setInterval(() => {
+    const s = sleepTimer();
+    if (s.kind !== "duration" || s.endsAt == null) return;
+    const remaining = Math.ceil((s.endsAt - Date.now()) / 1000);
+    if (remaining <= 0) {
+      clearSleepTimer();
+      pausePlayback();
+      return;
+    }
+    sleepTimer.set({ ...s, remainingSec: remaining });
+  }, 1000);
+}
+
 // ---------- Persistence ----------
 
 export const STATE_KEY_V1 = "myt.nsh.state.v1";
@@ -1218,6 +1354,7 @@ interface PersistedState {
   radioCatalogVersion: string;
   radioCatalogCache?: RadioStation[];
   podcastSubscriptions: PodcastSubscription[];
+  playbackRate: number;
 }
 
 function snapshot(): PersistedState {
@@ -1255,6 +1392,7 @@ function snapshot(): PersistedState {
       ...sub,
       items: sub.items.slice(0, 100),
     })),
+    playbackRate: playbackRate(),
   };
   if (cache) state.radioCatalogCache = cache;
   return state;
@@ -1312,6 +1450,10 @@ function applyPersisted(raw: any): void {
   if (typeof raw.lyricStyleSlot === "string") {
     const s = themeSpecs().find((t) => t.id === raw.lyricStyleSlot);
     lyricStyleSlot.set(s && themeHasLyricStyle(s) ? s.id : null);
+  }
+  const restoredRate = Number(raw.playbackRate);
+  if (Number.isFinite(restoredRate) && restoredRate >= 0.5 && restoredRate <= 2) {
+    playbackRate.set(Math.round(restoredRate * 100) / 100);
   }
   if (Array.isArray(raw.radioCatalogCache)) {
     const restored = normalizeStations(raw.radioCatalogCache);

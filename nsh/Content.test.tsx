@@ -331,6 +331,77 @@ test("music host page uses provider contract for playlists, lazy queue stream an
   expect(app.audio().filter((c: any) => c.command === "open").every((c: any) => String(c.src).includes("night-flight"))).toBe(true);
 });
 
+test("player rate, sleep timer, repeat modes and queue management", async () => {
+  const app = await open("./App.tsx", { clock: {} });
+  await app.press("id:home-music-entry");
+  await app.waitFor("id:music-playlist-pl-night");
+  await app.press("id:music-playlist-pl-night");
+  await app.waitFor("id:music-track-demo-night-flight");
+  await app.press("id:music-track-demo-night-flight");
+  await app.waitFor("id:player-title");
+  await app.waitUntil(() => app.audio().some((c: any) => c.command === "open" && String(c.src).includes("night-flight")));
+
+  expect(app.texts("id:player-rate")[0]).toBe("1×");
+  await app.press("id:player-rate");
+  expect(app.texts("id:player-rate")[0]).toBe("1.25×");
+
+  expect(app.texts("id:player-extra-repeat")[0]).toBe("循环");
+  await app.press("id:player-extra-repeat");
+  expect(app.texts("id:player-extra-repeat")[0]).toBe("列表循环");
+  await app.press("id:player-extra-repeat");
+  expect(app.texts("id:player-extra-repeat")[0]).toBe("单曲循环");
+  await app.press("id:player-extra-repeat");
+  expect(app.texts("id:player-extra-repeat")[0]).toBe("循环");
+
+  await app.press("id:player-sleep");
+  await app.waitFor("id:sleep-panel");
+  await app.press("id:sleep-15");
+  expect(app.texts("id:player-sleep")[0]).toContain("定时 15:00");
+  await app.clock?.fastForward(15 * 60 * 1000 + 1000);
+  await app.waitUntil(() => app.audio().some((c: any) => c.command === "pause"));
+  expect(app.texts("id:player-sleep")[0]).toBe("定时关闭");
+
+  await app.press("id:player-extra-queue");
+  await app.waitFor("id:queue-item-0");
+  expect(app.texts("id:queue-count")[0]).toBe("3 项");
+  await app.press("id:queue-remove-2");
+  expect(app.texts("id:queue-count")[0]).toBe("2 项");
+  await app.press("id:queue-clear");
+  expect(app.texts("id:queue-count")[0]).toBe("1 项");
+  expect(app.texts("id:player-title")[0]).toBe("夜航");
+
+  await app.waitUntil(() => {
+    const raw = app.storage()["myt.nsh.state.v2"];
+    return raw ? JSON.parse(raw).playbackRate === 1.25 : false;
+  });
+});
+
+test("single-track queue keeps boundary on next and end-of-track sleep timer", async () => {
+  const app = await open("./App.tsx", { clock: {} });
+  await app.press("id:hero-play");
+  await app.waitFor("id:player-title");
+  await app.waitUntil(() => app.audio().some((c: any) => c.command === "open"));
+  const opensBefore = app.audio().filter((c: any) => c.command === "open").length;
+
+  await app.press("id:player-extra-queue");
+  await app.waitFor("id:queue-item-0");
+  expect(app.texts("id:queue-count")[0]).toBe("1 项");
+
+  await app.press("id:player-sleep");
+  await app.waitFor("id:sleep-panel");
+  await app.press("id:sleep-end");
+  expect(app.texts("id:player-sleep")[0]).toBe("本曲结束后关闭");
+
+  await app.press("id:player-control-next");
+  await app.waitUntil(() => app.audio().filter((c: any) => c.command === "open").length > opensBefore);
+  expect(app.texts("id:player-title")[0]).toBe("夜航");
+
+  await app.press("id:player-sleep");
+  await app.waitFor("id:sleep-panel");
+  await app.press("id:sleep-off");
+  expect(app.texts("id:player-sleep")[0]).toBe("定时关闭");
+});
+
 test("music host page searches tracks, artists and albums through provider interface", async () => {
   const app = await open("./App.tsx");
   await app.press("id:home-music-entry");
