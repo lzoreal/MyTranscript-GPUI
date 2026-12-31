@@ -1,5 +1,7 @@
 // 权限模型：与 Rust mt-plugin-protocol::permission 对齐的 20 项能力，按域分组并标记高危项。
 
+import type { InstalledPlugin } from "./types";
+
 export type PermissionId =
   | "network.http"
   | "storage"
@@ -124,4 +126,10 @@ export function sortPermissionsForConfirm(list: readonly string[]): string[] {
     if (ha !== hb) return ha - hb;
     return list.indexOf(a) - list.indexOf(b);
   });
+}
+
+/** 插件是否已声明并确认授予该权限。 */
+export function pluginHasGranted(plugin: InstalledPlugin, permission: string): boolean {
+  if (!plugin.manifest.permissions.includes(permission)) return false;
+  return (plugin.grantedPermissions ?? []).includes(permission);
 }
