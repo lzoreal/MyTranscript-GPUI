@@ -18,7 +18,6 @@ impl AppState {
         // 文字和图标都切成纯白（其它主题沿用各自配色）。
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let island = p.pack.island();
-        let light = p.pack == crate::theme::Pack::Glass2;
         let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
         let mono = p.pack == crate::theme::Pack::MonoTech;
         let (act_bg, act_fg, act_ico) = if mono {
@@ -38,13 +37,6 @@ impl AppState {
                 p.accent.opacity(0.16),
                 crate::theme::tokens::white_solid(),
                 crate::theme::tokens::white_solid(),
-            )
-        } else if light {
-            // 真壳 glass2 `.nav button.active`：白 82% 玻璃胶囊 + 深字 + 蓝图标。
-            (
-                crate::theme::tokens::fixed_rgba_ffffffd1(),
-                crate::theme::tokens::fixed_rgb_16223a(),
-                crate::theme::tokens::fixed_rgb_3356ff(),
             )
         } else if island {
             // 真壳液态玻璃 `.nav button.active`：120° 青 26%→紫 16% 渐变玻璃 + 青 42% 边。
@@ -119,8 +111,6 @@ impl AppState {
             .when(active, |el| {
                 if surv {
                     el.border_1().border_color(p.accent).text_color(act_fg)
-                } else if light {
-                    el.text_color(act_fg)
                 } else if maxi {
                     el.text_color(act_fg)
                         .font_weight(FontWeight::EXTRA_BOLD)
@@ -257,10 +247,8 @@ impl AppState {
 
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let island = p.pack.island();
-        let light = p.pack == crate::theme::Pack::Glass2;
         let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
         let mono = p.pack == crate::theme::Pack::MonoTech;
-        let lg = p.pack == crate::theme::Pack::LiquidGlass;
         let brand = if mono {
             div()
                 .flex()
@@ -443,36 +431,6 @@ impl AppState {
                     Some(crate::theme::tokens::fixed_rgba_ffffff1a()),
                     Vec::new(),
                 )
-            } else if light {
-                // glass2 只改外壳与页面卡片，品牌标沿用底座 formula：粉 accent2 → 蓝 accent。
-                (
-                    38.,
-                    8.,
-                    linear_gradient(
-                        140.,
-                        linear_color_stop(p.accent2, 0.),
-                        linear_color_stop(p.accent, 1.),
-                    ),
-                    p.on_accent,
-                    24.,
-                    None,
-                    drop_shadow(crate::theme::tokens::fixed_rgba_3356ffb3(), 22., -12., 10.),
-                )
-            } else if island {
-                // 液态玻璃 `.brand-mark`：40 / radius 14 / 白→青蓝淡紫渐变，24px 图标。
-                (
-                    40.,
-                    14.,
-                    linear_gradient(
-                        145.,
-                        linear_color_stop(crate::theme::tokens::fixed_rgba_ffffffeb(), 0.),
-                        linear_color_stop(crate::theme::tokens::fixed_rgba_9bd0ffd9(), 1.),
-                    ),
-                    crate::theme::tokens::fixed_rgba_06101cff(),
-                    24.,
-                    None,
-                    Vec::new(),
-                )
             } else {
                 match p.kind {
                     crate::theme::Kind::Apple => (
@@ -543,20 +501,8 @@ impl AppState {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .px(px(if light {
-                    8.
-                } else if island {
-                    6.
-                } else {
-                    10.
-                }))
-                .pb(px(if light {
-                    22.
-                } else if island {
-                    10.
-                } else {
-                    26.
-                }))
+                .px(px(10.))
+                .pb(px(26.))
                 .child(
                     div()
                         .size(px(mk_size))
@@ -577,20 +523,16 @@ impl AppState {
                         .flex_col()
                         .child(
                             div()
-                                .text_size(crate::ui::fs(if island { 20. } else { 19. }))
+                                .text_size(crate::ui::fs(19.))
                                 .font_weight(FontWeight::BOLD)
                                 .child("MyTranscript"),
                         )
                         .child(
                             div()
                                 .mt(px(4.))
-                                .text_size(crate::ui::fs(if island { 8.5 } else { 9.5 }))
+                                .text_size(crate::ui::fs(9.5))
                                 .text_color(p.muted)
-                                .child(if island {
-                                    ui::tracked("LISTEN · READ")
-                                } else {
-                                    ui::tracked("Listen · Read")
-                                }),
+                                .child(ui::tracked("Listen · Read")),
                         ),
                 )
         };
@@ -620,63 +562,9 @@ impl AppState {
         div()
             .flex()
             .flex_col()
-            .w(px(if island {
-                // 液态玻璃 262（列 276-14 边）；Glass2 继承基础列 238 → 岛宽 224
-                crate::layout::rail_w(p.pack) - 14.
-            } else {
-                crate::layout::SIDEBAR_W
-            }))
+            .w(px(crate::layout::SIDEBAR_W))
             .h_full()
             .flex_shrink_0()
-            .when(island, |d| {
-                // 真壳玻璃包 `.sidebar`：14 边距 + 262 岛宽，圆角 30（玻璃 2 是 26）。
-                // 液态玻璃：152° 白 17% → 白 5% → 深蓝 42%，叠在底光上形成亮蓝玻璃岛。
-                let lg = p.pack == crate::theme::Pack::LiquidGlass;
-                d.relative()
-                    .rounded(px(if lg { 30. } else { 26. }))
-                    .border_1()
-                    .border_color(p.line)
-                    .bg(if lg {
-                        linear_gradient(
-                            152.,
-                            linear_color_stop(crate::theme::tokens::white_17(), 0.),
-                            linear_color_stop(crate::theme::tokens::fixed_rgba_080e1a6b(), 1.),
-                        )
-                    } else if light {
-                        // 真壳 glass2 `.sidebar`：170° 白 50% → 白 22%。
-                        linear_gradient(
-                            170.,
-                            linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff80(), 0.),
-                            linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff38(), 1.),
-                        )
-                    } else {
-                        gpui::Background::from(p.panel)
-                    })
-                    // 镜面高光：顶边一道 1px 亮线 + 左上斜向反光
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(0.))
-                            .left(px(18.))
-                            .right(px(18.))
-                            .h(px(1.))
-                            .bg(crate::theme::tokens::white_18()),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(0.))
-                            .left(px(0.))
-                            .right(px(0.))
-                            .h(px(120.))
-                            .rounded(px(if lg { 30. } else { 26. }))
-                            .bg(linear_gradient(
-                                160.,
-                                linear_color_stop(crate::theme::tokens::white_08(), 0.),
-                                linear_color_stop(crate::theme::tokens::white_0(), 1.),
-                            )),
-                    )
-            })
             .when(!island, |d| {
                 if surv {
                     // 真壳 surveillance `.sidebar{padding:18px 12px;border-right:1px solid #29332e}`
@@ -702,10 +590,6 @@ impl AppState {
                 18.
             } else if mono || surv {
                 12.
-            } else if light {
-                14.
-            } else if island {
-                12.
             } else {
                 14.
             }))
@@ -713,8 +597,6 @@ impl AppState {
                 28.
             } else if mono {
                 18.
-            } else if light {
-                24.
             } else if island {
                 20.
             } else if surv {
@@ -746,35 +628,8 @@ impl AppState {
                         .w_full()
                         .py(px(9.))
                         .border_1()
-                        .border_color(if surv {
-                            p.accent
-                        } else if lg {
-                            crate::theme::tokens::clear()
-                        } else if light {
-                            crate::theme::tokens::fixed_rgba_16223a24()
-                        } else {
-                            p.ink
-                        })
+                        .border_color(if surv { p.accent } else { p.ink })
                         .when(surv, |d| d.bg(p.accent))
-                        .when(lg, |d| {
-                            d.rounded(px(14.)).py(px(11.)).bg(gpui::linear_gradient(
-                                120.,
-                                gpui::linear_color_stop(
-                                    crate::theme::tokens::fixed_rgba_9fe8ffff(),
-                                    0.,
-                                ),
-                                gpui::linear_color_stop(
-                                    crate::theme::tokens::fixed_rgba_c9b4ffff(),
-                                    1.,
-                                ),
-                            ))
-                        })
-                        .when(light, |d| {
-                            // 玻璃 2.0：白玻璃胶囊（与设置/发现页按钮一致），不再是方角黑描边。
-                            d.rounded(px(999.))
-                                .py(px(11.))
-                                .bg(crate::theme::tokens::fixed_rgba_ffffffb8())
-                        })
                         .flex()
                         .items_center()
                         .justify_center()
@@ -784,10 +639,6 @@ impl AppState {
                         .when(surv, |d| d.font_family("Consolas"))
                         .text_color(if surv {
                             gpui::Hsla::from(p.on_accent)
-                        } else if lg {
-                            gpui::Hsla::from(crate::theme::tokens::fixed_rgb_06101c())
-                        } else if light {
-                            gpui::Hsla::from(p.ink)
                         } else {
                             self.rt.motion().hover_color("add-rss", p.ink, p.bg)
                         })
@@ -796,10 +647,6 @@ impl AppState {
                             "add-rss",
                             if surv {
                                 gpui::hsla(0., 0., 1., 0.18)
-                            } else if lg {
-                                gpui::hsla(0., 0., 1., 0.)
-                            } else if light {
-                                gpui::Hsla::from(crate::theme::tokens::fixed_rgba_16223a14())
                             } else {
                                 gpui::Hsla::from(p.ink)
                             },
@@ -810,10 +657,6 @@ impl AppState {
                             13.,
                             if surv {
                                 p.on_accent
-                            } else if lg {
-                                crate::theme::tokens::fixed_rgb_06101c()
-                            } else if light {
-                                p.ink
                             } else {
                                 gpui::Rgba::from(
                                     self.rt.motion().hover_color("add-rss", p.ink, p.bg),

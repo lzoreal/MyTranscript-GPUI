@@ -2390,7 +2390,7 @@ mod tests {
     }
 
     #[test]
-    fn twelve_builtin_previews_match_screenshot_baselines() {
+    fn ten_builtin_previews_match_screenshot_baselines() {
         let expected = [
             (
                 "builtin-prototype",
@@ -2415,14 +2415,6 @@ mod tests {
             (
                 "builtin-console",
                 "3c841872e7b3ef4f36efdbf75729dd536f7408de63817f85c08a667306198ef9",
-            ),
-            (
-                "builtin-pack-liquid-glass",
-                "3f64d508462b9c1602c38aa0c0e0cdcd7a63549ebdb40876f24d8d63ef08d2c7",
-            ),
-            (
-                "builtin-pack-glass2",
-                "a161b592f2cb931e5b9a2c6098ea16cc578fe984394aef1d171144b715869d5f",
             ),
             (
                 "builtin-pack-minimal-maxi",

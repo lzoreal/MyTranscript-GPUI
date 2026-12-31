@@ -37,7 +37,8 @@ impl AppState {
 
         // ---- 左菜单：官方 `.card.settings-menu`，200px 一列 ----
         let island = p.pack.island();
-        let light = p.pack == crate::theme::Pack::Glass2;
+        // 玻璃主题包已下线，light 分支（原 Glass2 设置菜单样式）不再命中。
+        let light = false;
         let mx = p.pack == Pack::MinimalMaxi;
         let mt = p.pack == Pack::MonoTech;
         let menu_card = p.pack == Pack::FoliaPoster || p.sharp;

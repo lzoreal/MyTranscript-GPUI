@@ -74,53 +74,6 @@ pub fn switch(p: &Palette, on: bool) -> Div {
 /// 历史页的 `.stat`：玻璃主题只在 `#page-stats` 给大号强调样式，历史页走基础
 /// `.stat`（20px 数值、20 圆角、无左侧彩条）。
 pub fn kv_card_hist(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
-    if p.pack == crate::theme::Pack::Glass2 || p.pack == crate::theme::Pack::LiquidGlass {
-        let g2 = p.pack == crate::theme::Pack::Glass2;
-        return div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .px(px(16.))
-            .py(px(18.))
-            .rounded(px(20.))
-            .border_1()
-            .border_color(if g2 {
-                crate::theme::tokens::fixed_rgba_ffffffb8()
-            } else {
-                crate::theme::tokens::fixed_rgba_ffffff1f()
-            })
-            .bg(if g2 {
-                crate::theme::tokens::fixed_rgba_ffffff73()
-            } else {
-                crate::theme::tokens::fixed_rgba_ffffff0d()
-            })
-            .child(
-                div()
-                    .text_size(crate::ui::fs(11.))
-                    .line_height(crate::ui::fs(15.4))
-                    .text_color(p.muted)
-                    .child(label.to_string()),
-            )
-            .child(
-                div()
-                    .mt(px(7.))
-                    .mb(px(2.))
-                    .font_family(p.font())
-                    .text_size(crate::ui::fs(20.))
-                    .line_height(crate::ui::fs(23.))
-                    .font_weight(FontWeight::EXTRA_BOLD)
-                    .text_color(p.ink)
-                    .child(value.to_string()),
-            )
-            .child(
-                div()
-                    .text_size(crate::ui::fs(11.))
-                    .line_height(crate::ui::fs(15.4))
-                    .text_color(p.muted)
-                    .when(!sub.is_empty(), |d| d.child(sub.to_string())),
-            );
-    }
     kv_card(p, label, value, sub)
 }
 
@@ -172,121 +125,6 @@ pub fn kv_card(p: &Palette, label: &str, value: &str, sub: &str) -> Div {
                     .mt(px(2.))
                     .text_size(crate::ui::fs(11.))
                     .text_color(p.dim)
-                    .when(!sub.is_empty(), |d| d.child(sub.to_string())),
-            );
-    }
-    if p.pack == crate::theme::Pack::Glass2 {
-        // 真壳 glass2 `#page-stats .stat`：白玻璃圆角 22，左缘 2px 蓝→粉竖条，
-        // 数值 32 粗体，眉标 0.16em 大写。
-        return div()
-            .relative()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .overflow_hidden()
-            .px(px(22.))
-            .py(px(20.))
-            .rounded(px(22.))
-            .border_1()
-            .border_color(crate::theme::tokens::white_80())
-            .bg(gpui::linear_gradient(
-                160.,
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff99(), 0.),
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff40(), 1.),
-            ))
-            .child(
-                div()
-                    .absolute()
-                    .top(px(0.))
-                    .left(px(0.))
-                    .bottom(px(0.))
-                    .w(px(2.))
-                    .bg(gpui::linear_gradient(
-                        180.,
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgb_4d6bff(), 0.),
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgb_ff9ec7(), 1.),
-                    )),
-            )
-            .child(
-                div()
-                    .text_size(crate::ui::fs(11.))
-                    .line_height(crate::ui::fs(15.4))
-                    .text_color(p.muted)
-                    .child(tracked(label)),
-            )
-            .child(
-                div()
-                    .mt(px(8.))
-                    .mb(px(4.))
-                    .text_size(crate::ui::fs(32.))
-                    .line_height(crate::ui::fs(36.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(p.ink)
-                    .child(value.to_string()),
-            )
-            .child(
-                div()
-                    .text_size(crate::ui::fs(11.))
-                    .line_height(crate::ui::fs(15.4))
-                    .text_color(p.muted)
-                    .when(!sub.is_empty(), |d| d.child(sub.to_string())),
-            );
-    }
-    if p.pack == crate::theme::Pack::LiquidGlass {
-        // 真壳 liquid-glass `#page-stats .stat`：圆角 24、p22/24、左缘 3px accent→accent2，
-        // 数值 30 粗体渐变文字（GPUI 无渐变文字，取最亮端近白青色）。
-        return div()
-            .relative()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .overflow_hidden()
-            .px(px(24.))
-            .py(px(22.))
-            .rounded(px(24.))
-            .border_1()
-            .border_color(crate::theme::tokens::fixed_rgba_ffffff29())
-            .bg(gpui::linear_gradient(
-                155.,
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a12204d(), 1.),
-            ))
-            .child(
-                div()
-                    .absolute()
-                    .top(px(0.))
-                    .left(px(0.))
-                    .bottom(px(0.))
-                    .w(px(3.))
-                    .bg(gpui::linear_gradient(
-                        180.,
-                        gpui::linear_color_stop(p.accent, 0.),
-                        gpui::linear_color_stop(p.accent2, 1.),
-                    )),
-            )
-            .child(
-                div()
-                    .text_size(crate::ui::fs(11.))
-                    .line_height(crate::ui::fs(15.4))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(crate::theme::tokens::fixed_rgb_9db3d4())
-                    .child(tracked(label)),
-            )
-            .child(div().mt(px(10.)).mb(px(4.)).child(text_gradient(
-                p.font(),
-                value,
-                30.,
-                34.,
-                FontWeight::BOLD,
-                &[(0., 0xffffff), (0.55, 0xa8e6ff), (1., 0xcdbcff)],
-            )))
-            .child(
-                div()
-                    .text_size(crate::ui::fs(11.))
-                    .line_height(crate::ui::fs(15.4))
-                    .text_color(crate::theme::tokens::fixed_rgb_8ea6c6())
                     .when(!sub.is_empty(), |d| d.child(sub.to_string())),
             );
     }
@@ -345,19 +183,11 @@ pub fn meter(p: &Palette, frac: f32, height: f32) -> Div {
     let frac = frac.clamp(0., 1.);
     let surv = p.pack == crate::theme::Pack::Surveillance;
     let radius = if p.sharp { px(0.) } else { px(999.) };
-    let g2 = p.pack == crate::theme::Pack::Glass2;
     let fill = div()
         .h_full()
         .flex_grow(frac)
         .rounded(radius)
-        .when(g2, |d| {
-            d.bg(gpui::linear_gradient(
-                90.,
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgb_4d6bff(), 0.),
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgb_ff9ec7(), 1.),
-            ))
-        })
-        .when(!g2, |d| d.bg(p.accent))
+        .bg(p.accent)
         .when(surv, |d| {
             d.shadow(vec![
                 gpui::BoxShadow::new(px(0.), px(0.), gpui::Hsla::from(p.accent.opacity(0.6)))
@@ -431,9 +261,6 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
         } else {
             px(if p.pack == crate::theme::Pack::MinimalMaxi {
                 // 真壳 minimal-maxi `.btn`：无衬线大写胶囊（border-radius 999px）。
-                999.
-            } else if p.pack.island() {
-                // Glass2 / LiquidGlass `.btn` 统一胶囊圆角。
                 999.
             } else if p.sharp {
                 0.
@@ -529,28 +356,6 @@ pub fn pill_button(motion: &crate::motion::Motion, p: &Palette, label: &str, fil
                 base.bg(ghost_bg)
                     .border_color(p.ink)
                     .text_color(p.ink)
-                    .child(label_node(p, label)),
-            )
-        } else if p.pack.island() {
-            // 真壳 `.btn`：Glass2 白玻璃实底 / LiquidGlass 白 7% 玻璃，胶囊、亮字。
-            let g2 = p.pack == crate::theme::Pack::Glass2;
-            let (bg, line, ink) = if g2 {
-                (
-                    crate::theme::tokens::fixed_rgba_ffffff9e(),
-                    crate::theme::tokens::white_80(),
-                    crate::theme::tokens::fixed_rgb_16223a(),
-                )
-            } else {
-                (
-                    crate::theme::tokens::fixed_rgba_ffffff12(),
-                    crate::theme::tokens::fixed_rgba_ffffff29(),
-                    p.ink,
-                )
-            };
-            motion.hover_fade(format!("pill-{label}"), line, hover_line, ink, ink)(
-                base.bg(bg)
-                    .border_color(line)
-                    .text_color(ink)
                     .child(label_node(p, label)),
             )
         } else {

@@ -124,8 +124,6 @@ impl AppState {
             let size = if console_style { 26. } else { 36. };
             let radius = if console_style || p.sharp || maxi || mt {
                 0.
-            } else if p.pack == crate::theme::Pack::Glass2 {
-                999.
             } else {
                 8.
             };
@@ -414,11 +412,7 @@ impl AppState {
                 d.relative()
                     .mx(px(crate::layout::main_gutter(p.pack)))
                     .mt(px(14.))
-                    .rounded(px(if p.pack == crate::theme::Pack::LiquidGlass {
-                        22.
-                    } else {
-                        20.
-                    }))
+                    .rounded(px(20.))
                     .border_1()
                     .child(
                         div()
@@ -449,13 +443,6 @@ impl AppState {
                 gpui::Background::from(p.nav)
             } else if surv {
                 gpui::Background::from(crate::theme::tokens::fixed_rgba_0a0e0cff())
-            } else if p.pack == crate::theme::Pack::LiquidGlass {
-                // 真壳 liquid-glass `.topbar`：150° 白 15% → 白 4% → 深蓝 22% 的玻璃条
-                gpui::linear_gradient(
-                    150.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff26(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a101e38(), 1.),
-                )
             } else {
                 gpui::Background::from(p.bg)
             })
@@ -520,34 +507,24 @@ impl AppState {
                     .when(
                         (surv || p.pack.island() || maxi || mt) && self.ui.page() != Page::Home,
                         |d| {
-                            let glass = p.pack == crate::theme::Pack::LiquidGlass;
-                            let g2 = p.pack == crate::theme::Pack::Glass2;
                             d.child(
                                 div()
                                     .id(if mt {
                                         "tb-mono-search"
                                     } else if maxi {
                                         "tb-maxi-search"
-                                    } else if g2 {
-                                        "tb-g2-search"
-                                    } else if glass {
-                                        "tb-lg-search"
                                     } else {
                                         "tb-surv-search"
                                     })
-                                    .w(px(if glass || g2 { 275. } else { 300. }))
+                                    .w(px(300.))
                                     .h(px(34.))
                                     .mr(px(if maxi { 30. } else { 6. }))
-                                    .rounded(px(if glass || g2 { 999. } else { 0. }))
+                                    .rounded(px(0.))
                                     .border_1()
                                     .border_color(if mt {
                                         p.line
                                     } else if maxi {
                                         crate::theme::tokens::fixed_rgb_deddd6()
-                                    } else if glass {
-                                        crate::theme::tokens::fixed_rgba_ffffff24()
-                                    } else if g2 {
-                                        crate::theme::tokens::fixed_rgba_ffffffb8()
                                     } else {
                                         p.line
                                     })
@@ -555,17 +532,13 @@ impl AppState {
                                         p.panel
                                     } else if maxi {
                                         crate::theme::tokens::clear()
-                                    } else if glass {
-                                        crate::theme::tokens::fixed_rgba_060a1466()
-                                    } else if g2 {
-                                        crate::theme::tokens::fixed_rgba_ffffff8c()
                                     } else {
                                         p.panel
                                     })
                                     .flex()
                                     .items_center()
                                     .gap(px(8.))
-                                    .px(px(if glass { 12. } else { 10. }))
+                                    .px(px(10.))
                                     .when(maxi, |d| d.border_t_0().border_l_0().border_r_0())
                                     .cursor_pointer()
                                     .child(icons::icon("search", 13., p.muted))

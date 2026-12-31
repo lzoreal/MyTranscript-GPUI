@@ -39,7 +39,8 @@ impl AppState {
             self.rt.doc_for() == &ep.id && self.rt.doc().is_none() && self.rt.doc_fetch().is_none();
         let has_transcript = !ep.transcript_url.is_empty() || cues_n > 0 || builtin;
         let poster = p.pack.poster();
-        let g2 = p.pack == crate::theme::Pack::Glass2;
+        // 玻璃主题包已下线，保留旗标让下面的分支走非玻璃路径。
+        let g2 = false;
         let mt = p.pack == crate::theme::Pack::MonoTech;
         let mx = p.pack == crate::theme::Pack::MinimalMaxi;
         // 文案只说当前真实状态：已载入的稿子才写「含双语文字稿」，有来源但没拉 / 拉失败的
@@ -318,16 +319,6 @@ impl AppState {
                     gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_e6ebffd9(), 0.),
                     gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_b6c5ffe6(), 1.),
                 ))
-            })
-            .when(p.pack == crate::theme::Pack::LiquidGlass, |d| {
-                // 真壳 LG `.detail-hero`：accent 12%→28% 混 panel 的玻璃渐变 + 14% 白描边。
-                d.rounded(px(8.))
-                    .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
-                    .bg(gpui::linear_gradient(
-                        115.,
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_2f3c55e6(), 0.),
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_5a6985e6(), 1.),
-                    ))
             })
             .when(mt, |d| {
                 d.p(px(24.))

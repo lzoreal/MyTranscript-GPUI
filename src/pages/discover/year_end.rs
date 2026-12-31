@@ -35,14 +35,7 @@ impl AppState {
                 .border_color(p.line)
                 .rounded(px(2.))
                 .bg(p.panel)
-        } else if p.pack == Pack::Glass2 {
-            d.mb(px(12.))
-                .border_1()
-                .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
-                .rounded(px(22.))
-                .bg(crate::theme::tokens::fixed_rgba_ffffff73())
         } else {
-            // LiquidGlass
             d.mb(px(12.))
                 .border_1()
                 .border_color(crate::theme::tokens::fixed_rgba_ffffff1f())
@@ -1356,7 +1349,7 @@ impl AppState {
         top: bool,
         cx: &mut gpui::Context<Self>,
     ) -> Div {
-        use crate::theme::tokens::{fixed_rgba_ffffffb8, fixed_rgba_ffffffe6, white_17};
+        use crate::theme::tokens::white_17;
         let meta_font = ye_meta_font(p);
         let rad = ye_rad(p, 8.);
         let small_rad = ye_rad(p, 5.);
@@ -1423,24 +1416,12 @@ impl AppState {
 
         let key = format!("ye-card-{}-{}-{}", list.id, sec_idx, global_idx);
         let motion = self.rt.motion();
-        let base_border = if top {
-            p.accent.opacity(0.5)
-        } else if p.pack == Pack::Glass2 {
-            fixed_rgba_ffffffb8()
-        } else {
-            p.line2
-        };
+        let base_border = if top { p.accent.opacity(0.5) } else { p.line2 };
         let bg = if top {
             gpui::linear_gradient(
                 100.,
                 gpui::linear_color_stop(p.accent.opacity(0.14), 0.),
                 gpui::linear_color_stop(p.accent.opacity(0.025), 1.),
-            )
-        } else if p.pack == Pack::Glass2 {
-            gpui::linear_gradient(
-                180.,
-                gpui::linear_color_stop(fixed_rgba_ffffffe6(), 0.),
-                gpui::linear_color_stop(fixed_rgba_ffffffb8(), 1.),
             )
         } else {
             gpui::linear_gradient(
@@ -2007,10 +1988,7 @@ impl AppState {
 
 /// 自定义主题里账号档案嵌在独立卡片中：不再额外包一层边框与内边距。
 fn ye_embedded(p: &Palette) -> bool {
-    matches!(
-        p.pack,
-        Pack::LiquidGlass | Pack::Glass2 | Pack::MinimalMaxi | Pack::MonoTech
-    )
+    matches!(p.pack, Pack::MinimalMaxi | Pack::MonoTech)
 }
 
 /// 元信息字体：等宽主题延续 Consolas，其余主题跟随各自正文字体。
@@ -2018,14 +1996,12 @@ fn ye_meta_font(p: &Palette) -> &'static str {
     if p.pack.mono() { "Consolas" } else { p.font() }
 }
 
-/// 通用圆角：直角主题保持 0，玻璃主题略大，极简放大收敛到小圆角。
+/// 通用圆角：直角主题保持 0，极简放大收敛到小圆角。
 fn ye_rad(p: &Palette, base: f32) -> f32 {
     if p.sharp {
         0.
     } else {
         match p.pack {
-            Pack::Glass2 => base.max(10.),
-            Pack::LiquidGlass => base.max(12.),
             Pack::MinimalMaxi => base.min(4.),
             _ => base,
         }
@@ -2035,8 +2011,6 @@ fn ye_rad(p: &Palette, base: f32) -> f32 {
 /// 独立档案外框圆角：与各主题卡片语言对齐。
 fn ye_frame_radius(p: &Palette) -> f32 {
     match p.pack {
-        Pack::Glass2 => 22.,
-        Pack::LiquidGlass => 20.,
         Pack::MinimalMaxi => 2.,
         Pack::MonoTech => 0.,
         _ if p.sharp => 0.,

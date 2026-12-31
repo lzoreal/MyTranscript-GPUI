@@ -37,26 +37,9 @@ mod words;
 /// 浮岛主题（Glass2 / LiquidGlass）真壳 `.card` 材质：圆角 + 玻璃描边 + 斜向渐变底。
 /// 用于单集页自定义插件卡（广告区间 / 本集问答 / AI 概览 / 简介）与阅读页卡片，
 /// 保证保留功能与真壳卡片同一套视觉语言；其它主题原样返回。
-pub(super) fn island_glass(p: &Palette, d: gpui::Div) -> gpui::Div {
-    match p.pack {
-        crate::theme::Pack::Glass2 => d
-            .rounded(gpui::px(22.))
-            .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
-            .bg(gpui::linear_gradient(
-                160.,
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff8f(), 0.),
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff42(), 1.),
-            )),
-        crate::theme::Pack::LiquidGlass => d
-            .rounded(gpui::px(26.))
-            .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
-            .bg(gpui::linear_gradient(
-                155.,
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
-            )),
-        _ => d,
-    }
+pub(super) fn island_glass(_p: &Palette, d: gpui::Div) -> gpui::Div {
+    // 浮岛玻璃主题包（Glass2 / LiquidGlass）已下线，卡片保持原样。
+    d
 }
 
 impl AppState {

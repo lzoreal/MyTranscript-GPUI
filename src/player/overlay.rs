@@ -335,12 +335,8 @@ impl AppState {
                     ),
             );
 
-        // 液态玻璃展开播放器：贴底 dock 用海军蓝玻璃渐变，接住侧栏/顶栏玻璃语言，
-        // 避免整条 p.bg 纯黑与页面脱节。
         let themed_pad = if p.kind != crate::theme::Kind::Console {
             Some(match p.pack {
-                crate::theme::Pack::LiquidGlass => (26., 15.),
-                crate::theme::Pack::Glass2 => (24., 14.),
                 crate::theme::Pack::MinimalMaxi => (26., 14.),
                 _ => (18., 10.),
             })
@@ -356,9 +352,6 @@ impl AppState {
                     crate::theme::tokens::tab_dark()
                 } else if surv {
                     crate::theme::tokens::fixed_rgba_0a0e0cff()
-                } else if p.pack == crate::theme::Pack::Glass2 {
-                    // GPUI 没有 backdrop-filter，高透明度会把正文透上来；用 98% 白近似磨砂玻璃。
-                    crate::theme::tokens::fixed_rgba_f7f9fffa()
                 } else if p.pack == crate::theme::Pack::MinimalMaxi {
                     crate::theme::tokens::white_solid()
                 } else {
@@ -368,18 +361,6 @@ impl AppState {
             dock = dock.px(px(pad_x)).py(px(pad_y));
         }
         dock = dock
-            .when(
-                !surv
-                    && p.kind != crate::theme::Kind::Console
-                    && p.pack == crate::theme::Pack::LiquidGlass,
-                |d| {
-                    d.bg(gpui::linear_gradient(
-                        165.,
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_182640ff(), 0.),
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_070c17ff(), 1.),
-                    ))
-                },
-            )
             .when(surv, |d| {
                 d.border_1()
                     .border_color(crate::theme::tokens::fixed_rgba_334039ff())
@@ -388,16 +369,6 @@ impl AppState {
                 d.border_1()
                     .border_color(crate::theme::tokens::fixed_rgba_2a2c2eff())
                     .bg(crate::theme::tokens::fixed_rgba_0b0d0fff())
-            })
-            .when(!surv && p.pack == crate::theme::Pack::LiquidGlass, |d| {
-                d.rounded(px(30.))
-                    .border_1()
-                    .border_color(crate::theme::tokens::white_20())
-            })
-            .when(p.pack == crate::theme::Pack::Glass2, |d| {
-                d.rounded(px(26.))
-                    .border_1()
-                    .border_color(crate::theme::tokens::fixed_rgba_ffffffe0())
             })
             .when(p.pack == crate::theme::Pack::MinimalMaxi, |d| {
                 d.rounded(px(999.))
@@ -415,8 +386,6 @@ impl AppState {
             .when(
                 p.kind != crate::theme::Kind::Console
                     && p.pack != crate::theme::Pack::MinimalMaxi
-                    && p.pack != crate::theme::Pack::Glass2
-                    && p.pack != crate::theme::Pack::LiquidGlass
                     && !surv
                     && p.pack != crate::theme::Pack::MonoTech,
                 |d| d.border_1().border_color(p.hair()),

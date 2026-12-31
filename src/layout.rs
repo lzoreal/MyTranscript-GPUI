@@ -18,32 +18,26 @@ pub const PAGE_PAD: f32 = 26.;
 /// 1120 窗口扣掉左右 26 内距后的版心宽度（`REF_W - 2×PAGE_PAD`）
 pub const CONTENT_W: f32 = 1068.;
 
-/// 浮岛侧栏（液态玻璃 / 玻璃拟态 2.0）从整幅里吃掉的竖带：14 边距 + 岛宽
+/// 浮岛侧栏（液态玻璃 / 玻璃拟态 2.0，已下线）曾从整幅里吃掉的竖带：14 边距 + 岛宽
 pub const RAIL_W: f32 = 276.;
 /// 真壳 `.app{grid-template-columns:238px minmax(0,1fr)}`：普通侧栏固定宽
 pub const SIDEBAR_W: f32 = 238.;
 
-/// 当前主题包侧栏占用的整幅竖带。液态玻璃把 `.app` 列宽改成 276（14 边 + 262 岛）；
-/// 玻璃拟态 2.0 继承基础 `.app` 的 238px 列（14 边 + 224 岛），内容从 238 起算。
-pub fn rail_w(pack: Pack) -> f32 {
-    match pack {
-        Pack::LiquidGlass => RAIL_W,
-        Pack::Glass2 => SIDEBAR_W,
-        _ => 0.,
-    }
+/// 当前主题包侧栏占用的整幅竖带。浮岛主题（液态玻璃 / 玻璃拟态）已下线，这里恒为 0。
+pub fn rail_w(_pack: Pack) -> f32 {
+    0.
 }
 
 /// 真壳基础 `.page{max-width:1480px;margin:0 auto}`：页面版心上限（不含 `.main` 左右内距）
 pub const PAGE_MAX_W: f32 = 1480.;
 
 /// 真壳 `.main` 的左右内距（按主题包取；`.page` 本身横向 padding 为 0）。
-/// 基础/玻璃2/极简 32；液态玻璃 26；技术单色/监控美学 20；海报墙自己走满幅布局。
+/// 基础/极简 32；技术单色/监控美学 20；海报墙自己走满幅布局。
 pub fn main_gutter(pack: Pack) -> f32 {
     match pack {
-        Pack::LiquidGlass => 26.,
         Pack::MonoTech | Pack::Surveillance => 20.,
         Pack::FoliaPoster => 0.,
-        Pack::None | Pack::Glass2 | Pack::MinimalMaxi => 32.,
+        Pack::None | Pack::MinimalMaxi => 32.,
     }
 }
 
@@ -109,12 +103,10 @@ mod tests {
         // 1440 监控：238 侧栏 + 20 内距 → 页面内容 1162；宽窗到 1920 时 `.page` 封顶 1480。
         assert_eq!(page_w(1440., SIDEBAR_W, 20., PAGE_MAX_W), 1202.);
         assert_eq!(page_w(1920., SIDEBAR_W, 20., PAGE_MAX_W), 1520.);
-        assert_eq!(main_gutter(Pack::LiquidGlass), 26.);
         assert_eq!(main_gutter(Pack::Surveillance), 20.);
-        // 液态玻璃列宽 276；Glass2 继承基础 238 列（不是 276）
-        assert_eq!(rail_w(Pack::LiquidGlass), RAIL_W);
-        assert_eq!(rail_w(Pack::Glass2), SIDEBAR_W);
+        assert_eq!(main_gutter(Pack::None), 32.);
         assert_eq!(rail_w(Pack::None), 0.);
+        assert_eq!(rail_w(Pack::FoliaPoster), 0.);
     }
 
     #[test]

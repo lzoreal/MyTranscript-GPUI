@@ -453,42 +453,13 @@ impl AppState {
             );
         }
         // 右下角悬浮药丸：位置保持不动，皮肤按各主题真壳 `.mini-player` / `.mini-play`
-        // 规则取值（Glass2 白玻璃大圆角、LG 深海军蓝渐变+青紫渐变播放键、极简白胶囊、
-        // 单色直角深底、新闻/影集直角无影、Spotify 黑底、Apple 白玻璃）。
+        // 规则取值（极简白胶囊、单色直角深底、新闻/影集直角无影、Spotify 黑底、Apple 白玻璃）。
         let base_shadow = || {
             gpui::BoxShadow::new(px(0.), px(24.), crate::theme::tokens::black_70().into())
                 .blur_radius(px(55.))
                 .spread_radius(px(-30.))
         };
         let (mini_r, mini_bg, mini_border, mini_shadow) = match p.pack {
-            crate::theme::Pack::Glass2 => (
-                20.,
-                crate::theme::tokens::fixed_rgba_ffffff99(),
-                crate::theme::tokens::white_80(),
-                Some(
-                    gpui::BoxShadow::new(
-                        px(0.),
-                        px(20.),
-                        crate::theme::tokens::fixed_rgba_1e2e5873().into(),
-                    )
-                    .blur_radius(px(40.))
-                    .spread_radius(px(-30.)),
-                ),
-            ),
-            crate::theme::Pack::LiquidGlass => (
-                26.,
-                crate::theme::tokens::fixed_rgba_090e1abd(),
-                crate::theme::tokens::white_18(),
-                Some(
-                    gpui::BoxShadow::new(
-                        px(0.),
-                        px(30.),
-                        crate::theme::tokens::fixed_rgba_00040ef2().into(),
-                    )
-                    .blur_radius(px(74.))
-                    .spread_radius(px(-30.)),
-                ),
-            ),
             crate::theme::Pack::MinimalMaxi => (
                 999.,
                 crate::theme::tokens::fixed_rgb_ffffff(),
@@ -538,23 +509,11 @@ impl AppState {
                 this.open_player(cx);
             }))
             .child(self.rt.motion().hover_probe("mini-player", "mini-player"));
-        pill = if p.pack == crate::theme::Pack::LiquidGlass {
-            pill.bg(gpui::linear_gradient(
-                160.,
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_192234ff(), 0.),
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_090e1aff(), 1.),
-            ))
-        } else {
-            pill.bg(mini_bg)
-        };
+        pill = pill.bg(mini_bg);
         if let Some(sh) = mini_shadow {
             pill = pill.shadow(vec![sh]);
         }
-        let play_icon_color = if p.pack == crate::theme::Pack::LiquidGlass {
-            crate::theme::tokens::fixed_rgba_05101bff()
-        } else {
-            p.on_accent
-        };
+        let play_icon_color = p.on_accent;
         let mut play_btn = div()
             .id("mini-toggle")
             .relative()
@@ -570,15 +529,7 @@ impl AppState {
                 gpui::Hsla::from(p.bg).opacity(0.14),
                 px(999.),
             ));
-        play_btn = if p.pack == crate::theme::Pack::LiquidGlass {
-            play_btn.bg(gpui::linear_gradient(
-                140.,
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_9fe8ffff(), 0.),
-                gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_c9b4ffff(), 1.),
-            ))
-        } else {
-            play_btn.bg(p.accent)
-        };
+        play_btn = play_btn.bg(p.accent);
         pill = pill
             .child(
                 div()
@@ -592,11 +543,7 @@ impl AppState {
                         ui::initial_of(&ep.show),
                         40.,
                         &ep.slug,
-                        if p.pack == crate::theme::Pack::LiquidGlass {
-                            16.
-                        } else {
-                            8.
-                        },
+                        8.,
                     ))
                     .child(
                         div()

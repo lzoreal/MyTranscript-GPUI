@@ -170,155 +170,6 @@ impl AppState {
         "睡眠".to_string()
     }
 
-    /// 玻璃包的底：斜向冷光 + 径向辉光，让面板的半透明有东西可透。
-    /// LiquidGlass 对齐真壳 `body` + `body::before` 的三团 radial：
-    /// 左上蓝（rgb(56,132,255)）、右上紫（rgb(168,96,255)）、底部青（rgb(24,214,196)）。
-    /// GPUI 0.3 只有线性渐变，用 64 层同心圆叠加近似径向衰减（每层仅增 A/64 alpha，无硬边/色带）。
-    pub(crate) fn glass_backdrop(&self, p: &Palette, vw: f32, vh: f32) -> Div {
-        use gpui::{linear_color_stop, linear_gradient};
-        let glow = |color: gpui::Rgba, size: f32, x: f32, y: f32| {
-            div()
-                .absolute()
-                .left(px(x))
-                .top(px(y))
-                .size(px(size))
-                .rounded_full()
-                .bg(linear_gradient(
-                    150.,
-                    linear_color_stop(color, 0.),
-                    linear_color_stop(crate::theme::tokens::clear(), 0.92),
-                ))
-        };
-        // GPUI 0.3 没有径向渐变：用 n 层同心椭圆叠出 CSS `radial-gradient` 的线性 alpha 衰减。
-        // 每层 alpha 不能简单取 a/n（那样中心最多只能叠到 ~63% 不透明，且颜色被整体冲淡）；
-        // 按 1 - Π(1-α_i) = a·(覆盖层数/n) 反解，第 i 层（由外向内 i=n→1）α_i = a/(n-a·(n-i))：
-        // 中心完整达到 a，半径处严格线性回落到 0，外层色相/明度都与真壳 CSS 一致。
-        let radial = |color: gpui::Rgba, rx: f32, ry: f32, cx: f32, cy: f32| -> Div {
-            let n = 64usize;
-            let mut layer = div().absolute().top_0().left_0().size_full();
-            for i in (1..=n).rev() {
-                let t = i as f32 / n as f32;
-                let a = color.a / (n as f32 - color.a * (n - i) as f32);
-                layer = layer.child(
-                    div()
-                        .absolute()
-                        .left(px(cx - rx * t))
-                        .top(px(cy - ry * t))
-                        .w(px(rx * t * 2.))
-                        .h(px(ry * t * 2.))
-                        .rounded_full()
-                        .bg(gpui::Rgba { a, ..color }),
-                );
-            }
-            layer
-        };
-        if p.pack == crate::theme::Pack::LiquidGlass {
-            // 真壳 liquid-glass.css 42–50：三团 radial 的尺寸是渐变半径（38vw/34vw/30vw），
-            // 分别在 62%/64%/66% 处落到透明；乘以 vw/vh 后与 CSS 精确一致。
-            // 旧实现把半径拉到 820/780/760 且 alpha 放大 1.4–1.6 倍，整页被叠成发灰的蓝绿。
-            return div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .overflow_hidden()
-                .bg(linear_gradient(
-                    170.,
-                    linear_color_stop(crate::theme::tokens::fixed_rgb_070d1a(), 0.),
-                    linear_color_stop(crate::theme::tokens::fixed_rgb_04060d(), 1.),
-                ))
-                .child(radial(
-                    crate::theme::tokens::fixed_rgba_2f7bff6b(),
-                    vw * 0.38 * 0.62,
-                    vw * 0.38 * 0.62,
-                    vw * 0.12,
-                    vh * 0.10,
-                ))
-                .child(radial(
-                    crate::theme::tokens::fixed_rgba_a35cff5c(),
-                    vw * 0.34 * 0.64,
-                    vw * 0.34 * 0.64,
-                    vw * 0.88,
-                    vh * 0.06,
-                ))
-                .child(radial(
-                    crate::theme::tokens::fixed_rgba_17d6c438(),
-                    vw * 0.30 * 0.66,
-                    vw * 0.30 * 0.66,
-                    vw * 0.62,
-                    vh * 1.0,
-                ));
-        }
-        if p.pack == crate::theme::Pack::Glass2 {
-            // 真壳 `.app { background: var(--bg) }` 盖住 body 渐变，所以 18 个常规页
-            // 实拍是均匀 #e9eef7（见 1440-glass2-home.png 各采样点）；只有 `body.player-open`
-            // 时 `.app { display:none }` 露出 body 的三团 radial（1440-glass2-player.png
-            // 中间阅读列左蓝/右粉/底青，两侧系列与笔记栏仍是不透明 --bg）。
-            if self.ui.page() != Page::Reader {
-                return div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .overflow_hidden()
-                    .bg(p.bg);
-            }
-            // 真壳 glass2.css body：
-            //   radial 720×520 @8% 4%  #bcd4ff → transparent 62%
-            //   radial 760×540 @92% 8% #ffc9e0 → transparent 62%
-            //   radial 820×600 @50% 110% #bff2e4 → transparent 66%
-            //   linear 160deg #eef3fb → #e6ecf7 55% → #e9eef8
-            return div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .overflow_hidden()
-                .bg(linear_gradient(
-                    160.,
-                    linear_color_stop(crate::theme::tokens::fixed_rgb_eef3fb(), 0.),
-                    linear_color_stop(crate::theme::tokens::fixed_rgb_e9eef8(), 1.),
-                ))
-                .child(radial(
-                    crate::theme::tokens::fixed_rgba_bcd4ffff(),
-                    720. * 0.62,
-                    520. * 0.62,
-                    vw * 0.08,
-                    vh * 0.04,
-                ))
-                .child(radial(
-                    crate::theme::tokens::fixed_rgba_ffc9e0ff(),
-                    760. * 0.62,
-                    540. * 0.62,
-                    vw * 0.92,
-                    vh * 0.08,
-                ))
-                .child(radial(
-                    crate::theme::tokens::fixed_rgba_bff2e4ff(),
-                    820. * 0.66,
-                    600. * 0.66,
-                    vw * 0.50,
-                    vh * 1.10,
-                ));
-        }
-        let (a, b): (gpui::Rgba, gpui::Rgba) = (
-            crate::theme::tokens::glass_alt_a(),
-            crate::theme::tokens::glass_alt_b(),
-        );
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .overflow_hidden()
-            .bg(linear_gradient(
-                155.,
-                linear_color_stop(a, 0.),
-                linear_color_stop(crate::theme::tokens::clear(), 1.),
-            ))
-            .child(glow(a, 1400., -420., -700.))
-            .child(glow(b, 1200., 1150., 380.))
-    }
     /// 监控美学的全屏叠层：严格对齐真壳 `surveillance.css` 的 `body::before`：
     /// 3px 周期的 1px 白色 5% 扫描线 + 四周暗角（中心清晰、边缘压黑）。
     /// 真壳普通页面没有四角机位框/OSD/边缘色散/玻壳，那些只属于 `.wallpaper` CRT。
@@ -1134,11 +985,11 @@ mod tests {
     fn theme_pair_migration_and_custom_refs() {
         let mut lib = ThemeLibrary::default();
         assert_eq!(lib.pair_ref(mt_core::theme::ThemeMode::Light), "");
-        lib.set_pair_ref(mt_core::theme::ThemeMode::Light, "news|glass2");
+        lib.set_pair_ref(mt_core::theme::ThemeMode::Light, "news|minimal-maxi");
         lib.set_pair_ref(mt_core::theme::ThemeMode::Dark, "theme:night");
         assert_eq!(
             crate::theme::ThemePair::parse_builtin(lib.pair_ref(mt_core::theme::ThemeMode::Light)),
-            Some((crate::theme::Kind::News, crate::theme::Pack::Glass2))
+            Some((crate::theme::Kind::News, crate::theme::Pack::MinimalMaxi))
         );
         let mut spec = mt_core::theme::ThemeSpec::new("night", "Night");
         spec.light = Some(mt_core::theme::ThemeTokens::default());
@@ -1147,7 +998,7 @@ mod tests {
         assert_eq!(lib.pair_ref(mt_core::theme::ThemeMode::Dark), "");
         assert_eq!(
             lib.pair_ref(mt_core::theme::ThemeMode::Light),
-            "news|glass2"
+            "news|minimal-maxi"
         );
     }
 }

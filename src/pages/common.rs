@@ -28,30 +28,6 @@ pub(super) fn card_shell(p: &Palette, title: &str, small: &str) -> Div {
             if let Some(layer) = p.card_backdrop_layer() {
                 card = card.child(layer);
             }
-        } else if p.pack == crate::theme::Pack::Glass2 {
-            // 真壳 glass2 `.card`：白玻璃渐变（.56→.26）、白 72% 描边、22px 圆角、p18。
-            card = card
-                .p(px(18.))
-                .rounded(px(22.))
-                .border_1()
-                .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
-                .bg(gpui::linear_gradient(
-                    160.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff8f(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff42(), 1.),
-                ));
-        } else if p.pack == crate::theme::Pack::LiquidGlass {
-            // 真壳 liquid-glass `.card`：白 10%→3%→深蓝 .22 渐变、白 14% 描边、26px 圆角、p18。
-            card = card
-                .p(px(18.))
-                .rounded(px(26.))
-                .border_1()
-                .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
-                .bg(gpui::linear_gradient(
-                    155.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
-                ));
         } else {
             // 真壳 `.card`（console 主题）radius 0，只有原型/其它主题才是圆角
             card = card

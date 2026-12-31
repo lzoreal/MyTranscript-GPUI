@@ -1211,7 +1211,6 @@ impl AppState {
                 Arr::Prototype => clamp_v(34., 0.07, 80., vh),
                 Arr::Plate => clamp_v(34., 0.07, 80., vh),
                 Arr::Footer => clamp_v(34., 0.08, 80., vh),
-                Arr::RightPane => clamp_v(34., 0.10, 90., vh),
                 _ => clamp_v(34., 0.06, 72., vh),
             };
             let pad_b = match look.arr {
@@ -1427,35 +1426,6 @@ impl AppState {
                         }
                         div().relative().flex().flex_col().size_full().child(top)
                     }
-                }
-                Arr::RightPane => {
-                    // 玻璃拟态 2.0：题签/标题在左，字幕推到右侧
-                    let left = div()
-                        .absolute()
-                        .left(px(vw * 0.06))
-                        .top(px(clamp_v(34., 0.08, 80., vh)))
-                        .flex()
-                        .flex_col()
-                        .gap(px(16.))
-                        .child(kicker_el(kicker_text.clone()))
-                        .when(show_title, |d| d.child(title_el(&title)));
-                    let right = div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .pt(px(pad_t))
-                        .pb(px(pad_b))
-                        .pl(px(vw * 0.38))
-                        .pr(px(vw * 0.05))
-                        .justify_center()
-                        .child(lines);
-                    div()
-                        .relative()
-                        .size_full()
-                        .child(left)
-                        .child(div().flex().flex_row().size_full().child(right))
                 }
                 Arr::Spotify => {
                     let top = div()
@@ -2190,12 +2160,6 @@ fn btn_colors(look: &Look, shade: WpShade) -> (Rgba, Rgba, Rgba, gpui::Pixels) {
     if look.panel_light {
         // 玻璃拟态 / 极简放大 / 海报墙（浅底包）
         match look.arr {
-            Arr::RightPane => {
-                bg = crate::theme::tokens::fixed_rgba_ffffffd6();
-                border = crate::theme::tokens::fixed_rgba_16223a1f();
-                text = crate::theme::tokens::fixed_rgba_16223aff();
-                radius = px(999.);
-            }
             Arr::Footer if look.bg.r > 0.5 => {
                 bg = crate::theme::tokens::fixed_rgba_ffffffc7();
                 border = crate::theme::tokens::fixed_rgba_17151c4d();

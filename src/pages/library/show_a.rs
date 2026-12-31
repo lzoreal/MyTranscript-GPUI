@@ -322,8 +322,9 @@ impl AppState {
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let mt = p.pack == crate::theme::Pack::MonoTech;
         let mx = p.pack == crate::theme::Pack::MinimalMaxi;
-        let g2 = p.pack == crate::theme::Pack::Glass2;
-        let lg = p.pack == crate::theme::Pack::LiquidGlass;
+        // 玻璃主题包已下线，保留旗标让 hero 走非玻璃路径。
+        let g2 = false;
+        let lg = false;
         let hero = div()
             .relative()
             .flex()

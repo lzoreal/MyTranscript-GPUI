@@ -1,4 +1,4 @@
-//! 12 套内置主题的只读预设（6 套基础主题 + 6 套主题包）。
+//! 10 套内置主题的只读预设（6 套基础主题 + 4 套主题包）。
 //!
 //! `ThemeSpec`（声明式 `theme.json`）是唯一源数据：调色板由解析结果派生，
 //! 同时保留旧 `Kind` / `Pack` 分派标记（`skeleton=None`、空字体、未显式圆角），
@@ -10,7 +10,7 @@ use mt_core::theme::{ThemeMode, ThemeSpec};
 
 use super::{Kind, Pack, Palette, Shell};
 
-/// 内置主题预设（只读）：指向 6 套 `Kind` 与 6 套 `Pack`。
+/// 内置主题预设（只读）：指向 6 套 `Kind` 与 4 套 `Pack`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuiltinPreset {
     pub id: &'static str,
@@ -48,8 +48,8 @@ impl BuiltinPreset {
     }
 }
 
-/// 12 套内置主题的声明式规格源数据（顺序：6 套基础主题 + 6 套主题包）。
-const PRESET_SPECS: [&str; 12] = [
+/// 10 套内置主题的声明式规格源数据（顺序：6 套基础主题 + 4 套主题包）。
+const PRESET_SPECS: [&str; 10] = [
     r##"{
   "schema": 1,
   "id": "builtin-prototype",
@@ -389,128 +389,6 @@ const PRESET_SPECS: [&str; 12] = [
   },
   "layout": {
     "shell": "top",
-    "home": "ledger",
-    "library": "grid",
-    "player": "dock",
-    "transcript": "flow",
-    "settings": "sidebar",
-    "home_modules": [
-      "hero",
-      "search",
-      "continue",
-      "latest",
-      "shows",
-      "picks"
-    ],
-    "library_modules": [
-      "search",
-      "tabs",
-      "groups",
-      "shows",
-      "episodes"
-    ]
-  },
-  "effects": {
-    "background": "none",
-    "intensity": 0.5,
-    "cover_glow": false
-  }
-}"##,
-    r##"{
-  "schema": 1,
-  "id": "builtin-pack-liquid-glass",
-  "name": "液态玻璃",
-  "author": "MyTranscript",
-  "dark": {
-    "bg": "#060a13",
-    "panel": "#ffffff0e",
-    "panel2": "#ffffff16",
-    "ink": "#eef4ff",
-    "soft": "#c9d8ef",
-    "muted": "#a7b7d4",
-    "dim": "#7788a8",
-    "bright": "#ffffff",
-    "line": "#ffffff21",
-    "line2": "#ffffff12",
-    "accent": "#8fe3ff",
-    "accent2": "#c9b4ff",
-    "accent_ink": "#8fe3ff",
-    "on_accent": "#04121a",
-    "track": "#ffffff1f",
-    "coverbg": "#0d1424",
-    "nav": "#ffffff0a",
-    "nav2": "#ffffff12",
-    "nav_in": "#eaf4ff",
-    "nav_muted": "#a9bdd9",
-    "nav_line": "#ffffff1f"
-  },
-  "style": {
-    "serif": false,
-    "sharp": false
-  },
-  "layout": {
-    "shell": "side",
-    "home": "ledger",
-    "library": "grid",
-    "player": "dock",
-    "transcript": "flow",
-    "settings": "sidebar",
-    "home_modules": [
-      "hero",
-      "search",
-      "continue",
-      "latest",
-      "shows",
-      "picks"
-    ],
-    "library_modules": [
-      "search",
-      "tabs",
-      "groups",
-      "shows",
-      "episodes"
-    ]
-  },
-  "effects": {
-    "background": "none",
-    "intensity": 0.5,
-    "cover_glow": false
-  }
-}"##,
-    r##"{
-  "schema": 1,
-  "id": "builtin-pack-glass2",
-  "name": "玻璃拟态 2.0",
-  "author": "MyTranscript",
-  "light": {
-    "bg": "#e9eef7",
-    "panel": "#ffffff73",
-    "panel2": "#ffffff9e",
-    "ink": "#16223a",
-    "soft": "#37475f",
-    "muted": "#5b6a85",
-    "dim": "#5c6b87",
-    "bright": "#0b1220",
-    "line": "#ffffffb8",
-    "line2": "#16223a14",
-    "accent": "#3356ff",
-    "accent2": "#b02e78",
-    "accent_ink": "#3356ff",
-    "on_accent": "#ffffff",
-    "track": "#16223a1a",
-    "coverbg": "#ffffff99",
-    "nav": "#ffffff8c",
-    "nav2": "#ffffffb8",
-    "nav_in": "#16223a",
-    "nav_muted": "#5b6a85",
-    "nav_line": "#ffffffbf"
-  },
-  "style": {
-    "serif": false,
-    "sharp": false
-  },
-  "layout": {
-    "shell": "side",
     "home": "ledger",
     "library": "grid",
     "player": "dock",
@@ -889,9 +767,9 @@ pub(super) fn apply_pack(mut base: Palette, pack: Pack) -> Palette {
     base
 }
 
-/// 12 套内置主题：6 套 `Kind` 基础主题 + 6 套 `Pack` 主题包（叠在 Prototype 上）。
+/// 10 套内置主题：6 套 `Kind` 基础主题 + 4 套 `Pack` 主题包（叠在 Prototype 上）。
 pub fn builtin_presets() -> Vec<BuiltinPreset> {
-    let mut out = Vec::with_capacity(12);
+    let mut out = Vec::with_capacity(10);
     for kind in Kind::ALL {
         out.push(BuiltinPreset {
             id: match kind {
@@ -911,8 +789,6 @@ pub fn builtin_presets() -> Vec<BuiltinPreset> {
     for pack in Pack::PACKS {
         out.push(BuiltinPreset {
             id: match pack {
-                Pack::LiquidGlass => "builtin-pack-liquid-glass",
-                Pack::Glass2 => "builtin-pack-glass2",
                 Pack::MinimalMaxi => "builtin-pack-minimal-maxi",
                 Pack::MonoTech => "builtin-pack-mono-tech",
                 Pack::Surveillance => "builtin-pack-surveillance",
@@ -949,16 +825,16 @@ mod tests {
     }
 
     #[test]
-    fn twelve_unique_presets_validate_and_resolve() {
+    fn ten_unique_presets_validate_and_resolve() {
         let presets = builtin_presets();
-        assert_eq!(presets.len(), 12);
+        assert_eq!(presets.len(), 10);
         let mut ids: Vec<&str> = presets.iter().map(|p| p.id).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 12);
+        assert_eq!(ids.len(), 10);
         assert_eq!(presets.iter().filter(|p| p.group == "base").count(), 6);
-        assert_eq!(presets.iter().filter(|p| p.group == "pack").count(), 6);
-        assert_eq!(parsed_specs().len(), 12);
+        assert_eq!(presets.iter().filter(|p| p.group == "pack").count(), 4);
+        assert_eq!(parsed_specs().len(), 10);
         for p in &presets {
             assert!(is_builtin_preset_id(p.id));
             let spec = p.spec();
@@ -1044,10 +920,10 @@ mod tests {
             assert_eq!(palette.blur, 0.);
         }
         // 包叠在任意底座上只覆盖包声明的颜色与形态标记。
-        let custom = Kind::News.palette().with_pack(Pack::LiquidGlass);
-        let q = Kind::Prototype.palette().with_pack(Pack::LiquidGlass);
+        let custom = Kind::News.palette().with_pack(Pack::FoliaPoster);
+        let q = Kind::Prototype.palette().with_pack(Pack::FoliaPoster);
         assert_eq!(custom.kind, Kind::Prototype);
-        assert_eq!(custom.pack, Pack::LiquidGlass);
+        assert_eq!(custom.pack, Pack::FoliaPoster);
         assert_eq!(custom.dark, q.dark);
         assert_eq!(custom.serif, q.serif);
         assert_eq!(custom.sharp, q.sharp);

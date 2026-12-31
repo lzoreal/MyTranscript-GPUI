@@ -14,7 +14,7 @@ use crate::theme::{Kind, Pack};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Arr {
-    /// 左题签 + 居中字幕（默认 / 液态玻璃 / 播控台）
+    /// 左题签 + 居中字幕（默认 / 播控台）
     TopLeft,
     /// 居中舞台（苹果 / 报纸 / 播控台）
     Center,
@@ -26,8 +26,6 @@ pub(super) enum Arr {
     Footer,
     /// Spotify：左上标题，字幕压到底部标题栏上方
     Spotify,
-    /// 玻璃拟态 2.0：题签/竖排标题留左，字幕推到右侧
-    RightPane,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -431,69 +429,6 @@ impl Look {
         }
         match pack {
             Pack::None => {}
-            Pack::LiquidGlass => {
-                // 不再用近实黑的 shade_top 盖住整幅；只保留底部压暗保证歌词可读，让海军蓝渐变透出来。
-                l.shade_top = None;
-                l.shade_bottom = Some((
-                    crate::theme::tokens::fixed_rgba_040711a8(),
-                    crate::theme::tokens::fixed_rgba_04071100(),
-                ));
-                l.bg = crate::theme::tokens::fixed_rgba_03060dff();
-                l.grad = Some((
-                    160.,
-                    crate::theme::tokens::fixed_rgba_122a55ff(),
-                    crate::theme::tokens::fixed_rgba_040812ff(),
-                ));
-                l.fg = crate::theme::tokens::white_solid();
-                l.kicker = crate::theme::tokens::fixed_rgba_8fe3ffeb();
-                l.title = crate::theme::tokens::fixed_rgba_eef4ffff();
-                l.side = crate::theme::tokens::fixed_rgba_dce9ffc7();
-                l.side_past_op = 0.72;
-                l.side_future_op = 0.4;
-                l.accent = crate::theme::tokens::fixed_rgba_9fe8ffff();
-                l.word_past = crate::theme::tokens::white_solid();
-                l.word_active = crate::theme::tokens::fixed_rgba_fffffff5();
-                l.band = crate::theme::tokens::fixed_rgba_8fe3ff8c();
-                l.kicker_dot = Dot::Circle;
-                l.arr = Arr::Center;
-                l.forced_center = true;
-                l.bar = BarKind::None;
-                // 模糊封面只留 44% 作为色晕，让海军蓝渐变透出来（原 88% 把底光全压成纯黑）。
-                l.bg_opacity = 0.44;
-                l.plain_keep_grad = true;
-                l.zh = crate::theme::tokens::fixed_rgba_c7d6f0b8();
-                l.active_frame = true;
-                l.title_size = (22., 0.0195, 36.);
-            }
-            Pack::Glass2 => {
-                l.bg = crate::theme::tokens::fixed_rgba_eef2faff();
-                l.grad = Some((
-                    150.,
-                    crate::theme::tokens::fixed_rgba_eef2faff(),
-                    crate::theme::tokens::fixed_rgba_f4eef7ff(),
-                ));
-                l.fg = crate::theme::tokens::fixed_rgba_16223aff();
-                l.kicker = crate::theme::tokens::fixed_rgba_3356ffff();
-                l.title = crate::theme::tokens::fixed_rgba_16223aff();
-                l.side = crate::theme::tokens::fixed_rgba_16223aad();
-                l.side_past_op = 0.72;
-                l.side_future_op = 0.4;
-                l.zh = crate::theme::tokens::fixed_rgba_16223a99();
-                l.accent = crate::theme::tokens::fixed_rgba_4d6bffff();
-                l.on_accent = crate::theme::tokens::white_solid();
-                l.word_past = crate::theme::tokens::fixed_rgba_16223aff();
-                l.word_active = crate::theme::tokens::fixed_rgba_20305cff();
-                l.band = crate::theme::tokens::fixed_rgba_4d6bff57();
-                l.arr = Arr::RightPane;
-                l.bar = BarKind::Rule;
-                l.bg_opacity = 0.26;
-                l.shade_top = None;
-                l.shade_bottom = None;
-                l.panel_light = true;
-                l.kicker_dot = Dot::Square;
-                l.title_size = (18., 0.016, 28.);
-                l.act_m = (28., 0.032, 64.);
-            }
             Pack::MinimalMaxi => {
                 l.bg = crate::theme::tokens::fixed_rgba_fafaf7ff();
                 l.grad = None;

@@ -150,26 +150,6 @@ impl AppState {
             .when(!p.pack.poster(), |d| d.h(px(41.)))
             .pl(px(13.))
             .pr(px(6.))
-            .when(p.pack == crate::theme::Pack::LiquidGlass, |d| {
-                d.rounded_full()
-                    .border_1()
-                    .border_color(if focused {
-                        p.accent
-                    } else {
-                        crate::theme::tokens::fixed_rgba_ffffff20()
-                    })
-                    .bg(crate::theme::tokens::fixed_rgba_060b1566())
-            })
-            .when(p.pack == crate::theme::Pack::Glass2, |d| {
-                d.rounded(px(14.))
-                    .border_1()
-                    .border_color(if focused {
-                        p.accent
-                    } else {
-                        crate::theme::tokens::white_80()
-                    })
-                    .bg(crate::theme::tokens::fixed_rgba_ffffffb8())
-            })
             .when(!p.pack.island(), |d| {
                 d.rounded(px(11.))
                     .border_1()

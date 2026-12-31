@@ -889,8 +889,9 @@ impl AppState {
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let mt = p.pack == crate::theme::Pack::MonoTech;
         let mx = p.pack == crate::theme::Pack::MinimalMaxi;
-        let g2 = p.pack == crate::theme::Pack::Glass2;
-        let lg = p.pack == crate::theme::Pack::LiquidGlass;
+        // 玻璃主题包已下线，保留旗标让下面的 hero 走常规卡片路径。
+        let g2 = false;
+        let lg = false;
         let mono = surv || mt || p.pack.mono();
 
         // —— Hero：大封面 + 类型/集数标签 + 标题 + 作者 + 榜单徽章 + 主操作 ——

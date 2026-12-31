@@ -667,10 +667,6 @@ impl Render for AppState {
             return root;
         }
 
-        // 玻璃包的背景光晕垫在侧栏 / 主区之下（先挂 absolute 底光，再挂内容）
-        if p.pack.island() && !eink {
-            root = root.child(self.glass_backdrop(&p, vw, vh));
-        }
         if p.skeleton.is_some() && !eink {
             if let Some(bg) = self.theme_backdrop(&p) {
                 root = root.child(bg);

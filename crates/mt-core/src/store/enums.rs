@@ -303,8 +303,6 @@ impl<'de> Deserialize<'de> for ThemeKind {
 pub enum ThemePack {
     #[default]
     None,
-    LiquidGlass,
-    Glass2,
     MinimalMaxi,
     MonoTech,
     Surveillance,
@@ -315,8 +313,6 @@ impl ThemePack {
     pub fn id(self) -> &'static str {
         match self {
             Self::None => "",
-            Self::LiquidGlass => "liquid-glass",
-            Self::Glass2 => "glass2",
             Self::MinimalMaxi => "minimal-maxi",
             Self::MonoTech => "mono-tech",
             Self::Surveillance => "surveillance",
@@ -324,10 +320,9 @@ impl ThemePack {
         }
     }
 
+    /// 已下线的 `liquid-glass` / `glass2` 会落到 `None`（基础主题），旧存档自动回退。
     pub fn from_id(s: &str) -> Self {
         match s.trim_start_matches("ct-pack-") {
-            "liquid-glass" => Self::LiquidGlass,
-            "glass2" => Self::Glass2,
             "minimal-maxi" => Self::MinimalMaxi,
             "mono-tech" => Self::MonoTech,
             "surveillance" => Self::Surveillance,
@@ -372,9 +367,12 @@ mod tests {
         }
         assert_eq!(ThemeKind::from_id("unknown"), ThemeKind::Prototype);
         assert_eq!(
-            ThemePack::from_id("ct-pack-liquid-glass"),
-            ThemePack::LiquidGlass
+            ThemePack::from_id("ct-pack-folia-poster"),
+            ThemePack::FoliaPoster
         );
+        // 已下线的玻璃主题包回退到基础主题，不让旧存档报错。
+        assert_eq!(ThemePack::from_id("ct-pack-liquid-glass"), ThemePack::None);
+        assert_eq!(ThemePack::from_id("glass2"), ThemePack::None);
         assert_eq!(ThemePack::from_id(""), ThemePack::None);
         assert_eq!(LangMode::from_id("zh"), LangMode::Zh);
         assert_eq!(LangMode::from_id("nope"), LangMode::Both);

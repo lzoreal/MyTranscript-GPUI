@@ -154,7 +154,7 @@ cargo build --bin theme
   `assets` 列出声明资源、实际大小与 `sha256` 校验结果。
 - `fix` 自动修正对比度警告（`ink`/`muted`/`accent` 对 `bg`、`on_accent` 对 `accent`），
   输出修正记录；不原地覆盖输入文件，`--out` 写出修正后的 `theme.json`。
-- `baseline` 为 12 套内置预设生成 PNG 预览与 `manifest.json`（含哈希）；`cargo test --bin theme`
+- `baseline` 为 10 套内置预设生成 PNG 预览与 `manifest.json`（含哈希）；`cargo test --bin theme`
   内置 12 张基线哈希回归。
 - `apply` 写 `<dir>/active.json` 与 `active.meta.json`，旧版本按时间压入 `<dir>/history/`；
   带资源时校验并复制到 `<dir>/assets/<theme-id>/<path>`，缺资源明确失败且不覆盖当前主题。
@@ -169,8 +169,8 @@ cargo build --bin theme
   与加密信封；校验失败或密码错误不落盘。信封/归档格式定义在 `mt-core/theme/archive.rs`。
 - `resources <themes-dir>` 统计声明资源、未引用声明与磁盘占用，`--cleanup` 移除未引用声明与
   未声明残留文件（跳过只读主题）。
-- `presets` 列出 12 套内置主题（6 个基础 `Kind` + 6 个主题包 `Pack`）的只读预设；
-  `src/theme/presets.rs` 内嵌 12 份 `ThemeSpec` 源数据，`Kind::palette` / `Palette::with_pack`
+- `presets` 列出 10 套内置主题（6 个基础 `Kind` + 4 个主题包 `Pack`）的只读预设；
+  `src/theme/presets.rs` 内嵌 10 份 `ThemeSpec` 源数据，`Kind::palette` / `Palette::with_pack`
   由解析结果派生颜色并保留旧 `Kind` / `Pack` 标记，内置渲染像素不变。`preset <id> --out`
   可导出为模板 JSON。
 - `preview` / `resolve` 支持 `--eink` 与 `--high-contrast` 无障碍开关；桌面设置页可开高对比、

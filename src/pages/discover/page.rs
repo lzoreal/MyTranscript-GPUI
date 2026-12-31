@@ -16,10 +16,11 @@ impl AppState {
         if p.kind == Kind::Console {
             return self.discover_console(p, cx);
         }
-        let liquid = p.pack == crate::theme::Pack::LiquidGlass;
+        // 液态玻璃主题包已下线；light 只剩极简放大这一档浅色卡片风格。
+        let liquid = false;
         let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
         let mono = p.pack == crate::theme::Pack::MonoTech;
-        let light = p.pack == crate::theme::Pack::Glass2 || maxi;
+        let light = maxi;
         let custom = liquid || light || maxi || mono;
         let dtab = self.ui.disc_tab().min(3);
         let shows = self.library.catalog().shows.clone();
@@ -75,9 +76,6 @@ impl AppState {
                 .child(
                     ui::pill_button(self.rt.motion(), p, "选择导入内置源", custom)
                         .when(custom, |d| d.rounded(px(999.)))
-                        .when(p.pack == crate::theme::Pack::Glass2, |d| {
-                            d.font_weight(FontWeight::SEMIBOLD)
-                        })
                         .when(maxi, |d| {
                             d.bg(crate::theme::tokens::fixed_rgb_0b0b0c())
                                 .border_color(crate::theme::tokens::fixed_rgb_0b0b0c())

@@ -93,7 +93,7 @@ impl Palette {
         }
     }
 
-    /// 真壳 `.card` 圆角：Glass2 22px、LiquidGlass 26px，其它主题沿用 13px；
+    /// 真壳 `.card` 圆角：基础主题沿用 13px；
     /// 自定义主题优先用卡片圆角令牌，缺省跟全局圆角。
     pub fn card_r(&self) -> Pixels {
         if self.sharp {
@@ -105,11 +105,7 @@ impl Palette {
         if let Some(v) = self.card_radius {
             return px(v);
         }
-        match self.pack {
-            Pack::Glass2 => px(22.),
-            Pack::LiquidGlass => px(26.),
-            _ => self.r(13.),
-        }
+        self.r(13.)
     }
 
     /// 取某插槽的 Recipe（未声明返回 `None`，调用方按内置缺省回落）。
@@ -478,7 +474,7 @@ mod tests {
     #[test]
     fn accessibility_palette_default_off_keeps_pixels_and_eink_grayscales() {
         use mt_core::theme::AccessibilityOptions;
-        let p = Kind::Prototype.palette().with_pack(Pack::Glass2);
+        let p = Kind::Prototype.palette().with_pack(Pack::FoliaPoster);
         let same = p.with_accessibility(AccessibilityOptions::default());
         assert_eq!(theme_color(same.bg), theme_color(p.bg));
         assert_eq!(theme_color(same.accent), theme_color(p.accent));

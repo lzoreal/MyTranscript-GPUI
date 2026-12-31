@@ -5,8 +5,6 @@
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Pack {
     None,
-    LiquidGlass,
-    Glass2,
     MinimalMaxi,
     MonoTech,
     Surveillance,
@@ -30,27 +28,21 @@ impl Pack {
     pub fn swatch(self) -> (u32, u32, u32) {
         match self {
             Pack::None => (0x0f1112, 0xd8a33c, 0x8fa8c8),
-            Pack::LiquidGlass => (0x060a13, 0x8fe3ff, 0xc9b4ff),
-            Pack::Glass2 => (0xe9eef7, 0x3356ff, 0xff9ec7),
             Pack::MinimalMaxi => (0xfafaf7, 0xe10d00, 0x0b0b0c),
             Pack::MonoTech => (0x08090a, 0xc6ff3d, 0x8fa8c8),
             Pack::Surveillance => (0x0a0d0c, 0xff3b30, 0x9fb3a8),
             Pack::FoliaPoster => (0x070708, 0xfd5c47, 0x8f8b84),
         }
     }
-    /// 桌面端可用的六个包（青瓷 / 玻璃唱片 / 封面染色是 `mobileOnly`，这里不收）。
-    pub const ALL: [Pack; 7] = [
+    /// 桌面端可用的包（青瓷 / 玻璃唱片 / 封面染色是 `mobileOnly`，这里不收）。
+    pub const ALL: [Pack; 5] = [
         Pack::None,
-        Pack::LiquidGlass,
-        Pack::Glass2,
         Pack::MinimalMaxi,
         Pack::MonoTech,
         Pack::Surveillance,
         Pack::FoliaPoster,
     ];
-    pub const PACKS: [Pack; 6] = [
-        Pack::LiquidGlass,
-        Pack::Glass2,
+    pub const PACKS: [Pack; 4] = [
         Pack::MinimalMaxi,
         Pack::MonoTech,
         Pack::Surveillance,
@@ -60,8 +52,6 @@ impl Pack {
     pub fn id(self) -> &'static str {
         match self {
             Pack::None => "",
-            Pack::LiquidGlass => "liquid-glass",
-            Pack::Glass2 => "glass2",
             Pack::MinimalMaxi => "minimal-maxi",
             Pack::MonoTech => "mono-tech",
             Pack::Surveillance => "surveillance",
@@ -69,10 +59,9 @@ impl Pack {
         }
     }
 
+    /// `liquid-glass` / `glass2` 已下线，旧 id 落到 `None`。
     pub fn from_id(s: &str) -> Pack {
         match s.trim_start_matches("ct-pack-") {
-            "liquid-glass" => Pack::LiquidGlass,
-            "glass2" => Pack::Glass2,
             "minimal-maxi" => Pack::MinimalMaxi,
             "mono-tech" => Pack::MonoTech,
             "surveillance" => Pack::Surveillance,
@@ -84,8 +73,6 @@ impl Pack {
     pub fn label(self) -> &'static str {
         match self {
             Pack::None => "基础",
-            Pack::LiquidGlass => "液态玻璃",
-            Pack::Glass2 => "玻璃拟态 2.0",
             Pack::MinimalMaxi => "极简放大",
             Pack::MonoTech => "技术单色",
             Pack::Surveillance => "监控美学",
@@ -93,9 +80,9 @@ impl Pack {
         }
     }
 
-    /// 侧栏是否浮成小岛（液态玻璃 / 玻璃拟态 2.0 的浮岛侧栏）。
+    /// 浮岛侧栏（液态玻璃 / 玻璃拟态 2.0）已下线，保留判定接口供布局分支使用。
     pub fn island(self) -> bool {
-        matches!(self, Pack::LiquidGlass | Pack::Glass2)
+        false
     }
 
     /// CRT 纹理（扫描线 / 荫罩格栅 / 刷新带 / 四角机位框）。

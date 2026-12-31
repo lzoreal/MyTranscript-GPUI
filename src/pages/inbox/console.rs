@@ -567,25 +567,6 @@ impl AppState {
                     .rounded(p.card_r())
                     .bg(p.surface())
             })
-            // 浮岛主题走真壳 `.card` 玻璃渐变，而不是普通白底卡片。
-            .when(p.pack == crate::theme::Pack::Glass2, |d| {
-                d.rounded(px(22.))
-                    .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
-                    .bg(gpui::linear_gradient(
-                        160.,
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff8f(), 0.),
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff42(), 1.),
-                    ))
-            })
-            .when(p.pack == crate::theme::Pack::LiquidGlass, |d| {
-                d.rounded(px(26.))
-                    .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
-                    .bg(gpui::linear_gradient(
-                        155.,
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
-                    ))
-            })
             .child(sub_title(p, "快速记录", ""))
             .child(title_field)
             .child(
@@ -738,8 +719,6 @@ impl AppState {
         let notes_empty = self.library.notes().is_empty();
         let mut recent = div().flex().flex_col();
         // AES-01：海报墙「去容器」——最近笔记不留外层卡，行直接落在暗房底上。
-        // 真壳 `html[data-theme] .card:has(.empty-line){background:transparent;padding:0}`：
-        // Island（Glass2 / LG）空态时外层 card 整体透明去内距，标题直接落在页面底上，下方 `.empty-line` 独占虚线框。
         let wrap_card = if notes_empty {
             !p.pack.island() && !p.pack.poster()
         } else {
@@ -752,36 +731,6 @@ impl AppState {
                 .border_color(p.surface_line())
                 .rounded(p.card_r())
                 .bg(p.surface())
-                .when(p.pack == crate::theme::Pack::Glass2, |d| {
-                    d.rounded(px(22.))
-                        .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
-                        .bg(gpui::linear_gradient(
-                            160.,
-                            gpui::linear_color_stop(
-                                crate::theme::tokens::fixed_rgba_ffffff8f(),
-                                0.,
-                            ),
-                            gpui::linear_color_stop(
-                                crate::theme::tokens::fixed_rgba_ffffff42(),
-                                1.,
-                            ),
-                        ))
-                })
-                .when(p.pack == crate::theme::Pack::LiquidGlass, |d| {
-                    d.rounded(px(26.))
-                        .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
-                        .bg(gpui::linear_gradient(
-                            155.,
-                            gpui::linear_color_stop(
-                                crate::theme::tokens::fixed_rgba_ffffff1a(),
-                                0.,
-                            ),
-                            gpui::linear_color_stop(
-                                crate::theme::tokens::fixed_rgba_0a122038(),
-                                1.,
-                            ),
-                        ))
-                });
         }
         recent = recent.child(sub_title(
             p,

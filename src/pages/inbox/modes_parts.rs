@@ -45,28 +45,8 @@ pub(super) fn big_card(p: &Palette) -> Div {
             .py(px(pad_y))
             .rounded(p.card_r())
             .border_1()
-            .border_color(if p.pack == crate::theme::Pack::Glass2 {
-                crate::theme::tokens::fixed_rgba_ffffffb8()
-            } else if p.pack == crate::theme::Pack::LiquidGlass {
-                crate::theme::tokens::fixed_rgba_ffffff24()
-            } else {
-                p.line
-            })
-            .bg(if p.pack == crate::theme::Pack::Glass2 {
-                gpui::linear_gradient(
-                    160.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff8f(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff42(), 1.),
-                )
-            } else if p.pack == crate::theme::Pack::LiquidGlass {
-                gpui::linear_gradient(
-                    155.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
-                )
-            } else {
-                p.panel.into()
-            })
+            .border_color(p.line)
+            .bg(p.panel)
     }
 }
 
@@ -85,28 +65,8 @@ pub(super) fn indep_card(p: &Palette) -> Div {
             .py(px(pad_y))
             .rounded(p.card_r())
             .border_1()
-            .border_color(if p.pack == crate::theme::Pack::Glass2 {
-                crate::theme::tokens::fixed_rgba_ffffffb8()
-            } else if p.pack == crate::theme::Pack::LiquidGlass {
-                crate::theme::tokens::fixed_rgba_ffffff24()
-            } else {
-                p.line
-            })
-            .bg(if p.pack == crate::theme::Pack::Glass2 {
-                gpui::linear_gradient(
-                    160.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff8f(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff42(), 1.),
-                )
-            } else if p.pack == crate::theme::Pack::LiquidGlass {
-                gpui::linear_gradient(
-                    155.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
-                )
-            } else {
-                p.panel.into()
-            })
+            .border_color(p.line)
+            .bg(p.panel)
     }
 }
 

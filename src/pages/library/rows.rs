@@ -39,11 +39,7 @@ impl AppState {
         let click_id = id.clone();
         let fav_id = id.clone();
         let unfav_key = format!("eprow-unfav-{}", id);
-        let unfav_fg = if p.pack == crate::theme::Pack::LiquidGlass {
-            crate::theme::tokens::fixed_rgba_ffffffb0()
-        } else {
-            p.muted
-        };
+        let unfav_fg = p.muted;
         let playing = self
             .current_episode()
             .map(|e| e.id == id && self.library.playing())

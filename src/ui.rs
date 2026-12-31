@@ -430,60 +430,7 @@ pub fn page_head(
             )
             .child(right);
     }
-    if p.pack.island() {
-        // Glass2 沿用基础 `.page h1{font:800 var(--fs-h2)/1.15}` = 26px；
-        // 液态玻璃覆写为 `font:600 clamp(26px,2.6vw,34px)/1.15`，1440 下 34px。
-        let (title_size, title_weight) = if p.pack == crate::theme::Pack::Glass2 {
-            (26., FontWeight::EXTRA_BOLD)
-        } else {
-            (34., FontWeight::SEMIBOLD)
-        };
-        return div()
-            .flex()
-            .flex_wrap()
-            .items_end()
-            .justify_between()
-            .gap(px(16.))
-            .pb(px(14.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .flex_shrink_1()
-                    .min_w(px(0.))
-                    .child(
-                        div()
-                            .h(px(15.4))
-                            .mb(px(7.))
-                            .flex()
-                            .items_center()
-                            .font_family("Consolas")
-                            .text_size(crate::ui::fs(11.))
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_color(p.accent)
-                            .child(tracked(&kicker.to_uppercase())),
-                    )
-                    .child(
-                        div()
-                            .font_family(p.font())
-                            .line_height(crate::ui::fs(title_size * 1.15))
-                            .text_size(crate::ui::fs(title_size))
-                            .font_weight(title_weight)
-                            .text_color(p.ink)
-                            .child(title.to_string()),
-                    )
-                    .child(
-                        div()
-                            .mt(px(6.))
-                            .text_size(crate::ui::fs(12.5))
-                            .line_height(crate::ui::fs(20.))
-                            .text_color(p.muted)
-                            .when(!sub.is_empty(), |d| d.child(sub.to_string())),
-                    ),
-            )
-            .child(right);
-    } // 官方 console：`.page-head{…margin-bottom:20px}` 无底线，`h1{font:400 26px/1.12 var(--serif)}`，
+    // 官方 console：`.page-head{…margin-bottom:20px}` 无底线，`h1{font:400 26px/1.12 var(--serif)}`，
     // eyebrow 是 `.mono` 10.5 加字距，副标 12.5 muted。
     if p.kind == crate::theme::Kind::Console {
         return div()
