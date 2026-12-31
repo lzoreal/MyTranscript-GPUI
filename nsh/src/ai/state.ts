@@ -6,7 +6,9 @@ import { parseOverview, extractMentions, type Overview } from "../ai/overview";
 import { defaultSettings, parseSettings, loadJSON, saveJSON, KEYS, type KeyValue, type AiSettings } from "../study/store";
 import { Study } from "../study/srs";
 import { ExcerptStore, captureExcerpt, type Excerpt } from "../study/excerpts";
-import { parseTranscript, docFromLines, type Doc, type Cue } from "../transcript/document";
+import { parseTranscript, docFromLines, importExperiment, type Doc, type Cue } from "../transcript/document";
+import { loadTranscriptPack, saveTranscriptPack, type TranscriptMeta } from "../transcript/persist";
+import { localDate } from "../study/listening";
 import { DEMO_TRANSCRIPT } from "../data/content";
 import { playDemo, track, showToast } from "../store";
 
@@ -21,6 +23,9 @@ export const studyStore = signal<Study>(new Study());
 export const excerptStore = signal<ExcerptStore>(new ExcerptStore());
 export const transcriptDoc = signal<Doc>(demoDoc());
 export const transcriptMeta = signal<{ title: string; show: string; date: string }>({ title: "夜航", show: "MyTranscript Studio", date: "" });
+/** Timestamp of the last successful persist to `mt.nsh.transcript` (null until saved/loaded). */
+export const transcriptSavedAt = signal<number | null>(null);
+export const transcriptSaveError = signal<string | null>(null);
 export const aiOverview = signal<Overview | null>(null);
 export const aiMindmap = signal<MindMap | null>(null);
 export const aiBusy = signal(false);
@@ -48,6 +53,14 @@ export async function bootstrapAiState(): Promise<void> {
     const rawEx = await loadJSON<any>(kv, KEYS.excerpts, null);
     if (rawEx) excerptStore.set(ExcerptStore.fromJSON(rawEx));
   } catch {}
+  try {
+    const pack = await loadTranscriptPack(kv);
+    if (pack) {
+      transcriptDoc.set(pack.doc);
+      transcriptMeta.set(pack.meta);
+      transcriptSavedAt.set(pack.savedAt || null);
+    }
+  } catch {}
 }
 
 function persistSoon(): void {
@@ -71,6 +84,41 @@ export function commitStudy(next: Study): void {
 export function commitExcerpts(next: ExcerptStore): void {
   excerptStore.set(ExcerptStore.fromJSON(JSON.parse(JSON.stringify(next))));
   persistSoon();
+}
+
+/** Replace the current transcript document and persist it to `mt.nsh.transcript`. */
+export function commitTranscript(nextDoc: Doc, nextMeta: TranscriptMeta = transcriptMeta()): void {
+  transcriptDoc.set(nextDoc);
+  transcriptMeta.set(nextMeta);
+  const savedAt = Date.now();
+  transcriptSavedAt.set(savedAt);
+  transcriptSaveError.set(null);
+  void saveTranscriptPack(kv, nextMeta, nextDoc, savedAt).then((ok) => {
+    if (!ok) {
+      transcriptSavedAt.set(null);
+      transcriptSaveError.set("转写未能保存到本机存储");
+    }
+  });
+}
+
+/**
+ * Import a `.vtt` or JSON experiment pack from raw text (clipboard or picked file).
+ * File imports adopt the file stem as the title and stamp today's date; clipboard keeps the current meta.
+ */
+export function importTranscriptText(raw: string, fileName: string): Doc {
+  const prevDoc = transcriptDoc();
+  const prevMeta = transcriptMeta();
+  const nextDoc = importExperiment(raw, fileName, prevDoc);
+  const lower = fileName.toLowerCase();
+  let nextMeta: TranscriptMeta = prevMeta;
+  if (lower.endsWith(".vtt") || lower.endsWith(".json")) {
+    const stem = fileName.replace(/\.[^.]+$/, "").trim();
+    if (stem && stem.toLowerCase() !== "clipboard") {
+      nextMeta = { title: stem, show: prevMeta.show, date: prevMeta.date || localDate(Date.now()).date };
+    }
+  }
+  commitTranscript(nextDoc, nextMeta);
+  return nextDoc;
 }
 
 export function cuesAsRefs(doc: Doc = transcriptDoc()): Array<{ t: number; end: number; en: string }> {

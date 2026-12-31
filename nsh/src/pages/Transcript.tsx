@@ -1,13 +1,23 @@
 import { Scroll, View, signal } from "nsh";
-import { Clipboard } from "nsh";
+import { Clipboard, Picker } from "nsh";
 import { goBack, openScreen, resolvedTheme, showToast } from "../store";
 import { ScreenHeader, Txt, pressMotion } from "../ui";
-import { docStats, clockLabel, importExperiment } from "../transcript/document";
+import { docStats, clockLabel } from "../transcript/document";
 import { TranslateCache, translateBatch } from "../transcript/translate";
 import { docText, markdownExport, safeFilename, srt, transcriptDocx, vtt } from "../transcript/export";
 import { saveBytesFile } from "../ai/files";
-import { captureLineExcerpt, excerptStore, copyText, settings, transcriptDoc, transcriptMeta } from "../ai/state";
-import { transcriptDoc as docSignal } from "../ai/state";
+import {
+  captureLineExcerpt,
+  commitTranscript,
+  excerptStore,
+  copyText,
+  importTranscriptText,
+  settings,
+  transcriptDoc,
+  transcriptMeta,
+  transcriptSavedAt,
+  transcriptSaveError,
+} from "../ai/state";
 
 const error = signal<string | null>(null);
 const busy = signal(false);
@@ -48,8 +58,29 @@ export function TranscriptPage() {
           error.set("剪贴板为空");
           return;
         }
-        const next = importExperiment(raw, "clipboard.vtt", doc);
-        docSignal.set(next);
+        importTranscriptText(raw, "clipboard.vtt");
+        showToast("已导入字幕");
+      } catch (e: any) {
+        error.set(e?.message ?? String(e));
+      }
+    };
+
+    const importFromFile = async () => {
+      error.set(null);
+      try {
+        const picked = await Picker.pickFiles({
+          multiple: false,
+          filters: [{ name: "字幕文件", extensions: ["vtt", "json"] }],
+          maxSize: 16 * 1024 * 1024,
+        });
+        const item = picked[0];
+        if (!item) return;
+        if (item.status === "tooLarge" || !item.file) {
+          error.set("文件过大，无法导入");
+          return;
+        }
+        const raw = await item.file.text();
+        importTranscriptText(raw, item.name);
         showToast("已导入字幕");
       } catch (e: any) {
         error.set(e?.message ?? String(e));
@@ -64,7 +95,7 @@ export function TranscriptPage() {
         const texts = doc.cues.map((c) => c.en || c.zh || "");
         const { results } = await translateBatch(cfg, texts, translateCache);
         const next = { ...doc, cues: doc.cues.map((c, i) => ({ ...c, zh: results[i] || c.zh })) };
-        docSignal.set(next);
+        commitTranscript(next);
         showToast("已完成翻译");
       } catch (e: any) {
         error.set(e?.message ?? String(e));
@@ -88,10 +119,13 @@ export function TranscriptPage() {
           <View style={{ width: "100%", maxWidth: 820, alignSelf: "center", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 150, gap: 16 }}>
             <View style={{ gap: 4 }}>
               <Txt size={18} weight={700} testID="transcript-title">{meta.title}</Txt>
-              <Txt size={12.5} tone="dim" testID="transcript-stats">{`${st.cues} 句 · ${st.words} 词 · ${clockLabel(st.duration)}${st.zhCues ? ` · ${st.zhCues} 句译文` : ""}`}</Txt>
+              <Txt size={12.5} tone="dim" testID="transcript-stats">{`${st.cues} 句 · ${st.words} 词 · ${clockLabel(st.duration)}${st.zhCues ? ` · ${st.zhCues} 句译文` : ""}${meta.date ? ` · ${meta.date}` : ""}`}</Txt>
+              {transcriptSavedAt() !== null ? <Txt size={11.5} tone="dim" testID="transcript-saved">已保存到本机</Txt> : null}
+              {transcriptSaveError() ? <Txt size={12} tone="danger" testID="transcript-save-error">{transcriptSaveError()}</Txt> : null}
             </View>
 
             <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+              <Action label="选择文件" testID="transcript-pick-file" onPress={() => void importFromFile()} />
               <Action label="导入字幕" testID="transcript-import" onPress={() => void importFromClipboard()} />
               <Action label="复制 SRT" testID="transcript-copy-srt" onPress={() => void copyText("SRT", srt(doc))} />
               <Action label="复制 VTT" testID="transcript-copy-vtt" onPress={() => void copyText("VTT", vtt(doc))} />

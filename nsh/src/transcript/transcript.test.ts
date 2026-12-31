@@ -20,6 +20,8 @@ import { buildKb, crc32, docText, kbEpisodeStem, kbFileStem, markdownExport, srt
 import { fakeTransport } from "../ai/http";
 import { newVocabItem } from "../study/srs";
 import { excerptMarkdown, captureExcerpt, cueIndexAt, excerptWindow, excerptId } from "../study/excerpts";
+import { loadTranscriptPack, parseStoredTranscript, saveTranscriptPack, serializeTranscript } from "./persist";
+import { KEYS, memoryKV } from "../study/store";
 
 const SAMPLE_JSON = JSON.stringify({
   audio_seconds: 44,
@@ -209,6 +211,35 @@ test("export: knowledge base build creates index, episode and vocab files", () =
   const vocabMd = files.find(([p]) => p === "MyTranscript/生词本.md")![1];
   expect(vocabMd).toContain("Resilient");
   expect(vocabMd).toContain("[[单集/");
+});
+
+test("transcript: persistence codec validates documents and round-trips via KV", async () => {
+  const doc = parseTranscript(SAMPLE_JSON)!;
+  const meta = { title: "夜航", show: "MyTranscript Studio", date: "2026-01-02" };
+  const raw = serializeTranscript(meta, doc, 1234)!;
+  const pack = parseStoredTranscript(raw)!;
+  expect(pack.version).toBe(1);
+  expect(pack.meta.title).toBe("夜航");
+  expect(pack.savedAt).toBe(1234);
+  expect(pack.doc.cues.length).toBe(2);
+  expect(pack.doc.cues[0].zh).toBe("你好，世界。");
+  expect(pack.doc.cues[0].words.length).toBeGreaterThanOrEqual(2);
+  expect(parseStoredTranscript("garbage")).toBeNull();
+  expect(parseStoredTranscript(JSON.stringify({ version: 2, meta, doc }))).toBeNull();
+  expect(parseStoredTranscript(JSON.stringify({ version: 1, meta, doc: { cues: [{ t: "x" }] } }))).toBeNull();
+  expect(parseStoredTranscript(null)).toBeNull();
+
+  const kv = memoryKV();
+  expect(await saveTranscriptPack(kv, meta, doc, 99)).toBe(true);
+  const stored = await loadTranscriptPack(kv);
+  expect(stored!.meta.date).toBe("2026-01-02");
+  expect(stored!.doc.cues.length).toBe(2);
+  expect((await kv.getItem(KEYS.transcript))!.startsWith("{")).toBe(true);
+
+  const huge = { ...doc, cues: [{ ...doc.cues[0], en: "a".repeat(1_600_000) }] };
+  expect(serializeTranscript(meta, huge)).toBeNull();
+  expect(await saveTranscriptPack(kv, meta, huge, 1)).toBe(false);
+  expect((await loadTranscriptPack(memoryKV({ [KEYS.transcript]: "not-json" })))).toBeNull();
 });
 
 test("excerpts: cue index, window, dedupe and markdown grouping", () => {

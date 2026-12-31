@@ -34,6 +34,7 @@ test("transcript & share card pages: stats, export actions and preview", async (
   expect(app.texts("id:transcript-stats")[0]).toContain("6 句");
   expect(app.texts("id:transcript-title")[0]).toBe("夜航");
   expect(app.viewStyle("id:transcript-row-0")).not.toBeNull();
+  expect(app.viewStyle("id:transcript-pick-file")).not.toBeNull();
 
   await app.press("id:transcript-copy-srt");
   await app.press("id:transcript-copy-text");
