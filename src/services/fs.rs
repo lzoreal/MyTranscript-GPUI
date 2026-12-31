@@ -2,6 +2,20 @@
 
 use std::path::Path;
 
+/// 确保目录存在并交给系统文件管理器打开。
+pub fn open_dir(d: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(d).map_err(|e| format!("创建目录失败：{e}"))?;
+    #[cfg(windows)]
+    let opener = "explorer";
+    #[cfg(not(windows))]
+    let opener = "xdg-open";
+    std::process::Command::new(opener)
+        .arg(d)
+        .spawn()
+        .map_err(|e| format!("打开目录失败：{e}"))?;
+    Ok(())
+}
+
 /// 目录占用字节数（递归；读不了按 0 计）。
 pub fn dir_size(p: &Path) -> u64 {
     let Ok(rd) = std::fs::read_dir(p) else {

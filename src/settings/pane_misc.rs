@@ -622,9 +622,7 @@ impl AppState {
                     .cursor_pointer()
                     .child("打开文件夹")
                     .on_click(|_, _, _| {
-                        let dir = crate::store::dir();
-                        let _ = std::fs::create_dir_all(&dir);
-                        let _ = std::process::Command::new("explorer").arg(&dir).spawn();
+                        let _ = crate::services::fs::open_dir(&crate::store::dir());
                     }),
             ))
             .child(note(p, ""))
