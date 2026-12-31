@@ -3085,6 +3085,8 @@ private fun ExPluginsSections(state: ExUiState, send: (ExIntent) -> Unit) {
 @Composable
 private fun ExAboutSections(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val update = state.appUpdate
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -3098,6 +3100,112 @@ private fun ExAboutSections(state: ExUiState, send: (ExIntent) -> Unit) {
             size = 13.sp,
             weight = FontWeight.Medium,
             color = p.onSurfaceVariant,
+        )
+    }
+    Spacer(Modifier.height(20.dp))
+    ExSetSection("更新") {
+        ExActionRow(
+            label = "检查更新",
+            value = ExpressiveMapping.appUpdateStatus(update),
+            valueColor = if (update.phase == ExUpdatePhase.Available ||
+                update.phase == ExUpdatePhase.Downloading ||
+                update.phase == ExUpdatePhase.ReadyToInstall
+            ) {
+                p.primary
+            } else {
+                p.onSurfaceVariant
+            },
+            onClick = { send(ExIntent.CheckAppUpdate) },
+        )
+        val showDetail = update.phase == ExUpdatePhase.Available ||
+            update.phase == ExUpdatePhase.Downloading ||
+            update.phase == ExUpdatePhase.ReadyToInstall ||
+            (update.phase == ExUpdatePhase.Failed && update.version.isNotBlank())
+        if (showDetail) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 2.dp, top = 2.dp, bottom = 6.dp),
+            ) {
+                ExText(
+                    text = buildString {
+                        append("新版本 ${update.version}")
+                        if (update.sizeLabel.isNotBlank()) append(" · ${update.sizeLabel}")
+                    },
+                    size = 13.sp,
+                    weight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+                if (update.notes.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    ExText(
+                        text = update.notes,
+                        size = 12.5.sp,
+                        lineHeight = 19.sp,
+                        color = p.onSurfaceVariant,
+                        maxLines = 6,
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    )
+                }
+                if (update.phase == ExUpdatePhase.Downloading) {
+                    Spacer(Modifier.height(6.dp))
+                    val fraction by animateFloatAsState(
+                        targetValue = update.progress.coerceIn(0f, 1f),
+                        animationSpec = if (motionOn) tween(Motion.CONTROL, easing = Motion.Std) else snap(),
+                        label = "exUpdateFraction",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(p.surfaceHigh),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(fraction)
+                                .height(4.dp)
+                                .background(p.primary),
+                        )
+                    }
+                    if (update.progressLabel.isNotBlank()) {
+                        ExText(
+                            text = update.progressLabel,
+                            size = 12.sp,
+                            color = p.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+                if (update.phase == ExUpdatePhase.Failed && update.error.isNotBlank()) {
+                    ExText(
+                        text = update.error,
+                        size = 12.sp,
+                        color = p.onSurfaceVariant,
+                        maxLines = 2,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when (update.phase) {
+                        ExUpdatePhase.Available -> ExPrimaryPillButton("下载更新") { send(ExIntent.DownloadAppUpdate) }
+                        ExUpdatePhase.Downloading -> ExPillButton("取消下载") { send(ExIntent.CancelAppUpdateDownload) }
+                        ExUpdatePhase.ReadyToInstall -> ExPrimaryPillButton("安装更新") { send(ExIntent.InstallAppUpdate) }
+                        ExUpdatePhase.Failed -> ExPrimaryPillButton("重试下载") { send(ExIntent.DownloadAppUpdate) }
+                        else -> Unit
+                    }
+                }
+            }
+        }
+        ExSetSwitch(
+            label = "自动检查更新",
+            checked = update.autoCheck,
+            onCheckedChange = { send(ExIntent.SetAppUpdateAutoCheck(it)) },
         )
     }
     Spacer(Modifier.height(20.dp))

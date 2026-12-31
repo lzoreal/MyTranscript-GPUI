@@ -11,6 +11,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -28,6 +29,7 @@ import com.myt.cover.data.SyncTheme
 import com.myt.cover.data.CatalogRepository
 import com.myt.cover.data.CacheInfo
 import com.myt.cover.data.AtomicFiles
+import com.myt.cover.data.AndroidAppUpdateGateway
 import com.myt.cover.data.ExternalFeedMapper
 import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.HomeModule
@@ -57,6 +59,9 @@ import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.LocalFilesCodec
 import com.myt.cover.feature.audiosources.AudioSourcesController
+import com.myt.cover.feature.update.AppUpdateController
+import com.myt.cover.feature.update.AppUpdatePrefs
+import com.myt.cover.feature.update.AppUpdateUiState
 import com.myt.cover.feature.playback.AndroidPlaybackCommands
 import com.myt.cover.feature.ai.AIController
 import com.myt.cover.feature.ai.AiEpisode
@@ -832,11 +837,51 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val builtinAudioPlugins: List<InstalledPlugin> by lazy { AudioPluginEngine.loadBuiltins(getApplication()) }
     private var platformAudioRev by mutableStateOf(0)
 
+    // ---------- 应用自动更新（GitHub Releases：检查 / 下载 / 安装）----------
+    private var appUpdateState by mutableStateOf(AppUpdateUiState(autoCheck = prefs.updateAutoCheck))
+    val appUpdateUi: AppUpdateUiState get() = appUpdateState
+    private val appUpdatePrefs = object : AppUpdatePrefs {
+        override var autoCheck: Boolean
+            get() = prefs.updateAutoCheck
+            set(value) { prefs.updateAutoCheck = value }
+        override var lastCheckAt: Long
+            get() = prefs.updateLastCheckAt
+            set(value) { prefs.updateLastCheckAt = value }
+        override var notifiedVersion: String
+            get() = prefs.updateNotifiedVersion
+            set(value) { prefs.updateNotifiedVersion = value }
+        override var pendingVersion: String
+            get() = prefs.updatePendingVersion
+            set(value) { prefs.updatePendingVersion = value }
+        override var pendingNotes: String
+            get() = prefs.updatePendingNotes
+            set(value) { prefs.updatePendingNotes = value }
+        override var pendingFile: String
+            get() = prefs.updatePendingFile
+            set(value) { prefs.updatePendingFile = value }
+    }
+    private val appUpdateGateway = AndroidAppUpdateGateway(app)
+    private val appUpdateController = AppUpdateController(
+        scope = viewModelScope,
+        gateway = appUpdateGateway,
+        prefs = appUpdatePrefs,
+        currentVersionName = BuildConfig.VERSION_NAME,
+        supportedAbis = Build.SUPPORTED_ABIS?.toList().orEmpty(),
+        toast = { msg -> toast(msg) },
+        onChange = { appUpdateState = it },
+        initial = appUpdateState,
+    )
+
     init {
         com.myt.cover.plugin.PluginPlatformAudio.attach(getApplication())
         refreshPlatformAudioSources()
         startPlatformCapabilityBridge()
         com.myt.cover.plugin.PluginTriggerWorker.schedule(getApplication())
+        // 等首屏稳定后再做 24h 节流的静默更新检查。
+        viewModelScope.launch {
+            delay(1_200)
+            appUpdateController.onStart()
+        }
     }
 
     /** 每 2.5 秒把真实书库 / 设置 / 播放器快照写入插件宿主，并落实插件写命令。 */
@@ -2956,6 +3001,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 设置 → 缓存「清空缓存」：真实删除文字稿/译文缓存与远程封面临时文件。 */
     fun clearAllCaches() = transcriptCacheController.clearAllCaches()
 
+    // ---------- 设置 · 关于：应用更新 ----------
+    fun checkAppUpdate() = appUpdateController.check(manual = true)
+    fun downloadAppUpdate() = appUpdateController.download()
+    fun cancelAppUpdateDownload() = appUpdateController.cancelDownload()
+    fun installAppUpdate() = appUpdateController.install()
+    fun setAppUpdateAutoCheck(on: Boolean) = appUpdateController.setAutoCheck(on)
+    /** 宿主回到前台：从「安装未知应用」授权页返回后自动继续安装，并按 24h 节流补一次自动检查。 */
+    fun onAppForegroundForUpdate() = appUpdateController.onAppForeground()
+
     fun toast(message: String) {
         // 表现力主题根层挂有自绘 Toast 宿主时走应用内提示（统一 180/140ms 动效与暗色 token）；否则退回系统 Toast。
         com.myt.cover.ui.showAppToast(getApplication(), message)
@@ -2969,6 +3023,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { downloadsController.cancelAll() }
         runCatching { aiController.cancelAll() }
         runCatching { chartsController.cancel() }
+        runCatching { appUpdateController.cancel() }
         runCatching { asrController.cancelAll() }
         runCatching { externalFeedsController.cancelAll() }
         runCatching { radioController.cancelAll() }

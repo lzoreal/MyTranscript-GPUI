@@ -1000,9 +1000,20 @@ object ExpressiveMapping {
         else -> "未下载 · 约 42 MB"
     }
 
+    // ---- 设置 · 关于 · 应用更新：状态读数 / 操作标签 ----
+    /** 关于页「检查更新」行右侧状态文案（只描述状态，不写说明）。 */
+    fun appUpdateStatus(update: ExUpdateUi): String = when (update.phase) {
+        ExUpdatePhase.Idle -> "未检查"
+        ExUpdatePhase.Checking -> "检查中…"
+        ExUpdatePhase.UpToDate -> "已是最新"
+        ExUpdatePhase.Available -> "发现新版本"
+        ExUpdatePhase.Downloading -> "下载中 ${((update.progress.takeIf { it.isFinite() } ?: 0f).coerceIn(0f, 1f) * 100).toInt()}%"
+        ExUpdatePhase.ReadyToInstall -> "待安装"
+        ExUpdatePhase.Failed -> if (update.version.isNotBlank()) "下载失败，点击重试" else "检查失败，点击重试"
+    }
+
 /** 设置 · 关于：版本 / 项目主页 / 开源许可文案（与经典「关于 MyTranscript」「开源许可」面板逐字同源）。 */
-    const val ABOUT_VERSION = "0.1.0"
-    const val ABOUT_HOMEPAGE = "https://github.com/lzoreal/MyTranscript"
+    const val ABOUT_HOMEPAGE = "https://github.com/lzoreal/MyTranscript-GPUI"
     const val ABOUT_LICENSE_MIT =
         "MIT License\n\nCopyright (c) 2026 MyTranscript\n\n" +
             "特此授予任何获得本软件及相关文档文件副本的人免费使用、复制、修改、合并、发布、分发、再许可和/或销售本软件的权利，不受限制，" +

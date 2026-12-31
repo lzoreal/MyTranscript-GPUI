@@ -2808,6 +2808,55 @@ class ExpressiveDemoController(
         // ---- 设置：关于（预览不开外部浏览器；开源许可原地展开 / 收起）----
         ExIntent.OpenProjectHomepage -> s
         ExIntent.ToggleLicenses -> s.copy(licensesExpanded = !s.licensesExpanded)
+        // 应用更新（预览替身）：检查即最新；下载即待安装；取消回到可下载；安装不改状态。
+        ExIntent.CheckAppUpdate -> s.copy(
+            extras = s.extras.copy(
+                appUpdate = s.extras.appUpdate.copy(
+                    phase = ExUpdatePhase.UpToDate,
+                    version = "",
+                    notes = "",
+                    sizeLabel = "",
+                    progressLabel = "",
+                    progress = 0f,
+                    error = "",
+                ),
+            ),
+        )
+        ExIntent.DownloadAppUpdate -> {
+            val cur = s.extras.appUpdate
+            if (cur.phase == ExUpdatePhase.Available || cur.phase == ExUpdatePhase.Failed) {
+                s.copy(
+                    extras = s.extras.copy(
+                        appUpdate = cur.copy(
+                            phase = ExUpdatePhase.ReadyToInstall,
+                            version = cur.version.ifBlank { "0.1.2" },
+                            sizeLabel = cur.sizeLabel.ifBlank { "24.0 MB" },
+                            progressLabel = "",
+                            progress = 1f,
+                            error = "",
+                        ),
+                    ),
+                )
+            } else {
+                s
+            }
+        }
+        ExIntent.CancelAppUpdateDownload -> {
+            val cur = s.extras.appUpdate
+            if (cur.phase == ExUpdatePhase.Downloading) {
+                s.copy(
+                    extras = s.extras.copy(
+                        appUpdate = cur.copy(phase = ExUpdatePhase.Available, progressLabel = "", progress = 0f, error = ""),
+                    ),
+                )
+            } else {
+                s
+            }
+        }
+        ExIntent.InstallAppUpdate -> s
+        is ExIntent.SetAppUpdateAutoCheck -> s.copy(
+            extras = s.extras.copy(appUpdate = s.extras.appUpdate.copy(autoCheck = intent.on)),
+        )
         ExIntent.Back -> when {
             // 底栏长按菜单开着：返回键先收起菜单（与经典一致）
             s.dockMenu != null -> s.copy(dockMenu = null)

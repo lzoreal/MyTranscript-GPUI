@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 应用内更新：下载 GitHub Release APK 后拉起系统安装器（需用户在系统设置中允许安装未知应用）。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Android 11+ 包可见性：查词页「系统词典」需发现响应定义/文本处理动作的词典与翻译 App。 -->
     <queries>

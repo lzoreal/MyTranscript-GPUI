@@ -37,6 +37,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import com.myt.cover.BuildConfig
 import com.myt.cover.data.AiKeyRules
 import com.myt.cover.data.AiProviders
 import com.myt.cover.feature.library.CoverLoader
@@ -273,6 +274,20 @@ class ExpressiveUiTest {
         // 关于：项目主页在界面测试里不改状态；开源许可原地展开 / 收起
         ExIntent.OpenProjectHomepage -> s
         ExIntent.ToggleLicenses -> s.copy(licensesExpanded = !s.licensesExpanded)
+        // 应用更新：检查→已是最新；下载→待安装；取消→可下载；安装不改状态；开关落状态
+        ExIntent.CheckAppUpdate -> s.copy(
+            extras = s.extras.copy(appUpdate = s.extras.appUpdate.copy(phase = ExUpdatePhase.UpToDate)),
+        )
+        ExIntent.DownloadAppUpdate -> s.copy(
+            extras = s.extras.copy(appUpdate = s.extras.appUpdate.copy(phase = ExUpdatePhase.ReadyToInstall)),
+        )
+        ExIntent.CancelAppUpdateDownload -> s.copy(
+            extras = s.extras.copy(appUpdate = s.extras.appUpdate.copy(phase = ExUpdatePhase.Available)),
+        )
+        ExIntent.InstallAppUpdate -> s
+        is ExIntent.SetAppUpdateAutoCheck -> s.copy(
+            extras = s.extras.copy(appUpdate = s.extras.appUpdate.copy(autoCheck = i.on)),
+        )
         // 离线语音转写：下载即就绪（与预览同口径）；取消下载落到失败态；删除回未下载
         ExIntent.DownloadAsrModel -> s.copy(
             asrModelReady = true,
@@ -1290,10 +1305,11 @@ class ExpressiveUiTest {
 
     @Test
     fun settings_about_card_shows_version_homepage_and_licenses() {
-        launch(baseState().copy(view = ExView.Settings))
+        // 适配器把 BuildConfig.VERSION_NAME 注入 state.appVersion；这里同样注入验证展示
+        launch(baseState().copy(view = ExView.Settings, appVersion = BuildConfig.VERSION_NAME))
         openSettingsPage("关于")
         scrollSettingsToBottom()
-        compose.onNodeWithText("版本 0.1.0").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("版本 ${BuildConfig.VERSION_NAME}").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("项目主页").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText("在浏览器打开").assertExists()
         compose.onNodeWithText("项目主页").scrollIntoSafeZone().performClick()
@@ -1306,6 +1322,118 @@ class ExpressiveUiTest {
         compose.onNodeWithText("开源许可").scrollIntoSafeZone().performClick()
         assertFalse(state.licensesExpanded)
         compose.onNodeWithText("MIT License", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun settings_about_update_checks_and_toggles_auto_check() {
+        launch(baseState().copy(view = ExView.Settings))
+        openSettingsPage("关于")
+        scrollSettingsToBottom()
+        compose.onNodeWithText("更新").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("检查更新").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("未检查").assertExists()
+        compose.onNodeWithText("检查更新").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.CheckAppUpdate, intents.last())
+        compose.onNodeWithText("已是最新").assertExists()
+        compose.onNodeWithText("自动检查更新").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.SetAppUpdateAutoCheck(false), intents.last())
+        assertFalse(state.appUpdate.autoCheck)
+    }
+
+    @Test
+    fun settings_about_available_update_downloads_and_installs() {
+        launch(
+            baseState().copy(
+                view = ExView.Settings,
+                extras = ExUiExtras(
+                    appUpdate = ExUpdateUi(
+                        phase = ExUpdatePhase.Available,
+                        version = "0.1.2",
+                        notes = "修复播放器若干问题\n优化更新体验",
+                        sizeLabel = "24.0 MB",
+                    ),
+                ),
+            )
+        )
+        openSettingsPage("关于")
+        scrollSettingsToBottom()
+        compose.onNodeWithText("发现新版本").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("新版本 0.1.2 · 24.0 MB").assertExists()
+        compose.onNodeWithText("修复播放器若干问题", substring = true).assertExists()
+        compose.onNodeWithText("下载更新").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.DownloadAppUpdate, intents.last())
+        compose.onNodeWithText("待安装").assertExists()
+        compose.onNodeWithText("安装更新").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.InstallAppUpdate, intents.last())
+    }
+
+    @Test
+    fun settings_about_update_downloading_shows_progress_and_cancel() {
+        launch(
+            baseState().copy(
+                view = ExView.Settings,
+                extras = ExUiExtras(
+                    appUpdate = ExUpdateUi(
+                        phase = ExUpdatePhase.Downloading,
+                        version = "0.1.2",
+                        sizeLabel = "24.0 MB",
+                        progressLabel = "10.1 MB / 24.0 MB",
+                        progress = 0.42f,
+                    ),
+                ),
+            )
+        )
+        openSettingsPage("关于")
+        scrollSettingsToBottom()
+        compose.onNodeWithText("下载中 42%").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("10.1 MB / 24.0 MB").assertExists()
+        compose.onNodeWithText("取消下载").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.CancelAppUpdateDownload, intents.last())
+    }
+
+    @Test
+    fun settings_about_update_failures_offer_retry() {
+        launch(
+            baseState().copy(
+                view = ExView.Settings,
+                extras = ExUiExtras(
+                    appUpdate = ExUpdateUi(
+                        phase = ExUpdatePhase.Failed,
+                        version = "0.1.2",
+                        notes = "修复若干问题",
+                        error = "连接超时",
+                    ),
+                ),
+            )
+        )
+        openSettingsPage("关于")
+        scrollSettingsToBottom()
+        compose.onNodeWithText("下载失败，点击重试").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("连接超时").assertExists()
+        compose.onNodeWithText("重试下载").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.DownloadAppUpdate, intents.last())
+    }
+
+    @Test
+    fun settings_about_update_check_failure_retries_check() {
+        launch(
+            baseState().copy(
+                view = ExView.Settings,
+                extras = ExUiExtras(
+                    appUpdate = ExUpdateUi(
+                        phase = ExUpdatePhase.Failed,
+                        error = "网络错误",
+                    ),
+                ),
+            )
+        )
+        openSettingsPage("关于")
+        scrollSettingsToBottom()
+        compose.onNodeWithText("检查失败，点击重试").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("下载更新").assertDoesNotExist()
+        compose.onNodeWithText("重试下载").assertDoesNotExist()
+        compose.onNodeWithText("检查更新").scrollIntoSafeZone().performClick()
+        assertEquals(ExIntent.CheckAppUpdate, intents.last())
     }
 
     @Test

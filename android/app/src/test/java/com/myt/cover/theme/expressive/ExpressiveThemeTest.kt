@@ -2022,8 +2022,7 @@ class ExpressiveThemeTest {
     @Test
     fun about_constants_match_classic_copy_and_demo_toggles_licenses() {
         // 版本 / 主页 / 许可文案与经典「关于 MyTranscript」「开源许可」面板逐字同源
-        assertEquals("0.1.0", ExpressiveMapping.ABOUT_VERSION)
-        assertEquals("https://github.com/lzoreal/MyTranscript", ExpressiveMapping.ABOUT_HOMEPAGE)
+        assertEquals("https://github.com/lzoreal/MyTranscript-GPUI", ExpressiveMapping.ABOUT_HOMEPAGE)
         assertTrue(ExpressiveMapping.ABOUT_LICENSE_MIT.startsWith("MIT License\n\nCopyright (c) 2026 MyTranscript"))
         assertTrue(ExpressiveMapping.ABOUT_LICENSE_MIT.contains("本软件按“原样”提供"))
         assertTrue(ExpressiveMapping.ABOUT_THIRD_PARTY.contains("· Vosk Android 离线语音识别（Apache-2.0）"))
@@ -2040,6 +2039,48 @@ class ExpressiveThemeTest {
         val before = c.state
         c.send(ExIntent.OpenProjectHomepage)
         assertEquals(before, c.state)
+
+        // 应用更新（预览替身）：检查→已是最新；自动检查开关落状态
+        assertEquals(ExUpdatePhase.Idle, c.state.appUpdate.phase)
+        c.send(ExIntent.SetAppUpdateAutoCheck(false))
+        assertFalse(c.state.appUpdate.autoCheck)
+        c.send(ExIntent.SetAppUpdateAutoCheck(true))
+        assertTrue(c.state.appUpdate.autoCheck)
+        c.send(ExIntent.CheckAppUpdate)
+        assertEquals(ExUpdatePhase.UpToDate, c.state.appUpdate.phase)
+    }
+
+    @Test
+    fun app_update_status_wording_covers_every_phase() {
+        assertEquals("未检查", ExpressiveMapping.appUpdateStatus(ExUpdateUi()))
+        assertEquals("检查中…", ExpressiveMapping.appUpdateStatus(ExUpdateUi(phase = ExUpdatePhase.Checking)))
+        assertEquals("已是最新", ExpressiveMapping.appUpdateStatus(ExUpdateUi(phase = ExUpdatePhase.UpToDate)))
+        assertEquals(
+            "发现新版本",
+            ExpressiveMapping.appUpdateStatus(ExUpdateUi(phase = ExUpdatePhase.Available, version = "0.2.0")),
+        )
+        assertEquals(
+            "下载中 42%",
+            ExpressiveMapping.appUpdateStatus(ExUpdateUi(phase = ExUpdatePhase.Downloading, version = "0.2.0", progress = 0.426f)),
+        )
+        // 非数进度按 0% 处理
+        assertEquals(
+            "下载中 0%",
+            ExpressiveMapping.appUpdateStatus(ExUpdateUi(phase = ExUpdatePhase.Downloading, version = "0.2.0", progress = Float.NaN)),
+        )
+        assertEquals(
+            "待安装",
+            ExpressiveMapping.appUpdateStatus(ExUpdateUi(phase = ExUpdatePhase.ReadyToInstall, version = "0.2.0")),
+        )
+        // 下载失败（保留版本号）与检查失败（无版本号）不同文案
+        assertEquals(
+            "下载失败，点击重试",
+            ExpressiveMapping.appUpdateStatus(ExUpdateUi(phase = ExUpdatePhase.Failed, version = "0.2.0", error = "连接超时")),
+        )
+        assertEquals(
+            "检查失败，点击重试",
+            ExpressiveMapping.appUpdateStatus(ExUpdateUi(phase = ExUpdatePhase.Failed, error = "网络错误")),
+        )
     }
 
     @Test

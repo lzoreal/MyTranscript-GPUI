@@ -1,4 +1,5 @@
 import java.io.File
+import java.util.Properties
 import org.gradle.api.Project
 
 plugins {
@@ -17,6 +18,17 @@ val syncSharedAndroidAssets = tasks.register<Copy>("syncSharedAndroidAssets") {
     into(sharedAndroidAssetsDir)
 }
 
+// 发布 workflow 通过环境变量注入 tag 对应的版本号（versionCode = major*10000 + minor*100 + patch）；
+// 本地构建用下面默认值。自动更新按两者比较新旧，发版时不要回退 versionCode。
+val appVersionName = providers.environmentVariable("MYT_VERSION_NAME").orNull?.trim()?.takeIf { it.isNotEmpty() } ?: "0.1.1"
+val appVersionCode = providers.environmentVariable("MYT_VERSION_CODE").orNull?.trim()?.toIntOrNull() ?: 2
+// 固定发布签名：CI 从 GitHub Secrets 还原 android/keystore.properties + keystore/release.jks；
+// 本地未配置时回退 debug 签名（与当前 CI 使用的密钥同源，保证自动更新可覆盖安装）。
+val releaseKeystoreProps = rootProject.file("keystore.properties").takeIf { it.isFile }
+val releaseKeystore = releaseKeystoreProps?.let { file ->
+    Properties().apply { file.inputStream().use { load(it) } }
+}
+
 android {
     namespace = "com.myt.cover"
     compileSdk = 37
@@ -25,9 +37,20 @@ android {
         applicationId = "com.myt.cover"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0-mvp"
+        versionCode = appVersionCode
+        versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseKeystore.getProperty("storeFile"))
+                storePassword = releaseKeystore.getProperty("storePassword")
+                keyAlias = releaseKeystore.getProperty("keyAlias")
+                keyPassword = releaseKeystore.getProperty("keyPassword")
+            }
+        }
     }
 
     // 发布包按 ABI 分离：真机 arm64-v8a 与模拟器/桌面 x86_64 各出独立 APK，不再打含旧 ABI 的胖包。
@@ -44,8 +67,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            // 个人本地应用没有自己的发布 keystore：用 debug 签名让 release 包可直接安装/跑 Baseline Profile 生成。
-            signingConfig = signingConfigs.getByName("debug")
+            // 有固定发布 keystore 配置时优先使用；本地缺省回退 debug 签名（同一密钥，可直接覆盖安装）。
+            signingConfig = if (releaseKeystore != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

@@ -512,6 +512,34 @@ class PrefsStore(context: Context) {
         get() = sp.getString("vocab", "[]") ?: "[]"
         set(value) = sp.edit().putString("vocab", value).apply()
 
+    // ---------- 应用更新（GitHub Releases）----------
+    /** 启动/回前台时自动检查更新（24h 节流），默认开启。 */
+    var updateAutoCheck: Boolean
+        get() = sp.getBoolean("update_auto_check", true)
+        set(value) = sp.edit().putBoolean("update_auto_check", value).apply()
+
+    var updateLastCheckAt: Long
+        get() = sp.getLong("update_last_check_at", 0L)
+        set(value) = sp.edit().putLong("update_last_check_at", value).apply()
+
+    /** 已提示过「发现新版本」的版本号，避免每次启动重复提示。 */
+    var updateNotifiedVersion: String
+        get() = sp.getString("update_notified_version", "") ?: ""
+        set(value) = sp.edit().putString("update_notified_version", value).apply()
+
+    /** 已下载待安装的更新包：版本 / 更新说明 / 本地 APK 路径（重启后恢复「安装更新」）。 */
+    var updatePendingVersion: String
+        get() = sp.getString("update_pending_version", "") ?: ""
+        set(value) = sp.edit().putString("update_pending_version", value).apply()
+
+    var updatePendingNotes: String
+        get() = sp.getString("update_pending_notes", "") ?: ""
+        set(value) = sp.edit().putString("update_pending_notes", value).apply()
+
+    var updatePendingFile: String
+        get() = sp.getString("update_pending_file", "") ?: ""
+        set(value) = sp.edit().putString("update_pending_file", value).apply()
+
     fun loadProgress(): MutableMap<String, Long> {
         val result = HashMap<String, Long>()
         val raw = sp.getString("progress", null) ?: return result

@@ -1180,7 +1180,23 @@ data class ExAudioTrack(
     val stream: String,
 )
 
+/** 设置 · 关于 · 应用更新状态（映射自 feature.update.AppUpdateUiState）。 */
+enum class ExUpdatePhase { Idle, Checking, UpToDate, Available, Downloading, ReadyToInstall, Failed }
+
+@Immutable
+data class ExUpdateUi(
+    val phase: ExUpdatePhase = ExUpdatePhase.Idle,
+    val version: String = "",
+    val notes: String = "",
+    val sizeLabel: String = "",
+    val progressLabel: String = "",
+    val progress: Float = 0f,
+    val error: String = "",
+    val autoCheck: Boolean = true,
+)
+
 data class ExUiExtras(
+    val appUpdate: ExUpdateUi = ExUpdateUi(),
     val audioQuery: String = "",
     val audioPluginFilter: String = "",
     val audioMediaFilter: String = "",
@@ -1266,6 +1282,7 @@ data class ExUiExtras(
     val radioCountryFacets: List<ExFacet> = emptyList(),
     /** 语言筛选选项（完整目录分布，按台数降序；仅在电台页填充）。 */
     val radioLanguageFacets: List<ExFacet> = emptyList(),
+    /** 应用更新（关于页）：检查/下载/安装状态，由宿主适配器从 AppViewModel 映射。 */
 )
 
 /** 设置页「我的主题」一行：主题库里的已安装主题。 */
@@ -1283,6 +1300,7 @@ val ExUiState.radioCountryCode: String get() = extras.radioCountryCode
 val ExUiState.radioLanguage: String get() = extras.radioLanguage
 val ExUiState.radioCountryFacets: List<ExFacet> get() = extras.radioCountryFacets
 val ExUiState.radioLanguageFacets: List<ExFacet> get() = extras.radioLanguageFacets
+val ExUiState.appUpdate: ExUpdateUi get() = extras.appUpdate
 val ExUiState.audioQuery: String get() = extras.audioQuery
 val ExUiState.audioPluginFilter: String get() = extras.audioPluginFilter
 val ExUiState.audioMediaFilter: String get() = extras.audioMediaFilter
@@ -2284,6 +2302,12 @@ sealed interface ExIntent {
     // ---- 设置：关于（项目主页在宿主里交给浏览器；开源许可原地展开 / 收起）----
     data object OpenProjectHomepage : ExIntent
     data object ToggleLicenses : ExIntent
+    // ---- 设置：关于 · 应用更新（GitHub Releases）----
+    data object CheckAppUpdate : ExIntent
+    data object DownloadAppUpdate : ExIntent
+    data object CancelAppUpdateDownload : ExIntent
+    data object InstallAppUpdate : ExIntent
+    data class SetAppUpdateAutoCheck(val on: Boolean) : ExIntent
     // ---- 设置：离线语音转写（本地模型删除；下载 / 取消下载复用单集面板既有意图）----
     data object DeleteAsrModel : ExIntent
     /** 点「去听」：定位到该句起点并起播、打开播放页。 */
