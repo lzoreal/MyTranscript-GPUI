@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -17,6 +18,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +44,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +64,9 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -70,6 +80,7 @@ import com.myt.cover.model.Show
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
+import kotlinx.coroutines.launch
 
 /** 当前播放页的主题局部视觉规格（无 v2 player_style 时为 null）。 */
 internal val LocalExPlayerVisual = staticCompositionLocalOf<ExPlayerVisual?> { null }
@@ -120,8 +131,86 @@ fun ExPlayerView(
         }
     }
     val customBackdrop = visual.rendersBackdropLayer && !look.eink
-    if (customBackdrop) {
-        Box(modifier) {
+    // 正在播放页左右滑：左滑单集详情、右滑字幕页。只在真实播放页生效，迷你条上滑预览不拦截。
+    val swipeEnabled = state.view == ExView.Player
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val dragScope = rememberCoroutineScope()
+    val latestState by rememberUpdatedState(state)
+    val latestSend by rememberUpdatedState(send)
+    val density = LocalDensity.current
+    val dragRangePx = with(density) { 36.dp.toPx() }
+    val swipeModifier = if (swipeEnabled) {
+        Modifier
+            .pointerInput(Unit) {
+                val triggerPx = 72.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val tracker = VelocityTracker()
+                    tracker.addPosition(down.uptimeMillis, down.position)
+                    var totalX = 0f
+                    var totalY = 0f
+                    var active = false
+                    var direction = 0
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        if (!active && change.isConsumed) break
+                        val dx = change.position.x - change.previousPosition.x
+                        val dy = change.position.y - change.previousPosition.y
+                        totalX += dx
+                        totalY += dy
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        if (!active) {
+                            val slop = viewConfiguration.touchSlop
+                            if (kotlin.math.abs(totalX) > slop &&
+                                kotlin.math.abs(totalX) > kotlin.math.abs(totalY) * 1.25f
+                            ) {
+                                val dir = if (totalX < 0f) -1 else 1
+                                val allowed = dir < 0 || latestState.moduleTranscript
+                                if (!allowed) break
+                                direction = dir
+                                active = true
+                            } else if (kotlin.math.abs(totalY) > slop) {
+                                break
+                            }
+                        }
+                        if (active) {
+                            change.consume()
+                            dragOffset = (totalX * 0.24f).coerceIn(-dragRangePx, dragRangePx)
+                        }
+                    }
+                    if (active) {
+                        val vx = tracker.calculateVelocity().x
+                        val fling = kotlin.math.abs(vx) > 700f && (vx < 0f) == (direction < 0)
+                        val passed = kotlin.math.abs(totalX) > triggerPx && (totalX < 0f) == (direction < 0)
+                        if (fling || passed) {
+                            val stateNow = latestState
+                            val sendNow = latestSend
+                            val epNow = stateNow.nowPlaying
+                            dragOffset = 0f
+                            if (direction < 0) {
+                                if (epNow != null) sendNow(ExIntent.OpenEpisodeDetail(epNow.id))
+                            } else if (stateNow.moduleTranscript) {
+                                sendNow(ExIntent.OpenTranscript)
+                            }
+                        } else {
+                            val from = dragOffset
+                            dragScope.launch {
+                                animate(from, 0f, animationSpec = tween(160)) { value, _ ->
+                                    dragOffset = value
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .graphicsLayer { translationX = dragOffset }
+    } else {
+        Modifier
+    }
+    Box(modifier.then(swipeModifier).testTag("ex-player-view")) {
+        if (customBackdrop) {
             if (visual.background == ExPlayerBackgroundMode.Asset) {
                 ExThemeImageLayer(
                     visual.backgroundAsset,
@@ -135,10 +224,10 @@ fun ExPlayerView(
             CompositionLocalProvider(LocalExPlayerVisual provides visual) {
                 Box(Modifier.matchParentSize()) { content(Modifier.fillMaxSize()) }
             }
-        }
-    } else {
-        CompositionLocalProvider(LocalExPlayerVisual provides visual) {
-            content(modifier)
+        } else {
+            CompositionLocalProvider(LocalExPlayerVisual provides visual) {
+                content(Modifier.fillMaxSize())
+            }
         }
     }
 }
