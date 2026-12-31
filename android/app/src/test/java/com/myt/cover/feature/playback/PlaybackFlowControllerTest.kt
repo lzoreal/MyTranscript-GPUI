@@ -28,7 +28,7 @@ class PlaybackFlowControllerTest {
         val toasts = mutableListOf<String>()
         var sleep = SleepTimerState()
         var episodes: List<Episode> = listOf(ep1, ep2)
-        val musicEnded = mutableListOf<String>()
+        val mediaEnded = mutableListOf<String>()
         val controller = PlaybackFlowController(
             playbackState = { playback },
             episodeById = { id -> episodes.firstOrNull { it.id == id } },
@@ -44,7 +44,7 @@ class PlaybackFlowControllerTest {
             onChange = { sleep = it },
             toast = { toasts += it },
             nowMs = { now },
-            onMusicEnded = { musicEnded += it.id },
+            onMediaEnded = { mediaEnded += it.id },
         )
     }
 
@@ -94,7 +94,7 @@ class PlaybackFlowControllerTest {
         h.episodes = listOf(music, flowEp("music:netease:wy:2", "歌曲二"))
         h.playback = PlaybackUiState(connected = true, ended = true, currentMediaId = music.id, durationMs = 180_000)
         h.controller.onPlaybackEnded()
-        assertEquals(listOf(music.id), h.musicEnded)
+        assertEquals(listOf(music.id), h.mediaEnded)
         assertTrue(h.played.isEmpty())
     }
 
@@ -104,7 +104,7 @@ class PlaybackFlowControllerTest {
         h.episodes = listOf(music, flowEp("music:qq:tx:mid2", "歌曲二"))
         h.playback = PlaybackUiState(connected = true, isPlaying = true, currentMediaId = music.id, positionMs = 179_000, durationMs = 180_000)
         h.controller.tickGapless()
-        assertTrue(h.musicEnded.isEmpty())
+        assertTrue(h.mediaEnded.isEmpty())
         assertTrue(h.played.isEmpty())
     }
 
@@ -131,8 +131,9 @@ class PlaybackFlowControllerTest {
         h.controller.setSleep("end")
         h.playback = PlaybackUiState(connected = true, ended = true, currentMediaId = music.id, durationMs = 180_000)
         h.controller.onPlaybackEnded()
-        assertTrue(h.musicEnded.isEmpty())
+        assertTrue(h.mediaEnded.isEmpty())
         assertFalse(h.sleep.atEnd)
         assertTrue(h.played.isEmpty())
     }
 }
+

@@ -57,6 +57,15 @@ import com.myt.cover.data.WebDavSecretStore
 import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.LocalAudio
 import com.myt.cover.data.LocalFilesCodec
+import com.myt.cover.feature.media.MediaAlbum
+import com.myt.cover.feature.media.MediaArtist
+import com.myt.cover.feature.media.MediaHomeController
+import com.myt.cover.feature.media.MediaProvider
+import com.myt.cover.feature.media.MediaProviders
+import com.myt.cover.feature.media.MediaTrack
+import com.myt.cover.feature.media.isMediaId
+import com.myt.cover.feature.media.mediaEpisodeId
+import com.myt.cover.feature.media.mediaShowId
 import com.myt.cover.feature.audiosources.AudioSourcesController
 import com.myt.cover.feature.update.AppUpdateController
 import com.myt.cover.feature.update.AppUpdatePrefs
@@ -250,7 +259,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
-/** 全局搜索点开歌手 / 专辑后的详情曲目状态（由 music-home 插件的 artistTracks / albumTracks 提供）。 */
+/** 全局搜索点开歌手 / 专辑后的详情曲目状态（由当前 MediaProvider 提供）。 */
 data class MusicCollectionDetail(
     val kind: String,
     val provider: String,
@@ -258,7 +267,7 @@ data class MusicCollectionDetail(
     val name: String,
     val coverUrl: String,
     val subtitle: String,
-    val tracks: List<com.myt.cover.plugin.MusicTrack> = emptyList(),
+    val tracks: List<MediaTrack> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
 )
@@ -1051,14 +1060,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 刷新共享插件平台中已启用的 JS 音源（IO 线程访问 :plugin_host）。 */
     fun refreshPlatformAudioSources() {
+        val provider = mediaProvider
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { com.myt.cover.plugin.PluginMusicHome.ensureInstalled(getApplication()) }
+            runCatching { provider.ensureInstalled(getApplication()) }
             runCatching { com.myt.cover.plugin.PluginPlatformAudio.refresh(getApplication()) }
-            runCatching { com.myt.cover.plugin.PluginMusicHome.refresh(getApplication()) }
+            runCatching { provider.refresh(getApplication()) }
             withContext(Dispatchers.Main) {
                 platformAudioRev += 1
-                musicHomeController.onPluginRevisionChanged()
-                if (!musicHomeController.available) clearMusicTraceState()
+                mediaHomeController.onProviderRevisionChanged()
+                if (!mediaHomeController.available) clearMusicTraceState()
             }
         }
     }
@@ -1077,12 +1087,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         musicSearchLoading = false
         musicSearchError = null
         musicDetail = null
-        if (playbackState.currentMediaId?.startsWith("music:") == true) playback.stopAndClear()
-        if (selectedEpisodeId?.startsWith("music:") == true) selectedEpisodeId = null
-        if (prefs.lastEpisodeId?.startsWith("music:") == true) prefs.lastEpisodeId = null
-        queueIds.filter { it.startsWith("music:") }.forEach { notesController.removeFromQueue(it, silent = true) }
-        val removedShows = audioPluginShowsById.keys.filter { it.startsWith("music:") }.toSet()
-        val removedEpisodes = audioPluginEpisodesByIdMap.keys.filter { it.startsWith("music:") }.toSet()
+        if (isMediaId(playbackState.currentMediaId)) playback.stopAndClear()
+        if (isMediaId(selectedEpisodeId)) selectedEpisodeId = null
+        if (isMediaId(prefs.lastEpisodeId)) prefs.lastEpisodeId = null
+        queueIds.filter { isMediaId(it) }.forEach { notesController.removeFromQueue(it, silent = true) }
+        val removedShows = audioPluginShowsById.keys.filter { isMediaId(it) }.toSet()
+        val removedEpisodes = audioPluginEpisodesByIdMap.keys.filter { isMediaId(it) }.toSet()
         if (removedShows.isNotEmpty()) audioPluginShowsById.keys.removeAll(removedShows)
         if (removedEpisodes.isNotEmpty()) audioPluginEpisodesByIdMap.keys.removeAll(removedEpisodes)
         if (removedShows.isNotEmpty() || removedEpisodes.isNotEmpty()) audioLibraryRev += 1
@@ -1114,23 +1124,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return audioPluginEpisodesByIdMap.values.groupBy { it.showId }
     }
 
-    internal val musicHomeController: com.myt.cover.feature.musichome.MusicHomeController by lazy {
-        com.myt.cover.feature.musichome.MusicHomeController(
+    internal val mediaProvider: MediaProvider
+        get() = MediaProviders.current()
+
+    internal val mediaHomeController: MediaHomeController by lazy {
+        MediaHomeController(
             scope = viewModelScope,
             onPlayTrack = { track, url -> playMusicTrack(track, url) },
             onToast = { msg -> toast(msg) },
             contextProvider = { getApplication() },
+            mediaProvider = mediaProvider,
         )
     }
 
-    // 全局搜索的音乐命中：由 music-home 插件的跨来源搜索提供（网易云 / QQ 音乐 / 免费音频），与音乐首页自身搜索状态分开。
+    // 全局搜索的媒体命中：由当前 MediaProvider 提供，与媒体首页自身搜索状态分开。
     var musicSearchQuery by mutableStateOf("")
         private set
-    var musicSearchHits by mutableStateOf<List<com.myt.cover.plugin.MusicTrack>>(emptyList())
+    var musicSearchHits by mutableStateOf<List<MediaTrack>>(emptyList())
         private set
-    var musicSearchArtists by mutableStateOf<List<com.myt.cover.plugin.MusicArtist>>(emptyList())
+    var musicSearchArtists by mutableStateOf<List<MediaArtist>>(emptyList())
         private set
-    var musicSearchAlbums by mutableStateOf<List<com.myt.cover.plugin.MusicAlbum>>(emptyList())
+    var musicSearchAlbums by mutableStateOf<List<MediaAlbum>>(emptyList())
         private set
     var musicSearchLoading by mutableStateOf(false)
         private set
@@ -1154,7 +1168,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             musicSearchError = null
             return
         }
-        if (!com.myt.cover.plugin.PluginMusicHome.available()) {
+        if (!mediaProvider.available()) {
             musicSearchQuery = ""
             musicSearchHits = emptyList()
             musicSearchArtists = emptyList()
@@ -1167,7 +1181,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         musicSearchError = null
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                runCatching { com.myt.cover.plugin.PluginMusicHome.searchAll(getApplication(), q) }
+                runCatching { mediaProvider.searchAll(getApplication(), q) }
             }
             if (gen != musicSearchGen) return@launch
             musicSearchLoading = false
@@ -1205,7 +1219,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun openMusicDetail(kind: String, provider: String, id: String, name: String, coverUrl: String, subtitle: String) {
         val gen = ++musicDetailGen
-        if (!com.myt.cover.plugin.PluginMusicHome.available()) {
+        if (!mediaProvider.available()) {
             musicDetail = null
             return
         }
@@ -1222,9 +1236,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
                     if (kind == "artist") {
-                        com.myt.cover.plugin.PluginMusicHome.artistTracks(getApplication(), provider, id)
+                        mediaProvider.artistTracks(getApplication(), provider, id)
                     } else {
-                        com.myt.cover.plugin.PluginMusicHome.albumTracks(getApplication(), provider, id)
+                        mediaProvider.albumTracks(getApplication(), provider, id)
                     }
                 }
             }
@@ -1247,37 +1261,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playMusicDetailTrack(key: String) {
-        if (!com.myt.cover.plugin.PluginMusicHome.available()) return
+        if (!mediaProvider.available()) return
         val detail = musicDetail ?: return
         val hits = detail.tracks
-        val index = hits.indexOfFirst { com.myt.cover.plugin.PluginMusicHome.searchKey(it) == key }
+        val index = hits.indexOfFirst { mediaProvider.searchKey(it) == key }
         if (index < 0) {
             toast("歌曲结果已失效，请重新搜索")
             return
         }
-        musicHomeController.playFrom(hits, index)
+        mediaHomeController.playFrom(hits, index)
     }
 
     fun playMusicSearchHit(key: String) {
-        if (!com.myt.cover.plugin.PluginMusicHome.available()) return
+        if (!mediaProvider.available()) return
         val hits = musicSearchHits
-        val index = hits.indexOfFirst { com.myt.cover.plugin.PluginMusicHome.searchKey(it) == key }
+        val index = hits.indexOfFirst { mediaProvider.searchKey(it) == key }
         if (index < 0) {
             toast("歌曲结果已失效，请重新搜索")
             return
         }
         // 播放队列 = 本次音乐搜索结果，起播后可在播放页继续下一首 / 切换模式。
-        musicHomeController.playFrom(hits, index)
+        mediaHomeController.playFrom(hits, index)
     }
 
-    private fun registerMusicEpisode(track: com.myt.cover.plugin.MusicTrack, stream: String): Episode {
+    private fun registerMusicEpisode(track: MediaTrack, stream: String): Episode {
         val providerLabel = when (track.provider) {
             "netease" -> "网易云音乐"
             "qq" -> "QQ 音乐"
             else -> "音乐"
         }
         val showLabel = if (track.artist.isBlank()) providerLabel else "$providerLabel · ${track.artist}"
-        val rawShow = "music:${track.provider}:${track.artist}"
+        val rawShow = mediaShowId(track.provider, track.artist)
         val showId = if (rawShow.length <= 120) rawShow else rawShow.take(120)
         val existingShow = audioPluginShowsById[showId]
         val show = if (existingShow == null) {
@@ -1294,7 +1308,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             existingShow
         }
-        val id = "music:${track.provider}:${track.id}"
+        val id = mediaEpisodeId(track.provider, track.id)
         val ep = Episode(
             id = id, showId = show.id, title = track.title.ifBlank { "未命名" }, dateLabel = "",
             durationSec = track.duration.coerceAtLeast(0), audioUrl = stream, description = track.artist,
@@ -1308,8 +1322,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return ep
     }
 
-    fun playMusicTrack(track: com.myt.cover.plugin.MusicTrack, stream: String): String {
-        if (!com.myt.cover.plugin.PluginMusicHome.available()) return ""
+    fun playMusicTrack(track: MediaTrack, stream: String): String {
+        if (!mediaProvider.available()) return ""
         val ep = registerMusicEpisode(track, stream)
         playEpisode(ep)
         toast("正在播放：${ep.title.take(24)}")
@@ -1732,7 +1746,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             queueIds = { queueIds },
             onDequeue = { id -> notesController.removeFromQueue(id, silent = true) },
             onFinished = { ep -> onEpisodeFinished(ep) },
-            onMusicEnded = { ep -> musicHomeController.onTrackEnded(ep.id) },
+            onMediaEnded = { ep -> mediaHomeController.onMediaEnded(ep.id) },
         )
     }
 
@@ -2824,8 +2838,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun skipEpisode(delta: Int) {
         val ep = currentEpisode() ?: return
         // 音乐单集不按播客节目内单集切歌，交给音乐首页队列（顺序 / 随机 / 单曲循环）。
-        if (ep.id.startsWith(com.myt.cover.feature.playback.MUSIC_EPISODE_PREFIX)) {
-            if (delta >= 0) musicHomeController.playNext() else musicHomeController.playPrevious()
+        if (isMediaId(ep.id)) {
+            if (delta >= 0) mediaHomeController.playNext() else mediaHomeController.playPrevious()
             return
         }
         val list = episodesOf(ep.showId)
@@ -3108,7 +3122,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 表现力底栏当前可用页签（发现跟随模块开关、音乐跟随插件音源）。 */
     private fun dockAvailable(): Set<DockItem> =
-        DockLayoutRules.available(moduleDiscover, musicHomeController.available)
+        DockLayoutRules.available(moduleDiscover, mediaHomeController.available)
 
     /** 表现力底栏：开启 / 隐藏单个页签（播客固定显示；不可用页签忽略；即时落偏好）。 */
     fun toggleDockItem(item: DockItem) {
@@ -3222,4 +3236,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         fun glassQualityLabel(key: String): String = GlassQuality.fromKey(key).label
     }
 }
+
 

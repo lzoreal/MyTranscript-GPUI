@@ -1,5 +1,6 @@
 package com.myt.cover.feature.musichome
 
+import com.myt.cover.feature.media.friendlyMusicError
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

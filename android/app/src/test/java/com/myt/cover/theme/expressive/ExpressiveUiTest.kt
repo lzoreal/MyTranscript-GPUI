@@ -41,7 +41,7 @@ import com.myt.cover.BuildConfig
 import com.myt.cover.data.AiKeyRules
 import com.myt.cover.data.AiProviders
 import com.myt.cover.feature.library.CoverLoader
-import com.myt.cover.feature.musichome.MusicPlayMode
+import com.myt.cover.feature.media.MediaPlayMode
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.model.Show
 import com.myt.cover.ui.LocalCoverLoader
@@ -774,7 +774,7 @@ class ExpressiveUiTest {
             show = base.show.copy(name = "周杰伦"),
         )
         val musicExtras = ExUiExtras(
-            musicPlayMode = MusicPlayMode.ORDER,
+            musicPlayMode = MediaPlayMode.ORDER,
             lyricStyle = ExLyricStyle.Classic,
         )
         launch(
@@ -1680,3 +1680,4 @@ private fun ChromeProbe(tag: String) {
     val p = exPalette()
     BasicText("$tag:${if (p.dark) "dark" else "light"}")
 }
+

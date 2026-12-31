@@ -2,6 +2,7 @@
 
 package com.myt.cover.theme.expressive
 
+import com.myt.cover.feature.media.isMediaId
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -116,7 +117,7 @@ internal fun ExPlayerAppleMusic(
     val visual = LocalExPlayerVisual.current
     // 前景色跟色板走：暗色主题是近白，亮色主题是近黑，所有 white.copy(alpha) 的层次自动随之翻转。
     val white = p.onSurface
-    val musicMode = state.nowPlayingId?.startsWith("music:") == true
+    val musicMode = isMediaId(state.nowPlayingId)
     val secondary = p.onSurfaceVariant
     val showLine = listOf(ep.show.name, ep.numberLabel).filter { it.isNotEmpty() }.joinToString(" · ")
     val transcript = state.transcript
@@ -865,7 +866,7 @@ private fun AppleMusicDockRow(
     modifier: Modifier = Modifier,
 ) {
     val white = exPalette().onSurface
-    val musicMode = state.nowPlayingId?.startsWith("music:") == true
+    val musicMode = isMediaId(state.nowPlayingId)
     Row(
         modifier = modifier.fillMaxWidth().height(44.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1209,3 +1210,4 @@ private fun appleWordCenterX(
     val x1 = center(spans[next])
     return x0 + (x1 - x0) * within
 }
+

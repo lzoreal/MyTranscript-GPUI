@@ -1,5 +1,6 @@
 package com.myt.cover.feature.playback
 
+import com.myt.cover.feature.media.isMediaId
 import com.myt.cover.model.Episode
 import com.myt.cover.data.RadioStation
 import com.myt.cover.model.Show
@@ -66,7 +67,7 @@ class PlaybackCoordinator(
         saveLastEpisode(episode.id)
         val duration = episode.durationSec * 1000L
         // 音乐单集（含单曲循环/重新点播）一律从头播：不续接历史进度，也不套用播客「跳过片头」。
-        val start = if (episode.id.startsWith(MUSIC_EPISODE_PREFIX)) {
+        val start = if (isMediaId(episode.id)) {
             0L
         } else {
             PlaybackRules.startPositionMs(

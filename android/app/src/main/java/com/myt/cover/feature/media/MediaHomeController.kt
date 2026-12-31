@@ -1,4 +1,4 @@
-package com.myt.cover.feature.musichome
+package com.myt.cover.feature.media
 
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -11,11 +11,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.myt.cover.data.RadioLyricLine
 import com.myt.cover.data.RadioLyricsRules
-import com.myt.cover.plugin.MusicAccount
-import com.myt.cover.plugin.MusicPlaylist
-import com.myt.cover.plugin.MusicQr
-import com.myt.cover.plugin.MusicTrack
-import com.myt.cover.plugin.PluginMusicHome
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -28,12 +23,12 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
-enum class MusicPlayMode(val label: String) {
+enum class MediaPlayMode(val label: String) {
     ORDER("顺序循环"),
     SHUFFLE("随机播放"),
     ONE("单曲循环");
 
-    fun next(): MusicPlayMode = when (this) {
+    fun next(): MediaPlayMode = when (this) {
         ORDER -> SHUFFLE
         SHUFFLE -> ONE
         ONE -> ORDER
@@ -56,14 +51,14 @@ internal fun manualQueueStep(queueSize: Int, currentIndex: Int, delta: Int): Int
 internal fun prefetchQueueIndex(
     queueSize: Int,
     currentIndex: Int,
-    mode: MusicPlayMode,
+    mode: MediaPlayMode,
     shuffleOrder: List<Int>,
     shuffleCursor: Int,
 ): Int {
     if (queueSize <= 1 || currentIndex !in 0 until queueSize) return -1
     return when (mode) {
-        MusicPlayMode.ORDER, MusicPlayMode.ONE -> manualQueueStep(queueSize, currentIndex, 1)
-        MusicPlayMode.SHUFFLE -> {
+        MediaPlayMode.ORDER, MediaPlayMode.ONE -> manualQueueStep(queueSize, currentIndex, 1)
+        MediaPlayMode.SHUFFLE -> {
             val inOrder = shuffleOrder.size == queueSize &&
                 shuffleCursor in shuffleOrder.indices &&
                 shuffleOrder[shuffleCursor] == currentIndex
@@ -85,12 +80,13 @@ private const val PREFETCH_DELAY_MS = 1_000L
  * 落雪取链播放、歌词与音乐播放队列（顺序循环 / 随机播放 / 单曲循环）。
  * 登录和列表请求在线程池执行；首页、歌单曲目与搜索做内存 + 磁盘缓存，UI 只读可观察状态。
  */
-class MusicHomeController(
+class MediaHomeController(
     private val scope: CoroutineScope,
-    private val onPlayTrack: (MusicTrack, String) -> String,
+    private val onPlayTrack: (MediaTrack, String) -> String,
     private val onToast: (String) -> Unit,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val contextProvider: () -> Context,
+    private val mediaProvider: MediaProvider = MediaProviders.current(),
 ) {
     var available by mutableStateOf(false)
         private set
@@ -100,12 +96,12 @@ class MusicHomeController(
         private set
     var loadingHome by mutableStateOf(false)
         private set
-    var accounts by mutableStateOf<List<MusicAccount>>(emptyList())
+    var accounts by mutableStateOf<List<MediaAccount>>(emptyList())
         private set
     var accountError by mutableStateOf<String?>(null)
         private set
 
-    var qr by mutableStateOf<MusicQr?>(null)
+    var qr by mutableStateOf<MediaQr?>(null)
         private set
     var qrBitmap by mutableStateOf<ImageBitmap?>(null)
         private set
@@ -116,22 +112,22 @@ class MusicHomeController(
     var qrError by mutableStateOf<String?>(null)
         private set
 
-    var recommended by mutableStateOf<List<MusicPlaylist>>(emptyList())
+    var recommended by mutableStateOf<List<MediaPlaylist>>(emptyList())
         private set
     var recommendedLoading by mutableStateOf(false)
         private set
     var recommendedError by mutableStateOf<String?>(null)
         private set
 
-    var playlists by mutableStateOf<List<MusicPlaylist>>(emptyList())
+    var playlists by mutableStateOf<List<MediaPlaylist>>(emptyList())
         private set
     var playlistsLoading by mutableStateOf(false)
         private set
     var playlistsError by mutableStateOf<String?>(null)
         private set
-    var activePlaylist by mutableStateOf<MusicPlaylist?>(null)
+    var activePlaylist by mutableStateOf<MediaPlaylist?>(null)
         private set
-    var tracks by mutableStateOf<List<MusicTrack>>(emptyList())
+    var tracks by mutableStateOf<List<MediaTrack>>(emptyList())
         private set
     var tracksLoading by mutableStateOf(false)
         private set
@@ -142,7 +138,7 @@ class MusicHomeController(
         private set
     var searchActive by mutableStateOf(false)
         private set
-    var searchResults by mutableStateOf<List<MusicTrack>>(emptyList())
+    var searchResults by mutableStateOf<List<MediaTrack>>(emptyList())
         private set
     var searchLoading by mutableStateOf(false)
         private set
@@ -154,7 +150,7 @@ class MusicHomeController(
     var playError by mutableStateOf<String?>(null)
         private set
 
-    var queue by mutableStateOf<List<MusicTrack>>(emptyList())
+    var queue by mutableStateOf<List<MediaTrack>>(emptyList())
         private set
     var queueIndex by mutableStateOf(-1)
         private set
@@ -162,7 +158,7 @@ class MusicHomeController(
         private set
     var currentEpisodeId by mutableStateOf<String?>(null)
         private set
-    var playMode by mutableStateOf(MusicPlayMode.ORDER)
+    var playMode by mutableStateOf(MediaPlayMode.ORDER)
         private set
 
     var lyrics by mutableStateOf<List<RadioLyricLine>>(emptyList())
@@ -177,9 +173,9 @@ class MusicHomeController(
     private val prefs by lazy {
         contextProvider().applicationContext.getSharedPreferences("music_home_prefs", Context.MODE_PRIVATE)
     }
-    private val cache by lazy { MusicHomeCache(contextProvider()) }
-    private val homeSnapshots = HashMap<String, MusicHomeSnapshot>()
-    private val trackSnapshots = HashMap<String, MusicTracksSnapshot>()
+    private val cache by lazy { MediaHomeCache(contextProvider()) }
+    private val homeSnapshots = HashMap<String, MediaHomeSnapshot>()
+    private val trackSnapshots = HashMap<String, MediaTracksSnapshot>()
     private val searchSnapshots = HashMap<String, SearchSnapshot>()
 
     private var homeGen = 0
@@ -207,21 +203,21 @@ class MusicHomeController(
     private var prefetchJob: Job? = null
 
     private data class HomeResult(
-        val accounts: List<MusicAccount>,
-        val playlists: Result<List<MusicPlaylist>>?,
-        val recommended: Result<List<MusicPlaylist>>,
+        val accounts: List<MediaAccount>,
+        val playlists: Result<List<MediaPlaylist>>?,
+        val recommended: Result<List<MediaPlaylist>>,
     )
 
     private data class SearchSnapshot(
-        val results: List<MusicTrack>,
+        val results: List<MediaTrack>,
         val savedAt: Long,
     )
 
     init {
         playMode = runCatching {
             val saved = prefs.getString(KEY_PLAY_MODE, null)
-            MusicPlayMode.entries.firstOrNull { it.name == saved } ?: MusicPlayMode.ORDER
-        }.getOrDefault(MusicPlayMode.ORDER)
+            MediaPlayMode.entries.firstOrNull { it.name == saved } ?: MediaPlayMode.ORDER
+        }.getOrDefault(MediaPlayMode.ORDER)
     }
 
     /**
@@ -242,9 +238,9 @@ class MusicHomeController(
         pollJob = null
     }
 
-    fun onPluginRevisionChanged() {
+    fun onProviderRevisionChanged() {
         val was = available
-        val now = PluginMusicHome.available()
+        val now = mediaProvider.available()
         available = now
         if (!now) {
             clearForUnavailable()
@@ -312,7 +308,7 @@ class MusicHomeController(
     }
 
     fun ensureHome() {
-        if (!PluginMusicHome.available()) {
+        if (!mediaProvider.available()) {
             available = false
             loaded = true
             return
@@ -324,7 +320,7 @@ class MusicHomeController(
     }
 
     fun refreshHome(force: Boolean = false) {
-        if (!PluginMusicHome.available()) return
+        if (!mediaProvider.available()) return
         val gen = ++homeGen
         val activeProvider = provider
         val mem = homeSnapshots[activeProvider]
@@ -371,10 +367,10 @@ class MusicHomeController(
             val res = withContext(io) {
                 runCatching {
                     val ctx = contextProvider()
-                    val accs = PluginMusicHome.accounts(ctx)
+                    val accs = mediaProvider.accounts(ctx)
                     val logged = accs.any { it.provider == activeProvider && it.loggedIn }
-                    val lists = if (logged) runCatching { PluginMusicHome.playlists(ctx, activeProvider) } else null
-                    val rec = runCatching { PluginMusicHome.recommended(ctx, activeProvider) }
+                    val lists = if (logged) runCatching { mediaProvider.playlists(ctx, activeProvider) } else null
+                    val rec = runCatching { mediaProvider.recommended(ctx, activeProvider) }
                     HomeResult(accs, lists, rec)
                 }
             }
@@ -407,7 +403,7 @@ class MusicHomeController(
                 }
                 playlists = nextPlaylists
                 recommended = nextRecommended
-                val snapshot = MusicHomeSnapshot(
+                val snapshot = MediaHomeSnapshot(
                     accounts = home.accounts,
                     playlists = nextPlaylists,
                     recommended = nextRecommended,
@@ -427,7 +423,7 @@ class MusicHomeController(
         }
     }
 
-    private fun applyHomeSnapshot(snapshot: MusicHomeSnapshot) {
+    private fun applyHomeSnapshot(snapshot: MediaHomeSnapshot) {
         accounts = snapshot.accounts
         playlists = snapshot.playlists
         recommended = snapshot.recommended
@@ -471,7 +467,7 @@ class MusicHomeController(
     }
 
     fun startLogin() {
-        if (!PluginMusicHome.available()) {
+        if (!mediaProvider.available()) {
             onToast("请先安装并启用音乐首页插件")
             return
         }
@@ -492,7 +488,7 @@ class MusicHomeController(
             val res = withContext(io) {
                 runCatching {
                     val ctx = contextProvider()
-                    val q = PluginMusicHome.loginQr(ctx, provider)
+                    val q = mediaProvider.loginQr(ctx, provider)
                     q to decodeQr(ctx, q)
                 }
             }
@@ -529,7 +525,7 @@ class MusicHomeController(
                 if (iteration > 0) delay(1000)
                 if (token != pollSeq || !hostForeground || gen != qrGen || qr == null) return@launch
                 val res = withContext(io) {
-                    runCatching { PluginMusicHome.loginPoll(contextProvider(), provider, key) }
+                    runCatching { mediaProvider.loginPoll(contextProvider(), provider, key) }
                 }
                 if (token != pollSeq || !hostForeground || gen != qrGen || qr == null) return@launch
                 res.onSuccess { poll ->
@@ -621,12 +617,12 @@ class MusicHomeController(
     }
 
     fun logout() {
-        if (!PluginMusicHome.available()) return
+        if (!mediaProvider.available()) return
         cancelLogin()
         val activeProvider = provider
         scope.launch {
             val res = withContext(io) {
-                runCatching { PluginMusicHome.logout(contextProvider(), activeProvider) }
+                runCatching { mediaProvider.logout(contextProvider(), activeProvider) }
             }
             res.onSuccess {
                 clearProviderCache(activeProvider)
@@ -644,7 +640,7 @@ class MusicHomeController(
         }
     }
 
-    fun openPlaylist(playlist: MusicPlaylist) {
+    fun openPlaylist(playlist: MediaPlaylist) {
         val gen = ++tracksGen
         activePlaylist = playlist
         tracksError = null
@@ -682,7 +678,7 @@ class MusicHomeController(
             if (tracks.isEmpty()) tracksLoading = true
             val res = withContext(io) {
                 runCatching {
-                    PluginMusicHome.playlistTracks(contextProvider(), playlist.provider, playlist.id)
+                    mediaProvider.playlistTracks(contextProvider(), playlist.provider, playlist.id)
                 }
             }
             if (gen != tracksGen) return@launch
@@ -691,7 +687,7 @@ class MusicHomeController(
                 tracks = list
                 tracksError = if (list.isEmpty()) "歌单里没有可播放的歌曲" else null
                 if (list.isNotEmpty()) {
-                    val snapshot = MusicTracksSnapshot(list, System.currentTimeMillis())
+                    val snapshot = MediaTracksSnapshot(list, System.currentTimeMillis())
                     trackSnapshots[key] = snapshot
                     scope.launch(io) {
                         runCatching { cache.writeTracks(playlist.provider, playlist.id, snapshot) }
@@ -727,7 +723,7 @@ class MusicHomeController(
     }
 
     fun search() {
-        if (!PluginMusicHome.available()) return
+        if (!mediaProvider.available()) return
         val q = query.trim()
         val gen = ++searchGen
         if (q.isEmpty()) {
@@ -752,7 +748,7 @@ class MusicHomeController(
         searchResults = cached?.results ?: emptyList()
         scope.launch {
             val res = withContext(io) {
-                runCatching { PluginMusicHome.search(contextProvider(), provider, q) }
+                runCatching { mediaProvider.search(contextProvider(), provider, q) }
             }
             if (gen != searchGen) return@launch
             searchLoading = false
@@ -770,13 +766,13 @@ class MusicHomeController(
         }
     }
 
-    fun playTrack(track: MusicTrack) {
+    fun playTrack(track: MediaTrack) {
         playFrom(listOf(track), 0)
     }
 
     /** 从当前可见列表（歌单曲目或搜索结果）起播，整张列表成为播放队列。 */
-    fun playFrom(list: List<MusicTrack>, startIndex: Int) {
-        if (!available || !PluginMusicHome.available()) return
+    fun playFrom(list: List<MediaTrack>, startIndex: Int) {
+        if (!available || !mediaProvider.available()) return
         val valid = list.filter { it.id.isNotBlank() && it.source.isNotBlank() }
         if (valid.isEmpty()) {
             onToast("没有可播放的歌曲")
@@ -790,12 +786,12 @@ class MusicHomeController(
         resolveAndPlay(index, attemptsLeft = initialAttempts(valid.size))
     }
 
-    fun choosePlayMode(mode: MusicPlayMode) {
+    fun choosePlayMode(mode: MediaPlayMode) {
         if (mode == playMode) return
         playMode = mode
         runCatching { prefs.edit().putString(KEY_PLAY_MODE, mode.name).apply() }
         if (queue.isNotEmpty()) {
-            if (mode == MusicPlayMode.SHUFFLE) resetShuffle(queueIndex.coerceIn(0, queue.lastIndex))
+            if (mode == MediaPlayMode.SHUFFLE) resetShuffle(queueIndex.coerceIn(0, queue.lastIndex))
             // 切到随机/顺序后下一首目标变了，按新模式重新预取；未开始播放时 currentEpisodeId 为空不预取。
             if (currentEpisodeId != null) scheduleNextPrefetch()
         }
@@ -828,7 +824,7 @@ class MusicHomeController(
         }
         val current = queueIndex.coerceIn(0, q.lastIndex)
         val target = when {
-            playMode != MusicPlayMode.SHUFFLE -> manualQueueStep(q.size, current, delta)
+            playMode != MediaPlayMode.SHUFFLE -> manualQueueStep(q.size, current, delta)
             delta > 0 -> nextShuffleIndex()
             else -> previousShuffleIndex(current)
         }
@@ -836,15 +832,15 @@ class MusicHomeController(
     }
 
     /** 由播放流程在音乐单集自然播完时回调；只认当前音乐单集，避免播客/历史单集误触。 */
-    fun onTrackEnded(episodeId: String) {
+    fun onMediaEnded(episodeId: String) {
         if (!available || episodeId != currentEpisodeId) return
         if (playingId != null) return
         val q = queue
         if (q.isEmpty() || queueIndex !in q.indices) return
         val next = when (playMode) {
-            MusicPlayMode.ONE -> queueIndex
-            MusicPlayMode.ORDER -> (queueIndex + 1) % q.size
-            MusicPlayMode.SHUFFLE -> nextShuffleIndex()
+            MediaPlayMode.ONE -> queueIndex
+            MediaPlayMode.ORDER -> (queueIndex + 1) % q.size
+            MediaPlayMode.SHUFFLE -> nextShuffleIndex()
         }
         if (next in q.indices) resolveAndPlay(next, attemptsLeft = initialAttempts(q.size))
     }
@@ -895,7 +891,7 @@ class MusicHomeController(
         }
     }
 
-    private fun startTrackPlayback(track: MusicTrack, url: String) {
+    private fun startTrackPlayback(track: MediaTrack, url: String) {
         playingId = null
         playError = null
         currentTrackId = track.id
@@ -905,7 +901,7 @@ class MusicHomeController(
         scheduleNextPrefetch()
     }
 
-    private fun streamKey(track: MusicTrack): String =
+    private fun streamKey(track: MediaTrack): String =
         "${track.provider}\u0000${track.source}\u0000${track.id}"
 
     private fun cachedStreamUrl(key: String): String? {
@@ -919,12 +915,12 @@ class MusicHomeController(
         return entry.url
     }
 
-    private fun resolveStreamShared(track: MusicTrack): Deferred<Result<String>> {
+    private fun resolveStreamShared(track: MediaTrack): Deferred<Result<String>> {
         val key = streamKey(track)
         streamResolving[key]?.let { if (it.isActive) return it }
         val job = scope.async {
             val res = withContext(io) {
-                runCatching { PluginMusicHome.resolveStream(contextProvider(), track) }
+                runCatching { mediaProvider.resolveStream(contextProvider(), track) }
             }
             if (res.isSuccess) {
                 streamCache[key] = CachedStream(res.getOrThrow(), System.currentTimeMillis())
@@ -955,7 +951,7 @@ class MusicHomeController(
         }
     }
 
-    private fun peekNextQueueTrack(): MusicTrack? {
+    private fun peekNextQueueTrack(): MediaTrack? {
         val q = queue
         if (q.isEmpty() || queueIndex !in q.indices) return null
         val next = prefetchQueueIndex(q.size, queueIndex, playMode, shuffleOrder, shuffleCursor)
@@ -1008,7 +1004,7 @@ class MusicHomeController(
         loadLyrics(track, episodeId)
     }
 
-    private fun loadLyrics(track: MusicTrack, episodeId: String) {
+    private fun loadLyrics(track: MediaTrack, episodeId: String) {
         val gen = ++lyricsGen
         lyrics = emptyList()
         lyricsEpisodeId = episodeId
@@ -1016,7 +1012,7 @@ class MusicHomeController(
         lyricsError = null
         scope.launch {
             val res = withContext(io) {
-                runCatching { PluginMusicHome.lyrics(contextProvider(), track) }
+                runCatching { mediaProvider.lyrics(contextProvider(), track) }
             }
             if (gen != lyricsGen) return@launch
             lyricsLoading = false
@@ -1044,7 +1040,7 @@ class MusicHomeController(
         runCatching { cache.clearProvider(target) }
     }
 
-    private fun decodeQr(context: Context, qr: MusicQr): ImageBitmap? {
+    private fun decodeQr(context: Context, qr: MediaQr): ImageBitmap? {
         val bytes: ByteArray? = when {
             qr.imageData.startsWith("data:") -> {
                 val idx = qr.imageData.indexOf(";base64,")
@@ -1127,3 +1123,4 @@ internal fun friendlyMusicError(raw: String?): String {
         }
     }
 }
+

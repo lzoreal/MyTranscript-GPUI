@@ -44,11 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.myt.cover.feature.musichome.MusicHomeController
-import com.myt.cover.feature.musichome.MusicPlayMode
-import com.myt.cover.plugin.MusicAccount
-import com.myt.cover.plugin.MusicPlaylist
-import com.myt.cover.plugin.MusicTrack
+import com.myt.cover.feature.media.MediaHomeController
+import com.myt.cover.feature.media.MediaPlayMode
+import com.myt.cover.feature.media.MediaAccount
+import com.myt.cover.feature.media.MediaPlaylist
+import com.myt.cover.feature.media.MediaTrack
 import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import com.myt.cover.ui.rememberMusicArtwork
@@ -102,7 +102,7 @@ private fun MusicBackPill(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MusicModePill(mode: MusicPlayMode, onClick: () -> Unit) {
+private fun MusicModePill(mode: MediaPlayMode, onClick: () -> Unit) {
     val p = exPalette()
     Row(
         modifier = Modifier
@@ -185,7 +185,7 @@ private fun formatDuration(seconds: Int): String {
 
 @Composable
 private fun MusicTrackRow(
-    track: MusicTrack,
+    track: MediaTrack,
     current: Boolean,
     resolving: Boolean,
     onClick: () -> Unit,
@@ -243,7 +243,7 @@ private fun MusicTrackRow(
 }
 
 @Composable
-private fun MusicPlaylistTile(playlist: MusicPlaylist, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun MusicPlaylistTile(playlist: MediaPlaylist, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = exPalette()
     val meta = listOfNotNull(
         playlist.creator.takeIf { it.isNotBlank() },
@@ -281,7 +281,7 @@ private fun MusicPlaylistTile(playlist: MusicPlaylist, modifier: Modifier = Modi
 }
 
 @Composable
-private fun MusicPlaylistCard(playlist: MusicPlaylist, onClick: () -> Unit) {
+private fun MusicPlaylistCard(playlist: MediaPlaylist, onClick: () -> Unit) {
     val p = exPalette()
     val meta = listOfNotNull(
         playlist.creator.takeIf { it.isNotBlank() },
@@ -324,7 +324,7 @@ private fun MusicPlaylistCard(playlist: MusicPlaylist, onClick: () -> Unit) {
 @Composable
 private fun MusicAccountButton(
     loggedIn: Boolean,
-    account: MusicAccount?,
+    account: MediaAccount?,
     providerLabel: String,
     syncing: Boolean,
     onClick: () -> Unit,
@@ -499,7 +499,7 @@ internal fun MusicAccountSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
 /** 原生音乐首页：账号扫码登录（网易云 / QQ）、推荐与我的歌单、原生搜索、封面、播放队列与模式。 */
 @Composable
 fun ExMusicHomeView(
-    controller: MusicHomeController,
+    controller: MediaHomeController,
     send: (ExIntent) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -846,3 +846,5 @@ fun ExMusicHomeView(
         }
     }
 }
+
+

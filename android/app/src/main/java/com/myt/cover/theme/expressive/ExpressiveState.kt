@@ -5,6 +5,7 @@ import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.HomeModule
 import com.myt.cover.data.DockItem
 import com.myt.cover.data.DockLayoutRules
+import com.myt.cover.feature.media.isMediaId
 import com.myt.cover.feature.yearend.YearEndArchive
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
@@ -353,8 +354,8 @@ data class ExEpisode(
     val durationMs: Long get() = episode.durationSec * 1000L
     /** 单集带视频源（播放 / 视频单集菜单与视频页入口的文案按它切换）。 */
     val hasVideo: Boolean get() = episode.hasVideo
-    /** 插件音乐曲目（id 以 `music:` 开头）：只属于音乐页 / 队列 / 播放页，不进播客首页与播客搜索。 */
-    val isMusicTrack: Boolean get() = id.startsWith("music:")
+    /** 媒体提供者合成的曲目单集：只属于媒体首页 / 队列 / 播放页，不进播客首页与播客搜索。 */
+    val isMusicTrack: Boolean get() = isMediaId(id)
 }
 
 /** 文字稿一行：英文原文（可带词级时间）+ 简中译文 + 拼音音译。 */
@@ -1320,9 +1321,9 @@ data class ExUiExtras(
     val audioDetailLoading: Boolean = false,
     val audioDetailError: String? = null,
     val musicHomeAvailable: Boolean = false,
-    val musicHome: com.myt.cover.feature.musichome.MusicHomeController? = null,
+    val musicHome: com.myt.cover.feature.media.MediaHomeController? = null,
     /** 正在播放音乐单集时的播放模式（顺序循环 / 随机播放 / 单曲循环）；播客单集为 null。 */
-    val musicPlayMode: com.myt.cover.feature.musichome.MusicPlayMode? = null,
+    val musicPlayMode: com.myt.cover.feature.media.MediaPlayMode? = null,
     val sleepRemainingMin: Int? = null,
     val sleepFade: Boolean = true,
     val skipSilence: Boolean = false,
@@ -1441,7 +1442,7 @@ val ExUiState.showAutoDownload: Boolean get() = extras.showAutoDownload
 val ExUiState.showNotifyNew: Boolean get() = extras.showNotifyNew
 val ExUiState.showQueueFirst: Boolean get() = extras.showQueueFirst
 val ExUiState.shuffle: Boolean get() = extras.shuffle
-val ExUiState.musicPlayMode: com.myt.cover.feature.musichome.MusicPlayMode? get() = extras.musicPlayMode
+val ExUiState.musicPlayMode: com.myt.cover.feature.media.MediaPlayMode? get() = extras.musicPlayMode
 val ExUiState.searchTranscriptHits: List<ExSearchTranscriptHit> get() = extras.searchTranscriptHits
 val ExUiState.searchTranscriptLoading: Boolean get() = extras.searchTranscriptLoading
 val ExUiState.queueAutoDownload: Boolean get() = extras.queueAutoDownload
@@ -2849,3 +2850,4 @@ object ExFormat {
         }
     }
 }
+

@@ -1,5 +1,6 @@
 package com.myt.cover.theme.expressive
 
+import com.myt.cover.feature.media.isMediaId
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -671,14 +672,14 @@ class ExpressiveBridge internal constructor(
 
             val pb = vm.playbackState
             val pendingStart = playPending
-            val musicCtrl = vm.musicHomeController
+            val musicCtrl = vm.mediaHomeController
             val musicHomeAvailable = musicCtrl.available
             // 音乐插件关闭后不展示任何音乐单集，即使播放器服务里还残留媒体 id 也视作空。
             val rawNowId = pb.currentMediaId ?: vm.selectedEpisodeId
-            val nowId = rawNowId?.takeIf { musicHomeAvailable || !it.startsWith("music:") }
+            val nowId = rawNowId?.takeIf { musicHomeAvailable || !isMediaId(it) }
             // 插件音乐复用原生播放页：把 music-home 的同步歌词映射成同一套文字稿行，
             // Apple 样式歌词条与播放页共享封面 / 进度 / 播控。
-            val musicNow = musicHomeAvailable && nowId != null && nowId.startsWith("music:")
+            val musicNow = musicHomeAvailable && isMediaId(nowId)
             val musicPlayMode = if (musicNow) musicCtrl.playMode else null
             val musicLines = if (musicNow) {
                 val src = musicCtrl.lyrics
@@ -753,8 +754,8 @@ class ExpressiveBridge internal constructor(
             }
 
             // 插件化音源合成的单集：只挂在当前会话状态里，不并入播客库 shows / 首页；音乐插件关闭时剔除 music: 条目。
-            val audioRaw = if (musicHomeAvailable) vm.audioPluginEpisodes else vm.audioPluginEpisodes.filterNot { it.id.startsWith("music:") }
-            val audioShowsRaw = if (musicHomeAvailable) vm.audioPluginShows else vm.audioPluginShows.filterNot { it.id.startsWith("music:") }
+            val audioRaw = if (musicHomeAvailable) vm.audioPluginEpisodes else vm.audioPluginEpisodes.filterNot { isMediaId(it.id) }
+            val audioShowsRaw = if (musicHomeAvailable) vm.audioPluginShows else vm.audioPluginShows.filterNot { isMediaId(it.id) }
             val audioMapped = if (audioRaw.isEmpty()) emptyList() else {
                 val byShow = audioRaw.groupBy { it.showId }
                 ExpressiveMapping.episodes(audioShowsRaw, { sid -> byShow[sid].orEmpty() }, emptySet(), emptySet())
@@ -891,7 +892,7 @@ class ExpressiveBridge internal constructor(
             val searchMusicHits = if (musicMatch) {
                 vm.musicSearchHits.map { t ->
                     ExMusicHit(
-                        key = com.myt.cover.plugin.PluginMusicHome.searchKey(t),
+                        key = vm.mediaProvider.searchKey(t),
                         provider = t.provider,
                         title = t.title,
                         artist = t.artist,
@@ -943,7 +944,7 @@ class ExpressiveBridge internal constructor(
                     subtitle = d.subtitle,
                     tracks = d.tracks.map { t ->
                         ExMusicHit(
-                            key = com.myt.cover.plugin.PluginMusicHome.searchKey(t),
+                            key = vm.mediaProvider.searchKey(t),
                             provider = t.provider,
                             title = t.title,
                             artist = t.artist,
@@ -1025,7 +1026,7 @@ class ExpressiveBridge internal constructor(
                     cachedLog = log
                     cachedHistoryMusic = musicHomeAvailable
                     cachedHistory = ExpressiveMapping.history(
-                        entries = if (musicHomeAvailable) vm.listenHistory() else vm.listenHistory().filterNot { it.episodeId.startsWith("music:") },
+                        entries = if (musicHomeAvailable) vm.listenHistory() else vm.listenHistory().filterNot { isMediaId(it.episodeId) },
                         episodeOf = { vm.episode(it) },
                         showOf = { vm.show(it) },
                         favorites = favorites,
@@ -1323,8 +1324,8 @@ class ExpressiveBridge internal constructor(
                 ExpressiveMapping.me(
                     stats = st,
                     inboxUnread = cachedUnreadCount,
-                    queueCount = vm.queueIds.count { musicHomeAvailable || !it.startsWith("music:") },
-                    historyCount = vm.listenHistory().count { musicHomeAvailable || !it.episodeId.startsWith("music:") },
+                    queueCount = vm.queueIds.count { musicHomeAvailable || !isMediaId(it) },
+                    historyCount = vm.listenHistory().count { musicHomeAvailable || !isMediaId(it.episodeId) },
                     downloadCount = vm.downloadedIds.size,
                     favoriteCount = if (musicHomeAvailable) favorites.size else cachedFavoriteEpisodes.size,
                     excerptCount = vm.excerpts.size,
@@ -1978,8 +1979,8 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SkipBy -> vm.seekBy(intent.seconds * 1000L)
             ExIntent.PrevEpisode -> skipEpisode(-1)
             ExIntent.NextEpisode -> skipEpisode(1)
-            ExIntent.CycleMusicMode -> if (vm.musicHomeController.available) vm.musicHomeController.cyclePlayMode()
-            ExIntent.OpenMusicAccount -> if (vm.musicHomeController.available) ui = ui.copy(sheet = ExSheet.MusicAccount)
+            ExIntent.CycleMusicMode -> if (vm.mediaHomeController.available) vm.mediaHomeController.cyclePlayMode()
+            ExIntent.OpenMusicAccount -> if (vm.mediaHomeController.available) ui = ui.copy(sheet = ExSheet.MusicAccount)
             is ExIntent.PlayEpisode -> openEpisode(intent)
             ExIntent.ToggleLiked -> state.nowPlayingId?.let { vm.toggleFavorite(it) }
             ExIntent.CycleSpeed -> vm.cycleSpeedForCurrent()
@@ -2022,7 +2023,7 @@ class ExpressiveBridge internal constructor(
                 }
             }
             is ExIntent.SearchScope -> {
-                if (intent.scope.isMusicScope && !vm.musicHomeController.available) {
+                if (intent.scope.isMusicScope && !vm.mediaHomeController.available) {
                     ui = ui.copy(searchScope = ExSearchScope.All)
                 } else {
                     ui = ui.copy(searchScope = intent.scope)
@@ -2035,7 +2036,7 @@ class ExpressiveBridge internal constructor(
                     vm.recordSearch(q)
                     vm.loadRadio("all")
                     vm.searchOnline(q)
-                    if (vm.musicHomeController.available) vm.searchMusic(q)
+                    if (vm.mediaHomeController.available) vm.searchMusic(q)
                     ui = ui.copy(searchQuery = q, searchScope = ExSearchScope.All)
                 }
             }
@@ -2050,17 +2051,17 @@ class ExpressiveBridge internal constructor(
             }
             is ExIntent.SearchMusic -> {
                 val q = intent.query.trim()
-                if (q.isNotEmpty() && vm.musicHomeController.available) vm.searchMusic(q)
+                if (q.isNotEmpty() && vm.mediaHomeController.available) vm.searchMusic(q)
             }
-            is ExIntent.PlayMusicSearchHit -> if (vm.musicHomeController.available) vm.playMusicSearchHit(intent.key)
-            is ExIntent.OpenMusicArtist -> if (vm.musicHomeController.available) vm.openMusicArtist(
+            is ExIntent.PlayMusicSearchHit -> if (vm.mediaHomeController.available) vm.playMusicSearchHit(intent.key)
+            is ExIntent.OpenMusicArtist -> if (vm.mediaHomeController.available) vm.openMusicArtist(
                 intent.provider,
                 intent.id,
                 intent.name,
                 intent.coverUrl,
                 intent.subtitle,
             )
-            is ExIntent.OpenMusicAlbum -> if (vm.musicHomeController.available) vm.openMusicAlbum(
+            is ExIntent.OpenMusicAlbum -> if (vm.mediaHomeController.available) vm.openMusicAlbum(
                 intent.provider,
                 intent.id,
                 intent.name,
@@ -3034,7 +3035,7 @@ class ExpressiveBridge internal constructor(
             ExIntent.CloseSheet -> {
                 // 关闭账号面板时取消尚未完成的扫码轮询，避免后台残留一个无界面的二维码会话。
                 if (ui.sheet == ExSheet.MusicAccount) {
-                    val ctrl = vm.musicHomeController
+                    val ctrl = vm.mediaHomeController
                     if (ctrl.qr != null || ctrl.qrLoading) ctrl.cancelLogin()
                 }
                 ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", radioDetailId = null)
@@ -3156,8 +3157,8 @@ class ExpressiveBridge internal constructor(
             }
             ExIntent.ReloadTranscript -> {
                 val id = ui.nowPlayingId
-                if (id != null && id.startsWith("music:")) {
-                    vm.musicHomeController.reloadLyrics()
+                if (isMediaId(id)) {
+                    vm.mediaHomeController.reloadLyrics()
                     vm.toast("正在重新匹配歌词…")
                 } else {
                     id?.let { vm.loadTranscript(it, force = true) }
@@ -3578,26 +3579,26 @@ class ExpressiveBridge internal constructor(
     private fun handleAudioIntent(intent: ExIntent): Boolean {
         return when (intent) {
             ExIntent.OpenAudioSources -> {
-            if (!vm.musicHomeController.available) return true
+            if (!vm.mediaHomeController.available) return true
             subReturn = ui.view
             ui = ui.copy(view = ExView.AudioSources, sheet = ExSheet.None)
-            vm.musicHomeController.ensureHome()
+            vm.mediaHomeController.ensureHome()
             true
         }
         ExIntent.OpenMusic -> {
             // 音乐插件关闭时入口不渲染也不可达；运行时落下事件直接吞掉，不回退到「音源」占位页。
-            if (!vm.musicHomeController.available) return true
+            if (!vm.mediaHomeController.available) return true
             ui = ui.copy(view = ExView.Music, sheet = ExSheet.None)
-            vm.musicHomeController.ensureHome()
+            vm.mediaHomeController.ensureHome()
             true
         }
         is ExIntent.SetAudioQuery -> {
-            if (!vm.musicHomeController.available) return true
+            if (!vm.mediaHomeController.available) return true
             ui = ui.copy(extras = ui.extras.copy(audioQuery = intent.query))
             true
         }
         is ExIntent.SetAudioPluginFilter -> {
-            if (!vm.musicHomeController.available) return true
+            if (!vm.mediaHomeController.available) return true
             ui = ui.copy(extras = ui.extras.copy(audioPluginFilter = intent.pluginId))
             if (ui.extras.audioQuery.isNotBlank()) {
                 vm.audioSourcesController.search(ui.extras.audioQuery, ui.extras.audioPluginFilter, ui.extras.audioMediaFilter)
@@ -3605,7 +3606,7 @@ class ExpressiveBridge internal constructor(
             true
         }
         is ExIntent.SetAudioMediaFilter -> {
-            if (!vm.musicHomeController.available) return true
+            if (!vm.mediaHomeController.available) return true
             val media = intent.media
             val validIds = vm.audioSourcePlugins
                 .filter { media.isEmpty() || it.audioSource?.media == media }
@@ -3618,22 +3619,22 @@ class ExpressiveBridge internal constructor(
             true
         }
         ExIntent.SearchAudioSources -> {
-            if (!vm.musicHomeController.available) return true
+            if (!vm.mediaHomeController.available) return true
             vm.audioSourcesController.search(ui.extras.audioQuery, ui.extras.audioPluginFilter, ui.extras.audioMediaFilter)
             true
         }
         is ExIntent.OpenAudioWork -> {
-            if (!vm.musicHomeController.available) return true
+            if (!vm.mediaHomeController.available) return true
             vm.audioSourcesController.openWork(intent.pluginId, intent.workId)
             true
         }
         ExIntent.CloseAudioDetail -> {
-            if (!vm.musicHomeController.available) return true
+            if (!vm.mediaHomeController.available) return true
             vm.audioSourcesController.closeDetail()
             true
         }
         is ExIntent.PlayAudioTrack -> {
-            if (!vm.musicHomeController.available) return true
+            if (!vm.mediaHomeController.available) return true
             vm.audioSourcesController.playTrack(intent.pluginId, intent.workId, intent.trackId)
             true
         }
@@ -3695,8 +3696,8 @@ class ExpressiveBridge internal constructor(
     private fun skipEpisode(delta: Int) {
         val s = state
         // 音乐单集：上一首 / 下一首交给音乐首页队列与播放模式，不落进播客节目内切集。
-        if (s.nowPlayingId?.startsWith("music:") == true) {
-            if (delta >= 0) vm.musicHomeController.playNext() else vm.musicHomeController.playPrevious()
+        if (isMediaId(s.nowPlayingId)) {
+            if (delta >= 0) vm.mediaHomeController.playNext() else vm.mediaHomeController.playPrevious()
             return
         }
         if (s.shuffle && delta > 0) {
@@ -4322,3 +4323,4 @@ private suspend fun awaitResumed(lifecycle: Lifecycle) {
         cont.invokeOnCancellation { lifecycle.removeObserver(observer) }
     }
 }
+

@@ -1,5 +1,6 @@
 package com.myt.cover.theme.expressive
 
+import com.myt.cover.feature.media.isMediaId
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -64,7 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.myt.cover.feature.musichome.MusicPlayMode
+import com.myt.cover.feature.media.MediaPlayMode
 import com.myt.cover.model.Show
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
@@ -624,7 +625,7 @@ internal fun PlayerMusicModeRow(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             ExGlyph(
-                if (mode == MusicPlayMode.SHUFFLE) ExGlyphKind.Shuffle else ExGlyphKind.Repeat,
+                if (mode == MediaPlayMode.SHUFFLE) ExGlyphKind.Shuffle else ExGlyphKind.Repeat,
                 Modifier,
                 fg,
                 14.dp,
@@ -664,7 +665,7 @@ private fun FootRow(
 ) {
     val p = exPalette()
     val ep = state.nowPlaying ?: return
-    val musicMode = state.nowPlayingId?.startsWith("music:") == true
+    val musicMode = isMediaId(state.nowPlayingId)
     // 播客仅沉浸样式额外给文字稿入口；音乐播放时所有播放器样式都要有明确的「歌词」入口。
     val showTranscript = state.moduleTranscript && (includeTranscript || musicMode)
     val specs = buildList {
@@ -1481,3 +1482,4 @@ private fun ExPlayerImmersive(
         }
     }
 }
+

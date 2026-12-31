@@ -1,10 +1,9 @@
 package com.myt.cover.feature.playback
 
+import com.myt.cover.feature.media.isMediaId
 import com.myt.cover.model.Episode
 import com.myt.cover.playback.PlaybackRules
 import com.myt.cover.playback.PlaybackUiState
-
-const val MUSIC_EPISODE_PREFIX = "music:"
 
 data class SleepTimerState(
     val key: String = "off",
@@ -36,7 +35,7 @@ class PlaybackFlowController(
     private val onDequeue: (String) -> Unit = {},
     private val onFinished: (Episode) -> Unit = {},
     /** 音乐单集播完由音乐首页队列接管续播（顺序/随机/单曲循环由音乐自己决定，不受播客 autoNext 影响）。 */
-    private val onMusicEnded: (Episode) -> Unit = {},
+    private val onMediaEnded: (Episode) -> Unit = {},
 ) {
     var sleep: SleepTimerState = initial
         private set
@@ -92,8 +91,8 @@ class PlaybackFlowController(
             if (wasEnd) toast("播完本集，睡眠定时结束")
         }
         // 音乐单集：播完交给音乐队列按当前播放模式续播；睡眠到点/podcast 自动下一集都不参与。
-        if (ep.id.startsWith(MUSIC_EPISODE_PREFIX)) {
-            if (!sleepStopsHere) onMusicEnded(ep)
+        if (isMediaId(ep.id)) {
+            if (!sleepStopsHere) onMediaEnded(ep)
             return
         }
         val queue = queueIds()
@@ -121,7 +120,7 @@ class PlaybackFlowController(
         if (liveStationActive()) return
         val ep = episodeById(id) ?: return
         // 音乐直接等 ExoPlayer 播完走 onPlaybackEnded；在最后 15 秒抢跑会丢歌词尾部并打乱单曲循环。
-        if (ep.id.startsWith(MUSIC_EPISODE_PREFIX)) return
+        if (isMediaId(ep.id)) return
         val duration = if (state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L
         if (!PlaybackRules.shouldGaplessAdvance(gapless(), autoNext(), sleep.atEnd, state.positionMs, duration)) return
         val queue = queueIds()

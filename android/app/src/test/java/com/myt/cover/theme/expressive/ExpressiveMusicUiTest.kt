@@ -13,8 +13,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import com.myt.cover.feature.musichome.MusicHomeController
-import com.myt.cover.feature.musichome.MusicPlayMode
+import com.myt.cover.feature.media.MediaHomeController
+import com.myt.cover.feature.media.MediaPlayMode
 import com.myt.cover.ui.LocalCoverLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +56,7 @@ class ExpressiveMusicUiTest {
         }
     }
 
-    private fun musicEpisodeState(mode: MusicPlayMode?): ExUiState {
+    private fun musicEpisodeState(mode: MediaPlayMode?): ExUiState {
         val base = ExpressiveDemoData.episodes().first()
         val music = base.copy(
             episode = base.episode.copy(id = "music:netease:1", title = "晴天", description = "周杰伦"),
@@ -73,7 +73,7 @@ class ExpressiveMusicUiTest {
 
     @Test
     fun music_player_shows_mode_chip_and_dispatches_cycle_and_next() {
-        launch(musicEpisodeState(MusicPlayMode.ORDER))
+        launch(musicEpisodeState(MediaPlayMode.ORDER))
         compose.onNodeWithContentDescription("播放模式：顺序循环").assertExists()
         compose.onNodeWithContentDescription("播放模式：顺序循环").performClick()
         assertTrue(intents.contains(ExIntent.CycleMusicMode))
@@ -85,10 +85,10 @@ class ExpressiveMusicUiTest {
 
     @Test
     fun music_player_mode_chip_updates_to_shuffle_and_one_labels() {
-        launch(musicEpisodeState(MusicPlayMode.SHUFFLE))
+        launch(musicEpisodeState(MediaPlayMode.SHUFFLE))
         compose.onNodeWithContentDescription("播放模式：随机播放").assertExists()
 
-        state = musicEpisodeState(MusicPlayMode.ONE)
+        state = musicEpisodeState(MediaPlayMode.ONE)
         compose.waitForIdle()
         compose.onNodeWithContentDescription("播放模式：单曲循环").assertExists()
     }
@@ -112,7 +112,7 @@ class ExpressiveMusicUiTest {
     @Test
     fun music_home_uses_compact_avatar_button_and_opens_account_sheet() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val controller = MusicHomeController(
+        val controller = MediaHomeController(
             scope = controllerScope,
             onPlayTrack = { _, _ -> "" },
             onToast = {},
@@ -168,3 +168,4 @@ class ExpressiveMusicUiTest {
         compose.onAllNodesWithText("搜索音乐或有声书…").assertCountEquals(0)
     }
 }
+

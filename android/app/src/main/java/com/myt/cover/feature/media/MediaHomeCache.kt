@@ -1,21 +1,18 @@
-package com.myt.cover.feature.musichome
+package com.myt.cover.feature.media
 
 import android.content.Context
-import com.myt.cover.plugin.MusicAccount
-import com.myt.cover.plugin.MusicPlaylist
-import com.myt.cover.plugin.MusicTrack
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class MusicHomeSnapshot(
-    val accounts: List<MusicAccount>,
-    val playlists: List<MusicPlaylist>,
-    val recommended: List<MusicPlaylist>,
+internal data class MediaHomeSnapshot(
+    val accounts: List<MediaAccount>,
+    val playlists: List<MediaPlaylist>,
+    val recommended: List<MediaPlaylist>,
     val savedAt: Long,
 )
 
-internal data class MusicTracksSnapshot(
-    val tracks: List<MusicTrack>,
+internal data class MediaTracksSnapshot(
+    val tracks: List<MediaTrack>,
     val savedAt: Long,
 )
 
@@ -25,14 +22,14 @@ internal data class MusicTracksSnapshot(
  * - `tracks:<provider>:<playlistId>` 存最近打开过的歌单曲目。
  * 搜索只做内存缓存；封面由 MusicArtworkLoader 按 URL 自行落盘。
  */
-internal class MusicHomeCache(context: Context) {
+internal class MediaHomeCache(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun readHome(provider: String): MusicHomeSnapshot? {
+    fun readHome(provider: String): MediaHomeSnapshot? {
         val raw = prefs.getString(homeKey(provider), null) ?: return null
         return runCatching {
             val obj = JSONObject(raw)
-            MusicHomeSnapshot(
+            MediaHomeSnapshot(
                 accounts = parseAccounts(obj.optJSONArray("accounts")),
                 playlists = parsePlaylists(obj.optJSONArray("playlists"), provider),
                 recommended = parsePlaylists(obj.optJSONArray("recommended"), provider),
@@ -41,7 +38,7 @@ internal class MusicHomeCache(context: Context) {
         }.getOrNull()
     }
 
-    fun writeHome(provider: String, snapshot: MusicHomeSnapshot) {
+    fun writeHome(provider: String, snapshot: MediaHomeSnapshot) {
         val obj = JSONObject()
             .put("savedAt", snapshot.savedAt)
             .put("accounts", encodeAccounts(snapshot.accounts))
@@ -50,18 +47,18 @@ internal class MusicHomeCache(context: Context) {
         prefs.edit().putString(homeKey(provider), obj.toString()).apply()
     }
 
-    fun readTracks(provider: String, playlistId: String): MusicTracksSnapshot? {
+    fun readTracks(provider: String, playlistId: String): MediaTracksSnapshot? {
         val raw = prefs.getString(tracksKey(provider, playlistId), null) ?: return null
         return runCatching {
             val obj = JSONObject(raw)
-            MusicTracksSnapshot(
+            MediaTracksSnapshot(
                 tracks = parseTracks(obj.optJSONArray("tracks"), provider),
                 savedAt = obj.optLong("savedAt", 0L),
             )
         }.getOrNull()
     }
 
-    fun writeTracks(provider: String, playlistId: String, snapshot: MusicTracksSnapshot) {
+    fun writeTracks(provider: String, playlistId: String, snapshot: MediaTracksSnapshot) {
         val obj = JSONObject()
             .put("savedAt", snapshot.savedAt)
             .put("tracks", encodeTracks(snapshot.tracks))
@@ -91,7 +88,7 @@ internal class MusicHomeCache(context: Context) {
     private fun homeKey(provider: String) = "home:$provider"
     private fun tracksKey(provider: String, playlistId: String) = "tracks:$provider:$playlistId"
 
-    private fun encodeAccounts(list: List<MusicAccount>): JSONArray {
+    private fun encodeAccounts(list: List<MediaAccount>): JSONArray {
         val arr = JSONArray()
         list.forEach { a ->
             arr.put(
@@ -107,7 +104,7 @@ internal class MusicHomeCache(context: Context) {
         return arr
     }
 
-    private fun encodePlaylists(list: List<MusicPlaylist>): JSONArray {
+    private fun encodePlaylists(list: List<MediaPlaylist>): JSONArray {
         val arr = JSONArray()
         list.forEach { p ->
             arr.put(
@@ -123,7 +120,7 @@ internal class MusicHomeCache(context: Context) {
         return arr
     }
 
-    private fun encodeTracks(list: List<MusicTrack>): JSONArray {
+    private fun encodeTracks(list: List<MediaTrack>): JSONArray {
         val arr = JSONArray()
         list.forEach { t ->
             arr.put(
@@ -142,15 +139,15 @@ internal class MusicHomeCache(context: Context) {
         return arr
     }
 
-    private fun parseAccounts(arr: JSONArray?): List<MusicAccount> {
+    private fun parseAccounts(arr: JSONArray?): List<MediaAccount> {
         if (arr == null) return emptyList()
-        val out = ArrayList<MusicAccount>(arr.length())
+        val out = ArrayList<MediaAccount>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val provider = o.optString("provider", "").trim()
             if (provider.isEmpty()) continue
             out.add(
-                MusicAccount(
+                MediaAccount(
                     provider = provider,
                     label = o.optString("label", ""),
                     loggedIn = o.optBoolean("loggedIn", false),
@@ -163,15 +160,15 @@ internal class MusicHomeCache(context: Context) {
         return out
     }
 
-    private fun parsePlaylists(arr: JSONArray?, fallbackProvider: String): List<MusicPlaylist> {
+    private fun parsePlaylists(arr: JSONArray?, fallbackProvider: String): List<MediaPlaylist> {
         if (arr == null) return emptyList()
-        val out = ArrayList<MusicPlaylist>(arr.length())
+        val out = ArrayList<MediaPlaylist>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val id = o.optString("id", "").trim()
             if (id.isEmpty()) continue
             out.add(
-                MusicPlaylist(
+                MediaPlaylist(
                     id = id,
                     provider = o.optString("provider", "").ifEmpty { fallbackProvider },
                     name = o.optString("name", ""),
@@ -184,16 +181,16 @@ internal class MusicHomeCache(context: Context) {
         return out
     }
 
-    private fun parseTracks(arr: JSONArray?, fallbackProvider: String): List<MusicTrack> {
+    private fun parseTracks(arr: JSONArray?, fallbackProvider: String): List<MediaTrack> {
         if (arr == null) return emptyList()
-        val out = ArrayList<MusicTrack>(arr.length())
+        val out = ArrayList<MediaTrack>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val id = o.optString("id", "").trim()
             val source = o.optString("source", "").trim().lowercase()
             if (id.isEmpty() || source.isEmpty()) continue
             out.add(
-                MusicTrack(
+                MediaTrack(
                     id = id,
                     provider = o.optString("provider", "").ifEmpty { fallbackProvider },
                     source = source,
@@ -214,3 +211,4 @@ internal class MusicHomeCache(context: Context) {
         const val MAX_TRACK_ENTRIES = 32
     }
 }
+
