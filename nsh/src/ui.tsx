@@ -16,7 +16,7 @@ import type { RadioStation } from "./data/radio";
 import {
   favorites,
   followed,
-  playback,
+  playbackActive,
   playStation,
   resolvedTheme,
   toggleFavorite,
@@ -549,7 +549,7 @@ export function StationRow(props: StationRowProps) {
     const p = r.palette;
     const { station, onPlay, showFollow = true, showFavorite = showFollow, testID } = props;
     const isCurrent = track()?.stationId === station.id;
-    const isPlaying = isCurrent && (playback().status === "playing" || playback().status === "loading");
+    const isPlaying = isCurrent && playbackActive();
     const isFollowed = followed().includes(station.id);
     const isFavorite = favorites().includes(station.id);
     const sub = [station.country || station.countryCode, station.tags].filter(Boolean).join(" · ");

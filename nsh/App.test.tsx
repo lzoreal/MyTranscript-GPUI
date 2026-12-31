@@ -124,6 +124,29 @@ test("demo track: lyrics seek, transcript tab, style slots", async () => {
   expect(app.viewStyle("id:mini-player")).not.toBeNull();
 });
 
+test("lyric highlighting only re-renders rows when the active line index changes", async () => {
+  const app = await open("./App.tsx");
+  await app.press("id:hero-play");
+  await app.waitFor("id:lyric-active");
+  await app.wait(100);
+
+  // Seeking inside the line that is already active must not rebuild the lyric rows.
+  const beforeSame = app.workCounts();
+  await app.press("id:lyric-line-0");
+  const same = app.workCounts();
+  expect(app.texts("id:lyric-active")[0]).toBe("夜色缓缓合上城市的窗");
+  expect(same.textMeasures - beforeSame.textMeasures).toBe(0);
+  const sameMounts = same.mountItems - beforeSame.mountItems;
+
+  // Moving to another line updates the highlight and only then remeasures/re-mounts rows.
+  await app.press("id:lyric-line-4");
+  await app.waitFor("text:夜航的人不问终点");
+  const changed = app.workCounts();
+  expect(app.texts("id:lyric-active")[0]).toBe("夜航的人不问终点");
+  expect(changed.textMeasures - same.textMeasures).toBeGreaterThan(0);
+  expect(changed.mountItems - same.mountItems).toBeGreaterThan(sameMounts);
+});
+
 test("themes: built-in switching updates player style preview and slots", async () => {
   const app = await open("./App.tsx");
   await app.press("id:nav-me");
@@ -247,6 +270,32 @@ test("appearance settings: mode, high contrast, eink, font scale reset", async (
   await app.press("id:reset-appearance");
   expect(app.accessibility("id:appearance-mode-system")?.selected).toBe(true);
   expect(app.texts("id:font-scale-value")[0]).toBe("100%");
+});
+
+test("appearance switches repaint the palette and reset restores it", async () => {
+  const app = await open("./App.tsx");
+  await app.waitFor("id:home-hero");
+  const lightAccent = (app.viewStyle("id:home-hero") as any).backgroundColor;
+
+  await app.press("id:nav-me");
+  await app.press("id:row-appearance");
+  await app.waitFor("id:appearance-mode-dark");
+  await app.press("id:appearance-mode-dark");
+  await app.press("id:a11y-eink");
+  await app.press("id:header-back");
+  await app.press("id:nav-home");
+  await app.waitFor("id:home-hero");
+  const darkAccent = (app.viewStyle("id:home-hero") as any).backgroundColor;
+  expect(darkAccent).not.toBe(lightAccent);
+
+  await app.press("id:nav-me");
+  await app.press("id:row-appearance");
+  await app.waitFor("id:reset-appearance");
+  await app.press("id:reset-appearance");
+  await app.press("id:header-back");
+  await app.press("id:nav-home");
+  await app.waitFor("id:home-hero");
+  expect((app.viewStyle("id:home-hero") as any).backgroundColor).toBe(lightAccent);
 });
 
 test("wide desktop layout uses sidebar instead of bottom tabs", async () => {

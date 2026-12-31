@@ -7,6 +7,11 @@ import { updateSettings, settings } from "../ai/state";
 import { DEFAULT_TRANSLATE_CONFIG, type TranslateConfig } from "../transcript/translate";
 import type { AiSettings } from "../study/store";
 
+/** Editable copy of the persisted settings; `null` until the user changes or resets the form. */
+function snapshotSettings(s: AiSettings): AiSettings {
+  return { llm: { ...s.llm }, translate: { ...s.translate }, lang: s.lang, studyTarget: s.studyTarget };
+}
+
 const draft = signal<AiSettings | null>(null);
 const error = signal<string | null>(null);
 
@@ -33,11 +38,8 @@ export function AiSettingsPage() {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    if (draft() === null) {
-      const s = settings();
-      draft.set({ llm: { ...s.llm }, translate: { ...s.translate }, lang: s.lang, studyTarget: s.studyTarget });
-    }
-    const cur = draft() as AiSettings;
+    // Read-only fallback until the form is edited: never write a signal during render.
+    const cur = draft() ?? snapshotSettings(settings());
     const patch = (next: Partial<AiSettings>) => draft.set({ ...cur, ...next });
     const patchLlm = (k: keyof AiSettings["llm"], v: string) => patch({ llm: { ...cur.llm, [k]: v } });
     const patchTr = (k: keyof TranslateConfig, v: string) => patch({ translate: { ...cur.translate, [k]: v } });
