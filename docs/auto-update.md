@@ -58,3 +58,28 @@ keyPassword=...
 - `android/app/src/main/java/com/myt/cover/feature/update/AppUpdateController.kt`：检查 / 下载 / 取消 / 安装 / 恢复待安装状态机。
 - `android/app/src/main/java/com/myt/cover/data/AndroidAppUpdateGateway.kt`：GitHub API、断点续传下载、APK 签名/版本校验、FileProvider 安装器拉起。
 - `android/app/src/main/java/com/myt/cover/theme/expressive/ExpressiveSettings.kt`：表现力主题「关于」页更新卡片；`ui/SettingsScreen.kt` 经典关于面板同步接入。
+
+## 桌面端（nsh）自动更新
+
+桌面端（Windows 安装版或用户可写目录中的便携版）在 `nsh/nsh.json` 配置了 nsh updater 源：
+
+```json
+"updater": { "github": "lzoreal/MyTranscript-GPUI" }
+```
+
+- 入口：「设置 → 关于 → 软件更新」提供检查更新、下载更新（进度条）、重启并安装、退出时安装，并显示失败原因与重试；「帮助 → 检查更新…」（`mod+shift+u`）与托盘「检查更新…」调用 `nsh/updater` 的 `promptForUpdate` 原生流程。
+- 状态全部来自 `nsh/updater`（`checkForUpdate` / `downloadUpdate` / `installAndRestart` / `installOnQuit` / `promptForUpdate` / `shellInfo`），没有本地伪造的「成功」。代码位置：`nsh/src/desktopUpdate.ts`（编排与状态信号）、`nsh/src/desktopUpdateState.ts`（纯状态文案、字节/百分比格式化、错误分类，单测覆盖）。
+- 降级：未打包（`nsh run`、headless、Web、Android）或 `shellInfo().version == null` 时，「关于」页与菜单都明确提示「当前构建未启用应用内更新（未配置更新源或开发环境）」，不发起更新请求；`canInstall=false` 时只提供「打开发布页」。
+- 桌面 `installAndRestart` 成功时直接重启进程，Promise 只在失败时 settle；若它意外 resolve，界面按「安装未完成：应用没有重启」处理，不显示成功。失败时保留已下载状态，可重试「重启并安装」或改用「退出时安装」。
+- 暂未提供下载取消：`nsh/updater` 的 `downloadUpdate` 支持 `AbortSignal`，但当前界面只做进度展示；取消需要补上取消按钮与失败后回到可重试状态。
+
+### 发布桌面更新（需要 CI 配合）
+
+nsh 的自更新只对已打包的应用生效（安装器装到 `%LOCALAPPDATA%\Programs\MyTranscript`，或用户可写目录的便携包）：
+
+1. `nsh package App.tsx --target windows --icon assets/icon.svg`：`nsh.json` 含 `updater` 时，除目录/zip/安装器外还会产出 `MyTranscript-<version>-windows-x86_64.zip`。
+2. 生成清单：`nsh update-manifest MyTranscript-<version>-windows-x86_64.zip --notes CHANGES.md --base-url "https://github.com/lzoreal/MyTranscript-GPUI/releases/download/v<version>"`；多语言说明用 `--notes zh-CN=CHANGES.zh-CN.md`；设置 `--key` 时同时生成 `latest.json.sig`。
+3. 把 zip、`latest.json`（及 `.sig`、`notes.*.md`）上传到**同一个 GitHub Release**；草稿或 prerelease 不会被提供。应用固定读取 `releases/latest/download/latest.json`。
+4. 签名要求：仅配置 `github` 源时信任仓库 Release 的清单；要强制校验清单签名，执行 `nsh keygen keys/update`，把 `keys/update.pub` 的内容写入 `nsh.json` 的 `updater.publicKey`，`keys/update.secret` 只放本地/CI Secret，绝不提交到仓库。`nsh.json` 的 `version` 必须是递增的 semver（`build` 同步递增）。
+
+注意：当前 `.github/workflows/release.yml` 只构建并上传 Android APK 与 `SHA256SUMS.txt`，尚未包含 Windows 打包与 `latest.json`；在补齐前，已安装桌面端检查更新会如实显示「检查失败」（Release 缺少清单），不会提示已是最新版本，也不会伪造更新成功。

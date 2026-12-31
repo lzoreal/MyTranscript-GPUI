@@ -27,6 +27,7 @@ import {
   playback,
   type TabId,
 } from "./store";
+import { promptForAppUpdate } from "./desktopUpdate";
 
 export const desktopAvailable = isAvailable;
 
@@ -140,7 +141,11 @@ export function buildAppMenu(): MenuItem[] {
     },
     {
       label: "帮助",
-      submenu: [{ label: "关于 MyTranscript", shortcut: "f1", onSelect: () => openAppScreen("about") }],
+      submenu: [
+        { label: "检查更新…", shortcut: "mod+shift+u", onSelect: promptForAppUpdate },
+        { type: "separator" },
+        { label: "关于 MyTranscript", shortcut: "f1", onSelect: () => openAppScreen("about") },
+      ],
     },
   ];
 }
@@ -157,6 +162,8 @@ export function buildTrayMenu(): MenuItem[] {
     { label: "电台", onSelect: () => selectTab("radio") },
     { label: "资料库", onSelect: () => selectTab("library") },
     { label: "设置", onSelect: () => selectTab("me") },
+    { type: "separator" },
+    { label: "检查更新…", onSelect: promptForAppUpdate },
     { type: "separator" },
     { role: "quit", label: "退出 MyTranscript" },
   ];

@@ -9,6 +9,9 @@
       "path": "ext/myt-core"
     }
   },
+  "updater": {
+    "github": "lzoreal/MyTranscript-GPUI"
+  },
   "capabilities": {
     "network": { "hosts": ["*"] },
     "webview": { "hosts": ["*"] },

@@ -51,6 +51,7 @@ nsh/
 - 托盘图标与动态 tooltip；主窗口显示/隐藏/聚焦。
 - 全局快捷键：`mod+alt+W` 显示隐藏、`mod+alt+Space` 播放暂停、`mod+alt+←/→` 上/下一首、`mod+alt+shift+←/→` 后退 15s / 前进 30s；快捷键注册状态在「关于」页展示。
 - 窗口标题跟随当前曲目/电台，任务栏进度跟随播放进度；`nsh.json` 开启 `singleInstance`。
+- 自动更新：`src/desktopUpdate.ts` 接入 `nsh/updater`（`checkForUpdate` / `downloadUpdate` / `installAndRestart` / `installOnQuit` / `promptForUpdate` / `shellInfo`），`nsh.json` 配置 `updater.github = lzoreal/MyTranscript-GPUI`；「关于 → 软件更新」展示检查/下载进度/安装/错误/重试，帮助与托盘菜单的「检查更新…」调用原生更新提示；未打包或未配置更新源时明确提示不可用，不伪造成功。桌面发布清单（`latest.json` / 签名 / 归档）要求见 `docs/auto-update.md`。
 - 非桌面目标全部 API 走 `isAvailable=false` 降级，不污染 Web/Android 包。
 
 ### 3.2 Rust 核心（`ext/myt-core`）

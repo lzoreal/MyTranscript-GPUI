@@ -1,8 +1,125 @@
 import { Scroll, View } from "nsh";
 import { appVersionLabel, resolvedTheme } from "../store";
-import { ScreenHeader, Txt } from "../ui";
+import { Chip, ScreenHeader, Txt } from "../ui";
 import { platform } from "nsh";
 import { DESKTOP_SHORTCUTS, desktopAvailable, formatShortcut, shortcutStatus } from "../desktop";
+import {
+  checkAppUpdate,
+  downloadAppUpdate,
+  installUpdateAndRestart,
+  installUpdateOnQuit,
+  openUpdatePage,
+  updateSourceConfigured,
+  updateState,
+} from "../desktopUpdate";
+import { downloadPercent, updateStatusText } from "../desktopUpdateState";
+
+function UpdatePanel() {
+  return () => {
+    const r = resolvedTheme();
+    const p = r.palette;
+    const configured = updateSourceConfigured();
+    const st = updateState();
+    const status = updateStatusText(st, configured);
+    const failed = Boolean(st.error);
+    return (
+      <View testID="about-update">
+        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 16, paddingVertical: 8 }}>
+          <Txt size={14} tone="muted">软件更新</Txt>
+          <Txt
+            size={14}
+            weight={500}
+            tone={failed || st.phase === "error" ? "danger" : "soft"}
+            style={{ flexShrink: 1, textAlign: "right" }}
+            testID="update-status"
+          >
+            {status}
+          </Txt>
+        </View>
+
+        {st.phase === "downloading" ? (
+          <View testID="update-progress" style={{ height: 3, borderRadius: 2, overflow: "hidden", backgroundColor: p.panel2, marginBottom: 10 }}>
+            <View
+              style={{
+                height: 3,
+                borderRadius: 2,
+                backgroundColor: p.accent,
+                width: `${downloadPercent(st.received, st.total) ?? 100}%`,
+                opacity: downloadPercent(st.received, st.total) === null ? 0.35 : 1,
+              }}
+            />
+          </View>
+        ) : null}
+
+        {st.error && st.failedAt !== "check" ? (
+          <Txt size={12.5} tone="danger" style={{ paddingBottom: 6 }} testID="update-error">
+            {st.error}
+          </Txt>
+        ) : null}
+
+        {st.available?.notes && (st.phase === "available" || st.phase === "downloaded") ? (
+          <Txt size={12.5} tone="muted" leading={19} numberOfLines={4} style={{ paddingBottom: 8 }} testID="update-notes">
+            {(st.available.notes || "").trim()}
+          </Txt>
+        ) : null}
+
+        {configured && (st.phase === "idle" || st.phase === "up-to-date" || st.phase === "error") ? (
+          <View style={{ flexDirection: "row", gap: 8, paddingTop: 4 }}>
+            <Chip
+              label={st.phase === "error" ? "重试" : "检查更新"}
+              testID="update-check"
+              onPress={() => {
+                void checkAppUpdate();
+              }}
+            />
+          </View>
+        ) : null}
+
+        {st.phase === "available" ? (
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", paddingTop: 4 }}>
+            {st.available?.canInstall ? (
+              <Chip
+                label={st.failedAt === "download" ? "重试下载" : "下载更新"}
+                testID="update-download"
+                onPress={() => {
+                  void downloadAppUpdate();
+                }}
+              />
+            ) : (
+              <Chip
+                label="打开发布页"
+                testID="update-open-url"
+                onPress={() => {
+                  void openUpdatePage();
+                }}
+              />
+            )}
+          </View>
+        ) : null}
+
+        {st.phase === "downloaded" || st.phase === "install-on-quit" ? (
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", paddingTop: 4 }}>
+            <Chip
+              label="重启并安装"
+              testID="update-install-restart"
+              onPress={() => {
+                void installUpdateAndRestart();
+              }}
+            />
+            <Chip
+              label="退出时安装"
+              selected={st.phase === "install-on-quit"}
+              testID="update-install-on-quit"
+              onPress={() => {
+                void installUpdateOnQuit();
+              }}
+            />
+          </View>
+        ) : null}
+      </View>
+    );
+  };
+}
 
 function InfoRow(props: { label: string; value: string; testID?: string }) {
   return () => {
@@ -45,6 +162,8 @@ export function AboutPage() {
               <InfoRow label="电台目录" value="Radio Browser 精选子集" />
               <InfoRow label="广播数据" value="本地电台目录" />
             </View>
+
+            <UpdatePanel />
 
             {desktopAvailable ? (
               <View>
