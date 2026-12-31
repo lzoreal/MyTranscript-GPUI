@@ -358,7 +358,7 @@ impl AppState {
                                     div()
                                         .text_size(crate::ui::fs(9.5))
                                         .text_color(p.muted)
-                                        .child(format!("{} 篇文字稿", show.transcripts)),
+                                        .child(format!("{} 集 · 文字稿按需加载", show.episodes)),
                                 ),
                         )
                         .child(
@@ -430,10 +430,7 @@ impl AppState {
                                         .mt(px(6.))
                                         .text_size(crate::ui::fs(10.5))
                                         .text_color(p.muted)
-                                        .child(format!(
-                                            "{} 集 · {} 篇文字稿",
-                                            show.episodes, show.transcripts
-                                        )),
+                                        .child(format!("{} 集 · 文字稿按需加载", show.episodes)),
                                 )
                                 .child(div().flex_1())
                                 .child(

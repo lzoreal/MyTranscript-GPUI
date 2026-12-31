@@ -583,7 +583,7 @@ impl AppState {
         } else {
             // 没有文字稿：摆空态占位（正在加载字幕… / 这一集没有文字稿），别留一片空白
             if total == 0 {
-                column = column.child(self.doc_placeholder(&ep, p));
+                column = column.child(self.doc_placeholder(&ep, p, cx));
             }
             let find_hits = self.find_hits();
             let find_cur = find_hits.get(self.ui.find_at()).copied();

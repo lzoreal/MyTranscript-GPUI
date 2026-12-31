@@ -618,12 +618,8 @@ impl AppState {
             );
             for (i, r) in hits.iter().take(6).enumerate() {
                 let feed = r.feed.clone();
-                let on = self
-                    .library
-                    .custom()
-                    .iter()
-                    .any(|c| !c.feed.is_empty() && c.feed == feed)
-                    || self.rt.pending_feeds().contains(&feed);
+                let hit_name = r.name.clone();
+                let on = self.feed_subscribed(&feed, &hit_name);
                 let mut row = div()
                     .id(("disc-hit", i))
                     .flex()
@@ -673,7 +669,7 @@ impl AppState {
                             .id(("disc-sub", i))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if feed.starts_with("http") {
-                                    this.subscribe_feed(feed.clone(), cx);
+                                    this.subscribe_feed_named(feed.clone(), &hit_name, cx);
                                 } else {
                                     this.toast("这个结果没有 feed 地址", cx);
                                 }
@@ -894,8 +890,8 @@ impl AppState {
                                             .text_size(crate::ui::fs(10.))
                                             .text_color(p.dim)
                                             .child(format!(
-                                                "{} 集 · {} 篇",
-                                                show.episodes, show.transcripts
+                                                "{} 集 · 文字稿按需加载",
+                                                show.episodes
                                             )),
                                     )
                                     .child(

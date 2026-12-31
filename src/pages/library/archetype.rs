@@ -208,8 +208,8 @@ impl AppState {
                                                 .text_size(crate::ui::fs(10.))
                                                 .text_color(p.dim)
                                                 .child(format!(
-                                                    "{} 集 · {} 篇文字稿",
-                                                    show.episodes, show.transcripts
+                                                    "{} 集 · 文字稿按需加载",
+                                                    show.episodes
                                                 )),
                                         ),
                                 ),

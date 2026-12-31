@@ -214,8 +214,7 @@ impl AppState {
                     }
                     parts.join(" · ")
                 };
-                let on = self.library.subscribed().contains(&key)
-                    || (!feed.is_empty() && self.library.custom().iter().any(|c| c.feed == feed));
+                let on = self.feed_subscribed(&feed, &key);
                 col = col.child(
                     div()
                         .id(("dc-row", i))
@@ -288,7 +287,7 @@ impl AppState {
                                         return;
                                     }
                                     if feed.starts_with("http") {
-                                        this.subscribe_feed(feed.clone(), cx);
+                                        this.subscribe_feed_named(feed.clone(), &key, cx);
                                     } else {
                                         this.toast("这条榜单暂时无法订阅", cx);
                                     }

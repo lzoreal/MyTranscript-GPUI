@@ -280,16 +280,7 @@ impl AppState {
                     .child(div().flex().items_center().gap(px(4.)).child(
                         div().flex().items_center().gap(px(4.)).children([
                             ui::badge(p, "双语词级文字稿"),
-                            ui::badge(
-                                p,
-                                &format!(
-                                    "文字稿 {}/{} 集 · {}%",
-                                    show.transcripts,
-                                    show.episodes,
-                                    (show.transcripts as f32 / show.episodes.max(1) as f32 * 100.)
-                                        .round() as u32
-                                ),
-                            ),
+                            ui::badge(p, "文字稿按需加载"),
                         ]),
                     ))
                     .child(

@@ -1361,19 +1361,15 @@ impl AppState {
         let rad = ye_rad(p, 8.);
         let small_rad = ye_rad(p, 5.);
         let feed = show.and_then(|s| s.feed_url.clone()).unwrap_or_default();
+        let show_name = show
+            .map(|s| s.name.clone())
+            .unwrap_or_else(|| entry.name.clone());
         let art_key = match show {
             Some(s) => format!("ye-{}", s.id),
             None => format!("ye-{}", entry.name),
         };
         let can_sub = show.is_some_and(is_subscribable);
-        let on = !feed.is_empty()
-            && (self
-                .library
-                .custom()
-                .iter()
-                .any(|c| !c.feed.is_empty() && c.feed == feed)
-                || self.rt.pending_feeds().iter().any(|u| u == &feed)
-                || self.rt.feed_waiting().as_deref() == Some(feed.as_str()));
+        let on = !feed.is_empty() && self.feed_subscribed(&feed, &show_name);
 
         let is_piece = entry.is_piece();
         let meta = if !list.is_show_list() {
@@ -1626,6 +1622,7 @@ impl AppState {
         } else {
             let bkey = format!("{key}-sub");
             let feed_click = feed.clone();
+            let name_click = show_name.clone();
             let btn = div()
                 .id(bkey.clone())
                 .relative()
@@ -1648,7 +1645,7 @@ impl AppState {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     if feed_click.starts_with("http") {
-                        this.subscribe_feed(feed_click.clone(), cx);
+                        this.subscribe_feed_named(feed_click.clone(), &name_click, cx);
                     } else {
                         this.toast("这个节目暂无订阅源", cx);
                     }

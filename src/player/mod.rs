@@ -61,18 +61,59 @@ pub(super) fn island_glass(p: &Palette, d: gpui::Div) -> gpui::Div {
 
 impl AppState {
     /// 没有文字稿时的占位（对照真壳 `NO TRANSCRIPT` / 正在加载字幕… 空态）：
-    /// 拉稿中 / 这一集本身没有字幕稿 / 「文字稿」模块被关掉 三种文案分开。
-    pub(crate) fn doc_placeholder(&self, ep: &crate::data::Episode, p: &Palette) -> gpui::Div {
+    /// 拉稿中 / 这一集本身没有字幕稿 / 「文字稿」模块被关掉 / 拉稿失败 四种状态分开，
+    /// 能重试的给「重试」，缺稿的给「本机转写」，模块关掉的给「开启文字稿模块」。
+    pub(crate) fn doc_placeholder(
+        &self,
+        ep: &crate::data::Episode,
+        p: &Palette,
+        cx: &mut gpui::Context<Self>,
+    ) -> gpui::Div {
         use gpui::{div, px};
-        let (title, note) = if !self.module_on("transcript") {
+        let module_off = !self.module_on("transcript");
+        let loading = !module_off
+            && !ep.transcript_url.is_empty()
+            && self.rt.doc_fetch().as_deref() == Some(ep.id.as_str());
+        let (title, note) = if module_off {
             ("NO TRANSCRIPT", "文字稿模块已在设置里关闭")
         } else if ep.transcript_url.is_empty() {
             ("NO TRANSCRIPT", "这一集还没有文字稿")
-        } else if self.rt.doc_fetch().as_deref() == Some(ep.id.as_str()) {
+        } else if loading {
             ("NO TRANSCRIPT", "正在加载字幕…")
         } else {
             ("NO TRANSCRIPT", "字幕稿不可用")
         };
+        let pill = |id: &'static str, label: &'static str, filled: bool| {
+            crate::ui::pill_button(self.rt.motion(), p, label, filled).id(id)
+        };
+        let mut actions = div().flex().items_center().gap(px(8.));
+        if module_off {
+            actions = actions.child(pill("doc-enable", "开启文字稿模块", true).on_click(
+                cx.listener(|this, _, _, cx| {
+                    this.prefs.off_modules_mut().retain(|m| m != "transcript");
+                    this.save();
+                    if let Some(e) = this.current_episode().cloned() {
+                        this.load_doc_for(&e);
+                    }
+                    cx.notify();
+                }),
+            ));
+        } else if !loading {
+            let ep_retry = ep.clone();
+            actions = actions.child(pill("doc-retry", "重试", false).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.retry_doc_for(&ep_retry, cx);
+                },
+            )));
+            if !ep.audio_url.is_empty() || crate::app::soundbite::find_local_media(&ep.id).is_some()
+            {
+                actions = actions.child(pill("doc-asr", "本机转写", true).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.transcribe_current(cx);
+                    },
+                )));
+            }
+        }
         div()
             .w_full()
             .flex()
@@ -93,15 +134,21 @@ impl AppState {
                     .px(px(20.))
                     .py(px(34.))
                     .flex()
+                    .flex_col()
                     .items_center()
                     .justify_center()
+                    .gap(px(14.))
                     .rounded(p.r(10.))
                     .border_1()
                     .border_color(p.line)
                     .bg(p.panel)
-                    .text_size(crate::ui::fs(13.))
-                    .text_color(p.muted)
-                    .child(note),
+                    .child(
+                        div()
+                            .text_size(crate::ui::fs(13.))
+                            .text_color(p.muted)
+                            .child(note),
+                    )
+                    .when(!loading, |d| d.child(actions)),
             )
     }
 

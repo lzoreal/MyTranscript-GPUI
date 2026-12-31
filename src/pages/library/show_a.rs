@@ -99,7 +99,7 @@ impl AppState {
                 .on_click(cx.listener(move |this, _, _, cx| this.go(back, cx))),
         );
         let suffix = if builtin {
-            " · 双语词级文字稿"
+            " · 文字稿按需加载"
         } else {
             " · 站外节目仅音频"
         };

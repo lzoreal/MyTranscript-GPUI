@@ -374,7 +374,7 @@ impl AppState {
             }
         } else {
             if total == 0 {
-                column = column.child(self.doc_placeholder(&ep, p));
+                column = column.child(self.doc_placeholder(&ep, p, cx));
             }
             let find_hits = self.find_hits();
             let find_cur = find_hits.get(self.ui.find_at()).copied();

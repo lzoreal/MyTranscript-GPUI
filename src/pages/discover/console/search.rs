@@ -57,12 +57,8 @@ impl AppState {
             );
             for (i, r) in hits.iter().enumerate() {
                 let feed = r.feed.clone();
-                let on = self
-                    .library
-                    .custom()
-                    .iter()
-                    .any(|c| !c.feed.is_empty() && c.feed == feed)
-                    || self.rt.pending_feeds().contains(&feed);
+                let hit_name = r.name.clone();
+                let on = self.feed_subscribed(&feed, &hit_name);
                 let mut row = div()
                     .id(("dc-hit", i))
                     .flex()
@@ -117,7 +113,7 @@ impl AppState {
                             .id(("dc-sub", i))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if feed.starts_with("http") {
-                                    this.subscribe_feed(feed.clone(), cx);
+                                    this.subscribe_feed_named(feed.clone(), &hit_name, cx);
                                 } else {
                                     this.toast("这个结果没有 feed 地址", cx);
                                 }

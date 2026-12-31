@@ -35,21 +35,27 @@ impl AppState {
             .any(|f| f.id == ep.id && f.has_tr);
         let cap_on = self.module_on("transcript");
         let cues_n = self.cues_ref().len();
+        let doc_settled =
+            self.rt.doc_for() == &ep.id && self.rt.doc().is_none() && self.rt.doc_fetch().is_none();
         let has_transcript = !ep.transcript_url.is_empty() || cues_n > 0 || builtin;
         let poster = p.pack.poster();
         let g2 = p.pack == crate::theme::Pack::Glass2;
         let mt = p.pack == crate::theme::Pack::MonoTech;
         let mx = p.pack == crate::theme::Pack::MinimalMaxi;
+        // 文案只说当前真实状态：已载入的稿子才写「含双语文字稿」，有来源但没拉 / 拉失败的
+        // 分开标「待加载 / 不可用」，不再凭目录条目一律写「含双语文字稿」。
         let ep_label = if poster {
             "网页版仅音频"
         } else if !cap_on {
             if builtin { "无字幕" } else { "仅音频" }
-        } else if has_transcript {
+        } else if cues_n > 0 {
             "含双语文字稿"
-        } else if builtin {
-            "无字幕"
+        } else if ep.transcript_url.is_empty() {
+            if builtin { "无字幕" } else { "仅音频" }
+        } else if doc_settled {
+            "文字稿不可用"
         } else {
-            "仅音频"
+            "文字稿待加载"
         };
 
         // ep-head：左「← 返回节目」，右「YYYY/MM/DD · hh:mm:ss」

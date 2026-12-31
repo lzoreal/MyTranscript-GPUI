@@ -67,23 +67,55 @@ impl AppState {
         self.toast(format!("正在 Apple 目录检索「{}」…", q), cx);
     }
 
-    /// 订一档外部 feed：已订过就直接选中；没订过排进后台队列去拉。
+    /// 订一档外部 feed：已订过就直接选中；命中内置目录的节目只订内置条目（不新建重复 RSS）；
+    /// 没订过排进后台队列去拉。
     pub fn subscribe_feed(&mut self, url: String, cx: &mut Context<Self>) {
+        self.subscribe_feed_named(url, "", cx);
+    }
+
+    /// 带节目名的订阅入口（在线搜索 / 榜单 / 节目详情）：先按规范化 feed 与归一后的节目名
+    /// 去内置目录里找；命中就只把内置 slug 放进订阅，不再新建一条同名的 `u:…` 自定义 RSS。
+    pub(crate) fn subscribe_feed_named(&mut self, url: String, name: &str, cx: &mut Context<Self>) {
         let url = url.trim().to_string();
         if let Err(e) = crate::net::validate_url(&url) {
             self.toast(e, cx);
             return;
         }
+        if let Some(show) = self.builtin_show_for(&url, name) {
+            let fresh = self.library.subscribed_mut().insert(show.slug.clone());
+            if fresh {
+                self.save();
+                cx.notify();
+            }
+            let msg = if fresh {
+                format!("已订阅「{}」", show.name)
+            } else {
+                format!("已在订阅里：{}", show.name)
+            };
+            self.toast(msg, cx);
+            return;
+        }
+        let key = feed_key(&url);
         let slug = format!("u:{}", crate::art::key_of(&url));
-        if let Some(c) = self.library.custom().iter().find(|c| c.slug() == slug) {
+        if let Some(c) = self
+            .library
+            .custom()
+            .iter()
+            .find(|c| c.slug() == slug || (!c.feed.is_empty() && feed_key(&c.feed) == key))
+        {
+            let c_slug = c.slug();
             let name = c.name.clone();
-            self.library.subscribed_mut().insert(slug);
+            self.library.subscribed_mut().insert(c_slug);
             self.save();
             self.toast(format!("已在订阅里：{}", name), cx);
             return;
         }
-        if self.rt.feed_waiting().as_deref() == Some(url.as_str())
-            || self.rt.pending_feeds().iter().any(|u| u == &url)
+        if self
+            .rt
+            .feed_waiting()
+            .as_deref()
+            .is_some_and(|u| feed_key(u) == key)
+            || self.rt.pending_feeds().iter().any(|u| feed_key(u) == key)
         {
             self.toast("这一档正在拉取…", cx);
             return;
@@ -91,6 +123,53 @@ impl AppState {
         self.rt.pending_feeds_mut().push(url);
         self.pump_feed_queue(cx);
         self.toast("正在读取 feed…", cx);
+    }
+
+    /// 内置目录里与给定 feed 地址或节目名对应的节目：先按规范化 feed 比，再按归一后的
+    /// 节目名比（内置 feed 是站点相对路径，在线搜索拿到的是原站 feed，只能靠名字对上）。
+    pub(crate) fn builtin_show_for(&self, feed: &str, name: &str) -> Option<crate::data::Show> {
+        let catalog = self.library.catalog();
+        let key = feed_key(feed);
+        if !feed.trim().is_empty()
+            && let Some(s) = catalog
+                .shows
+                .iter()
+                .find(|s| !s.feed.is_empty() && feed_key(&s.feed) == key)
+        {
+            return Some(s.clone());
+        }
+        let nk = show_name_key(name);
+        if nk.is_empty() {
+            return None;
+        }
+        catalog
+            .shows
+            .iter()
+            .find(|s| show_name_key(&s.name) == nk)
+            .cloned()
+    }
+
+    /// 这档节目是否已经在订阅里（内置 / 自定义 RSS / 正在拉取的队列都算）。
+    pub(crate) fn feed_subscribed(&self, feed: &str, name: &str) -> bool {
+        if let Some(b) = self.builtin_show_for(feed, name)
+            && self.library.subscribed().contains(&b.slug)
+        {
+            return true;
+        }
+        if feed.trim().is_empty() {
+            return false;
+        }
+        let key = feed_key(feed);
+        self.library
+            .custom()
+            .iter()
+            .any(|c| !c.feed.is_empty() && feed_key(&c.feed) == key)
+            || self.rt.pending_feeds().iter().any(|u| feed_key(u) == key)
+            || self
+                .rt
+                .feed_waiting()
+                .as_deref()
+                .is_some_and(|u| feed_key(u) == key)
     }
 
     /// 队列里一次只拉一条，拉完在 tick 里接着下一条。
@@ -262,5 +341,107 @@ impl AppState {
         let mut seen = std::collections::HashSet::new();
         out.retain(|e| seen.insert(e.id.clone()));
         out
+    }
+}
+
+/// 规范化 feed 地址用于判重：内置相对路径先拼成站点绝对地址，统一 scheme / host 大小写，
+/// 去掉 `www.` / 默认端口 / 尾部斜杠 / 跟踪参数，忽略 http 与 https 的差别。
+pub(crate) fn feed_key(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let abs = show_absolute_feed(trimmed);
+    let s = abs.trim();
+    let (before, rest) = match s.find("://") {
+        Some(i) => (&s[..i], &s[i + 3..]),
+        None => ("", s),
+    };
+    let scheme = before.to_ascii_lowercase();
+    let (authority, tail) = match rest.find(['/', '?', '#']) {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, ""),
+    };
+    let mut host = authority.to_ascii_lowercase();
+    if let Some(h) = host.strip_prefix("www.") {
+        host = h.to_string();
+    }
+    for port in [":443", ":80"] {
+        if let Some(h) = host.strip_suffix(port) {
+            host = h.to_string();
+            break;
+        }
+    }
+    let (path, query) = match tail.find('?') {
+        Some(i) => (&tail[..i], &tail[i + 1..]),
+        None => (tail, ""),
+    };
+    let path = path.split('#').next().unwrap_or("").trim_end_matches('/');
+    let mut kept: Vec<&str> = query
+        .split('&')
+        .filter(|kv| {
+            if kv.is_empty() {
+                return false;
+            }
+            let k = kv.split('=').next().unwrap_or("").to_ascii_lowercase();
+            !(k.starts_with("utm_")
+                || k == "fbclid"
+                || k == "gclid"
+                || k == "mc_cid"
+                || k == "mc_eid")
+        })
+        .collect();
+    kept.sort_unstable();
+    let scheme = if scheme.is_empty() || scheme == "http" || scheme == "https" {
+        String::new()
+    } else {
+        format!("{scheme}:")
+    };
+    if kept.is_empty() {
+        format!("{scheme}//{host}{path}")
+    } else {
+        format!("{scheme}//{host}{path}?{}", kept.join("&"))
+    }
+}
+
+/// 节目名归一（判重）：小写、去站点后缀、只留字母数字。
+pub(crate) fn show_name_key(raw: &str) -> String {
+    let mut s = raw.trim().to_lowercase().replace("(unofficial)", "");
+    for suffix in ["- transcripts", "- transcript"] {
+        if let Some(rest) = s.strip_suffix(suffix) {
+            s = rest.trim().to_string();
+        }
+    }
+    s.chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn feed_key_folds_scheme_www_slash_and_tracking() {
+        assert_eq!(
+            feed_key("http://www.Example.com/feed.xml/?utm_source=x"),
+            feed_key("https://example.com/feed.xml")
+        );
+        assert_eq!(
+            feed_key("/99%25-invisible/feed.xml"),
+            feed_key("https://lzoreal.github.io/MyTranscript/99%25-invisible/feed.xml")
+        );
+        assert_ne!(
+            feed_key("https://example.com/a.xml"),
+            feed_key("https://example.com/b.xml")
+        );
+    }
+
+    #[test]
+    fn show_name_key_matches_cleaned_builtin_names() {
+        assert_eq!(
+            show_name_key("99% Invisible (Unofficial) - Transcripts"),
+            show_name_key("99% Invisible")
+        );
+        assert_eq!(show_name_key("Hidden Brain"), "hiddenbrain");
+        assert_ne!(show_name_key("Hidden Brain"), show_name_key("Hidden"));
     }
 }

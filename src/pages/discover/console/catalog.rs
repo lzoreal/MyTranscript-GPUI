@@ -48,7 +48,7 @@ impl AppState {
                                 div()
                                     .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
-                                    .child(format!("{} 集 · {} 篇", s.episodes, s.transcripts)),
+                                    .child(format!("{} 集 · 文字稿按需加载", s.episodes)),
                             ),
                     )
                     .child(

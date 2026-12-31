@@ -859,18 +859,32 @@ impl AppState {
             );
         };
         let has_feed = pv.feed.starts_with("http");
+        let feed_key = crate::app::feed_key(&pv.feed);
         let subscribed_slug = if has_feed {
             self.library
                 .custom()
                 .iter()
-                .find(|c| !c.feed.is_empty() && c.feed == pv.feed)
+                .find(|c| !c.feed.is_empty() && crate::app::feed_key(&c.feed) == feed_key)
                 .map(|c| c.slug())
+                .or_else(|| {
+                    self.builtin_show_for(&pv.feed, &pv.name)
+                        .filter(|b| self.library.subscribed().contains(&b.slug))
+                        .map(|b| b.slug)
+                })
         } else {
             None
         };
         let pending = has_feed
-            && (self.rt.pending_feeds().iter().any(|u| u == &pv.feed)
-                || self.rt.feed_waiting().as_deref() == Some(pv.feed.as_str()));
+            && (self
+                .rt
+                .pending_feeds()
+                .iter()
+                .any(|u| crate::app::feed_key(u) == feed_key)
+                || self
+                    .rt
+                    .feed_waiting()
+                    .as_deref()
+                    .is_some_and(|u| crate::app::feed_key(u) == feed_key));
 
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let mt = p.pack == crate::theme::Pack::MonoTech;
@@ -1037,13 +1051,14 @@ impl AppState {
             );
         } else if has_feed {
             let feed = pv.feed.clone();
+            let name = pv.name.clone();
             actions = actions.child(
                 ui::pill_button(self.rt.motion(), p, "订阅节目", true)
                     .id("pd-sub")
                     .h(px(38.))
                     .px(px(17.))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.subscribe_feed(feed.clone(), cx);
+                        this.subscribe_feed_named(feed.clone(), &name, cx);
                         cx.notify();
                     })),
             );

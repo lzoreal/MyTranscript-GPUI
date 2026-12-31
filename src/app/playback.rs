@@ -48,6 +48,18 @@ impl AppState {
             }
         }
     }
+    /// 文字稿空态上的「重试」：清掉当前集的完成标记，重新读缓存或拉远程。
+    pub(crate) fn retry_doc_for(&mut self, ep: &Episode, cx: &mut Context<Self>) {
+        if self.rt.doc_fetch().as_deref() == Some(ep.id.as_str()) {
+            return;
+        }
+        *self.rt.doc_for_mut() = String::new();
+        *self.rt.doc_mut() = None;
+        *self.rt.doc_base_mut() = None;
+        self.load_doc_for(ep);
+        cx.notify();
+    }
+
     pub fn cues(&self) -> Vec<transcript::Cue> {
         self.cues_ref().to_vec()
     }

@@ -657,31 +657,41 @@ impl AppState {
                         let n = show.items.len();
                         let name = show.name.clone();
                         let slug = show.slug();
-                        let old_keys: Vec<String> = self
-                            .library
-                            .custom()
-                            .iter()
-                            .find(|c| c.slug() == slug)
-                            .map(|c| {
-                                c.episodes()
-                                    .iter()
-                                    .map(|e| {
-                                        if e.audio_url.is_empty() {
-                                            e.title.clone()
-                                        } else {
-                                            e.audio_url.clone()
-                                        }
-                                    })
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                        self.on_feed_refreshed(&old_keys, &show);
-                        self.library.custom_mut().retain(|c| c.slug() != slug);
-                        self.library.custom_mut().insert(0, show);
-                        self.library.subscribed_mut().insert(slug);
-                        self.sync_custom_episodes();
-                        self.save();
-                        self.toast_for(format!("已订阅「{}」· {} 集", name, n), 2600);
+                        // 拉回来的其实是内置目录里已有的节目（OPML 导入 / 手动 RSS / 旧重复条目）：
+                        // 并入内置订阅并清掉同 feed 的自定义副本，不再多出一条同名 RSS。
+                        if let Some(b) = self.builtin_show_for(&show.feed, &show.name) {
+                            self.library.custom_mut().retain(|c| c.slug() != slug);
+                            self.library.subscribed_mut().insert(b.slug.clone());
+                            self.sync_custom_episodes();
+                            self.save();
+                            self.toast_for(format!("已订阅「{}」", b.name), 2600);
+                        } else {
+                            let old_keys: Vec<String> = self
+                                .library
+                                .custom()
+                                .iter()
+                                .find(|c| c.slug() == slug)
+                                .map(|c| {
+                                    c.episodes()
+                                        .iter()
+                                        .map(|e| {
+                                            if e.audio_url.is_empty() {
+                                                e.title.clone()
+                                            } else {
+                                                e.audio_url.clone()
+                                            }
+                                        })
+                                        .collect()
+                                })
+                                .unwrap_or_default();
+                            self.on_feed_refreshed(&old_keys, &show);
+                            self.library.custom_mut().retain(|c| c.slug() != slug);
+                            self.library.custom_mut().insert(0, show);
+                            self.library.subscribed_mut().insert(slug);
+                            self.sync_custom_episodes();
+                            self.save();
+                            self.toast_for(format!("已订阅「{}」· {} 集", name, n), 2600);
+                        }
                     }
                     Err(e) => self.toast_for(e.to_string(), 3200),
                 }

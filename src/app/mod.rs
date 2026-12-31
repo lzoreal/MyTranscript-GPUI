@@ -141,6 +141,7 @@ mod search_docs;
 mod settings_io;
 mod share;
 mod showprefs;
+pub(crate) use feed_ops::feed_key;
 pub(crate) use showprefs::{episode_date, show_absolute_feed, show_host, show_time};
 pub(crate) mod soundbite;
 mod study_ai;

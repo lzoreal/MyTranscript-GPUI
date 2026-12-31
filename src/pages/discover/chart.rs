@@ -324,8 +324,7 @@ impl AppState {
                     }
                     parts.join(" · ")
                 };
-                let on = self.library.subscribed().contains(&name)
-                    || (!feed.is_empty() && self.library.custom().iter().any(|c| c.feed == feed));
+                let on = self.feed_subscribed(&feed, &name);
                 let mut row = div()
                     .id(("disc-chart-row", i))
                     .flex()
@@ -401,7 +400,7 @@ impl AppState {
                             .id(("disc-chart-sub", i))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if feed.starts_with("http") {
-                                    this.subscribe_feed(feed.clone(), cx);
+                                    this.subscribe_feed_named(feed.clone(), &name, cx);
                                 } else {
                                     this.toast("这个榜单条目暂时无法订阅", cx);
                                 }

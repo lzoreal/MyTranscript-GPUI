@@ -446,7 +446,7 @@ impl AppState {
         } else {
             "站外 RSS"
         };
-        let transcript = if builtin { "双语词级" } else { "无" };
+        let transcript = if builtin { "按需加载" } else { "无" };
         let host = if builtin {
             "本站 GitHub Pages".to_string()
         } else {
