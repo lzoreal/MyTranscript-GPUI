@@ -44,6 +44,7 @@ export const KEYS = {
   library: "mt.nsh.library",
   rules: "mt.nsh.rules",
   speakers: "mt.nsh.speakers",
+  adPlayer: "mt.nsh.adplayer",
 };
 
 export interface AiSettings {

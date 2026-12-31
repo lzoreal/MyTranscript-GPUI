@@ -20,6 +20,7 @@ import { buildMindMap, mindmapMarkdown, mindmapSvg } from "./mindmap";
 import { extractMentions, parseOverview, sampleLines } from "./overview";
 import { applyRule, cycleDays, cycleLen, cycleLimit, defaultRuleEntries, moveRuleAt, nextSort, nextStatus, nextInSameShow, parseRuleEntries, patchRuleAt, presetRule, removeRuleAt, ruleMatches, ruleSummary, toggleRuleAt, addRuleEntry } from "./rules";
 import { archiveEpisode, hitSourceLine, isSampleEpisode, libraryCorpus, parseArchivedList, uniqueLibraryHits } from "./library";
+import { adCuesFromLines, adLevelLabel, adRangeAt, adRangesForTrack, adTagLabel, clearAdRangeCache, defaultAdPlayerSettings, nextAdLevel, nextAdSkipTarget, parseAdPlayerSettings } from "./adplayer";
 import { docFromLines } from "../transcript/document";
 
 test("llm: endpoint policy, urls, headers and bodies per protocol", () => {
@@ -270,4 +271,63 @@ test("rules: default entries, enable/priority/edit and persistence codec", () =>
   expect(sanitized[0].rule.shows).toEqual(["a"]);
   expect(sanitized[0].enabled).toBe(false);
   expect(sanitized.length).toBe(1);
+});
+
+test("adplayer: conservative skip gate, tags, levels and settings parsing", () => {
+  const def = defaultAdPlayerSettings();
+  expect(def).toEqual({ autoSkip: false, level: "ads", strongOnly: true, mark: true });
+  expect(parseAdPlayerSettings(null)).toEqual(def);
+  expect(parseAdPlayerSettings({ autoSkip: true, level: "all", strongOnly: false, mark: false })).toEqual({ autoSkip: true, level: "all", strongOnly: false, mark: false });
+  expect(parseAdPlayerSettings({ autoSkip: "yes", level: "bogus" })).toEqual(def);
+  expect(nextAdLevel("ads")).toBe("ads_promo");
+  expect(nextAdLevel("ads_promo")).toBe("all");
+  expect(nextAdLevel("all")).toBe("off");
+  expect(nextAdLevel("off")).toBe("ads");
+  expect(adLevelLabel("ads")).toBe("仅广告");
+  expect(adTagLabel("promo")).toBe("推广");
+
+  const clean = adCuesFromLines([{ time: 0, text: "欢迎收听夜航" }, { time: 25, text: "感谢收听，晚安。" }], 30);
+  expect(clean.length).toBe(2);
+  expect(clean[1][1]).toBe(30);
+  clearAdRangeCache();
+  expect(adRangesForTrack({ id: "demo", transcript: [{ time: 0, text: "欢迎收听夜航" }, { time: 25, text: "感谢收听，晚安。" }], durationSec: 30 }).length).toBe(0);
+  expect(adRangesForTrack(null).length).toBe(0);
+
+  const track = {
+    id: "ad-test",
+    durationSec: 60,
+    transcript: [
+      { time: 0, text: "Welcome to the show" },
+      { time: 10, text: "This episode is sponsored by Acme" },
+      { time: 20, text: "Back to the topic" },
+      { time: 40, text: "欢迎回来" },
+    ],
+  };
+  const ranges = adRangesForTrack(track);
+  const adRange = ranges.find((r) => r.tag === "ad")!;
+  expect(adRange).toBeTruthy();
+  expect(adRange.strong).toBe(true);
+  expect(adRange.start).toBe(9);
+  expect(adRange.end).toBe(21);
+  expect(adRangeAt(ranges, 12)).not.toBeNull();
+  expect(adRangeAt(ranges, 35)).toBeNull();
+
+  // Default settings never skip.
+  expect(nextAdSkipTarget(ranges, def, 8.8, 9.2, 60)).toBeNull();
+  // Turned on: continuous playback crossing the start skips to the end; a seek/jump or starting inside does not.
+  const on = { ...def, autoSkip: true };
+  const target = nextAdSkipTarget(ranges, on, 8.8, 9.2, 60)!;
+  expect(target.end).toBe(21);
+  expect(nextAdSkipTarget(ranges, on, 9.5, 9.8, 60)).toBeNull();
+  expect(nextAdSkipTarget(ranges, on, 2, 12, 60)).toBeNull();
+  expect(nextAdSkipTarget(ranges, on, 9.2, 9.2, 60)).toBeNull();
+  // Level filters and strong-only gate.
+  const promo = [{ start: 5, end: 12, why: "x", strong: false, ai: false, tag: "promo" }];
+  expect(nextAdSkipTarget(promo, { ...on, level: "ads_promo" }, 4.8, 5.2, 60)).toBeNull();
+  expect(nextAdSkipTarget(promo, { ...on, level: "ads_promo", strongOnly: false }, 4.8, 5.2, 60)!.end).toBe(12);
+  expect(nextAdSkipTarget(promo, { ...on, level: "ads", strongOnly: false }, 4.8, 5.2, 60)).toBeNull();
+  expect(nextAdSkipTarget(promo, { ...on, level: "off", strongOnly: false }, 4.8, 5.2, 60)).toBeNull();
+  const aiRange = [{ start: 5, end: 12, why: "ai", strong: false, ai: true, tag: "ad" }];
+  expect(nextAdSkipTarget(aiRange, on, 4.8, 5.2, 60)!.end).toBe(12);
+  clearAdRangeCache();
 });

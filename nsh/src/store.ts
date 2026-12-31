@@ -52,6 +52,8 @@ import {
 import { parseLrc } from "./content/lrc";
 import { mockMediaProvider } from "./content/mockMediaProvider";
 import { flushListening, listenFinished, listenProgress, resetListeningBaseline, bootstrapListening } from "./study/listening_store";
+import { adPlayerSettings } from "./ai/adplayer_state";
+import { adRangesForTrack, nextAdSkipTarget } from "./ai/adplayer";
 import {
   DEMO_LYRICS,
   DEMO_TRANSCRIPT,
@@ -1197,6 +1199,7 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
       }),
       player.on("progress", (ev) => {
         if (!isCurrent()) return;
+        const prevCurrent = playback().current;
         playback.update((p) => ({
           ...p,
           current: ev.currentTime,
@@ -1204,6 +1207,13 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
         }));
         const st = playback();
         listenProgress(nextTrack, ev.currentTime, st.duration, st.status === "playing" || st.status === "loading");
+        // Ad skip: only when explicitly enabled and continuous forward playback crosses a confident range.
+        const adSet = adPlayerSettings();
+        if (adSet.autoSkip) {
+          const ranges = adRangesForTrack(nextTrack);
+          const target = nextAdSkipTarget(ranges, adSet, prevCurrent, ev.currentTime, st.duration);
+          if (target) seekTo(target.end);
+        }
       }),
       player.on("buffer", (ev) => {
         if (!isCurrent()) return;

@@ -144,6 +144,16 @@ test("player transcript wires excerpt capture into study excerpts", async () => 
   await app.waitFor("id:transcript-line-0");
   expect(app.viewStyle("id:transcript-open-ai")).not.toBeNull();
   expect(app.viewStyle("id:transcript-open-study")).not.toBeNull();
+  await app.waitFor("id:ad-summary");
+  expect(app.texts("id:ad-summary")[0]).toBe("未检测到广告");
+  expect(app.viewStyle("id:transcript-ad-tag-0")).toBeNull();
+  expect(app.viewStyle("id:ad-level")).toBeNull();
+  await app.press("id:ad-toggle-auto");
+  await app.waitFor("id:ad-level");
+  expect(app.texts("id:ad-level")[0]).toBe("仅广告");
+  await app.press("id:ad-toggle-auto");
+  expect(app.viewStyle("id:ad-level")).toBeNull();
+  await app.press("id:ad-toggle-mark");
   await app.press("id:transcript-excerpt-0");
   expect(app.viewStyle("id:transcript-excerpt-1")).not.toBeNull();
 

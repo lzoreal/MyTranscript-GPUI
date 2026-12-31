@@ -10,6 +10,7 @@ import { parseTranscript, docFromLines, importExperiment, type Doc, type Cue } f
 import { loadTranscriptPack, saveTranscriptPack, type TranscriptMeta } from "../transcript/persist";
 import { archiveEpisode, parseArchivedList, type ArchivedEp } from "../ai/library";
 import { bootstrapRules } from "../ai/rules_state";
+import { bootstrapAdPlayer } from "../ai/adplayer_state";
 import { localDate } from "../study/listening";
 import { DEMO_TRANSCRIPT } from "../data/content";
 import { playDemo, track, showToast } from "../store";
@@ -73,6 +74,9 @@ export async function bootstrapAiState(): Promise<void> {
   } catch {}
   try {
     await bootstrapRules();
+  } catch {}
+  try {
+    await bootstrapAdPlayer();
   } catch {}
   try {
     const rawSp = await loadJSON<any>(kv, KEYS.speakers, null);
