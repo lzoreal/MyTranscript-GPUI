@@ -201,7 +201,7 @@ test("custom theme restored from storage can be applied and removed", async () =
   expect(app.accessibility("id:home-theme-chip")?.label ?? "").not.toContain("极光测试");
 });
 
-test("plugins: toggling a declarative plugin removes its home slot; quickjs is inert", async () => {
+test("plugins: toggling a declarative plugin removes its home slot; native quickjs runtime is available", async () => {
   const app = await open("./App.tsx");
   await app.waitFor("id:plugin-slot-myt.deep-night-radio");
   expect(app.viewStyle("id:plugin-slot-myt.world-news")).not.toBeNull();
@@ -210,9 +210,14 @@ test("plugins: toggling a declarative plugin removes its home slot; quickjs is i
   await app.press("id:row-plugins");
   await app.waitFor("id:plugin-row-myt.deep-night-radio");
   expect(app.texts("id:plugin-status-myt.deep-night-radio")[0]).toBe("运行中 · declarative");
-  expect(app.texts("id:plugin-status-music-home")[0]).toBe("需 QuickJS 运行时 · quickjs");
+  expect(app.texts("id:plugin-status-music-home")[0]).toBe("未启用 · quickjs");
   expect(app.accessibility("id:plugin-switch-myt.deep-night-radio")?.checked).toBe("true");
-  expect(app.accessibility("id:plugin-switch-music-home")?.disabled).toBe(true);
+  // 桌面端已接入原生 QuickJS 运行时，未启用的 QuickJS 插件可通过权限确认启用。
+  expect(app.accessibility("id:plugin-switch-music-home")?.disabled).not.toBe(true);
+  await app.press("id:plugin-switch-music-home");
+  await app.waitFor("id:plugin-auth-dialog-music-home");
+  await app.press("id:plugin-auth-cancel-music-home");
+  await app.waitUntil(() => !app.shows("id:plugin-auth-dialog-music-home"));
 
   await app.press("id:plugin-switch-myt.deep-night-radio");
   await app.waitFor("id:plugin-status-myt.deep-night-radio");

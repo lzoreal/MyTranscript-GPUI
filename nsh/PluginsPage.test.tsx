@@ -72,7 +72,7 @@ async function openPlugins(storage?: Record<string, string>) {
 test("plugins page: import manifest JSON, permission confirmation and grant toggles", async () => {
   const app = await openPlugins();
   expect(app.texts("id:plugin-row-music-home").join(" ")).toContain("media.home");
-  expect(app.texts("id:plugin-row-music-home").join(" ")).toContain("需 QuickJS 运行时");
+  expect(app.texts("id:plugin-row-music-home").join(" ")).toContain("未启用 · quickjs");
 
   app.onPick(() => [{ name: "slot-demo.json", data: utf8Encode(JSON.stringify(SLOT_PLUGIN_MANIFEST)) }]);
   await app.press("id:plugin-import");
@@ -209,7 +209,52 @@ test("plugins page: import zip package, persist registry across reopen and resto
   expect(app2.texts(`id:plugin-signature-${id}`)[0]).toContain("未签名");
 });
 
-test("plugins page: import errors stay inline, LX .js imports as quickjs manifest and is inert", async () => {
+test("plugins page: QuickJS zip plugin activates through permission confirmation and stays running after reopen", async () => {
+  const manifest = {
+    manifestVersion: 1,
+    id: "local.qjs-ui",
+    name: "原生脚本插件",
+    version: "1.0.0",
+    apiVersion: "1",
+    runtime: "quickjs",
+    entry: "main.mjs",
+    permissions: ["audio.music"],
+    provides: ["media.home"],
+    description: "在 QuickJS 中执行的本地脚本插件",
+  };
+  const source = `
+    mytranscript.authorize("audio.music");
+    mytranscript.providers.register("media.home", {
+      accounts() { return { accounts: [{ provider: "netease", loggedIn: false }] }; },
+    });
+  `;
+  const zip = makeStoredZip([
+    { name: "manifest.json", content: utf8Encode(JSON.stringify(manifest)) },
+    { name: "main.mjs", content: utf8Encode(source) },
+  ]);
+  const app = await openPlugins();
+  app.onPick(() => [{ name: "qjs-ui.zip", data: zip }]);
+  await app.press("id:plugin-import");
+  await app.waitFor("id:plugin-row-local.qjs-ui");
+  const id = "local.qjs-ui";
+  expect(app.texts(`id:plugin-status-${id}`)[0]).toBe("未启用 · quickjs");
+  await app.press(`id:plugin-switch-${id}`);
+  await app.waitFor(`id:plugin-auth-dialog-${id}`);
+  await app.press(`id:plugin-auth-perm-${id}-audio.music`);
+  await app.press(`id:plugin-auth-confirm-${id}`);
+  await app.waitUntil(() => app.texts(`id:plugin-status-${id}`)[0] === "运行中 · quickjs");
+  expect(app.accessibility(`id:plugin-switch-${id}`)?.checked).toBe("true");
+
+  await app.wait(120);
+  const saved = app.storage()["myt.nsh.plugins.v1"];
+  expect(saved).toBeTruthy();
+  const app2 = await openPlugins({ "myt.nsh.plugins.v1": saved });
+  await app2.waitFor(`id:plugin-row-${id}`);
+  await app2.waitUntil(() => app2.texts(`id:plugin-status-${id}`)[0] === "运行中 · quickjs");
+  expect(app2.accessibility(`id:plugin-switch-${id}`)?.checked).toBe("true");
+});
+
+test("plugins page: import errors stay inline, LX .js imports as quickjs manifest and awaits enable", async () => {
   const app = await openPlugins();
   app.onPick(() => [{ name: "broken.json", data: utf8Encode("{not json") }]);
   await app.press("id:plugin-import");
@@ -228,8 +273,8 @@ test("plugins page: import errors stay inline, LX .js imports as quickjs manifes
   await app.press("id:plugin-import");
   await app.waitFor(`id:plugin-row-${id}`);
   await app.waitUntil(() => !app.shows("id:plugin-import-error"));
-  expect(app.texts(`id:plugin-status-${id}`)[0]).toBe("需 QuickJS 运行时 · quickjs");
-  expect(app.accessibility(`id:plugin-switch-${id}`)?.disabled).toBe(true);
+  expect(app.texts(`id:plugin-status-${id}`)[0]).toBe("未启用 · quickjs");
+  expect(app.accessibility(`id:plugin-switch-${id}`)?.disabled).not.toBe(true);
   expect(app.texts(`id:plugin-signature-${id}`)[0]).toContain("未签名");
   const rowText = app.texts(`id:plugin-row-${id}`).join(" ");
   expect(rowText).toContain("夜航洛雪");
