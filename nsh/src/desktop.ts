@@ -19,6 +19,7 @@ import {
   openScreen,
   nextTrack,
   prevTrack,
+  seekTo,
   showToast,
   stopPlayback,
   togglePlayback,
@@ -30,16 +31,18 @@ import {
 export const desktopAvailable = isAvailable;
 
 export interface DesktopShortcut {
-  id: "toggle-window" | "play-pause" | "previous" | "next";
+  id: "toggle-window" | "play-pause" | "previous" | "next" | "seek-back" | "seek-fwd";
   accelerator: string;
   label: string;
 }
 
 export const DESKTOP_SHORTCUTS: readonly DesktopShortcut[] = [
-  { id: "toggle-window", accelerator: "mod+alt+m", label: "显示/隐藏主窗口" },
+  { id: "toggle-window", accelerator: "mod+alt+w", label: "显示/隐藏主窗口" },
   { id: "play-pause", accelerator: "mod+alt+space", label: "播放/暂停" },
   { id: "previous", accelerator: "mod+alt+left", label: "上一首" },
   { id: "next", accelerator: "mod+alt+right", label: "下一首" },
+  { id: "seek-back", accelerator: "mod+alt+shift+left", label: "后退 15 秒" },
+  { id: "seek-fwd", accelerator: "mod+alt+shift+right", label: "前进 30 秒" },
 ];
 
 /** Whether each global shortcut was accepted by the operating system. */
@@ -81,6 +84,14 @@ function selectTab(id: TabId): void {
   showMainWindow();
 }
 
+function seekRelative(delta: number): void {
+  const t = track();
+  const st = playback();
+  if (!t || t.isLive || st.duration <= 0 || !Number.isFinite(st.duration)) return;
+  const next = Math.max(0, Math.min(st.duration, st.current + delta));
+  seekTo(next);
+}
+
 function openAppScreen(next: "themes" | "plugins" | "appearance" | "about" | "player"): void {
   openScreen(next);
   showMainWindow();
@@ -103,6 +114,9 @@ export function buildAppMenu(): MenuItem[] {
         { label: "播放 / 暂停", shortcut: "space", when: "notEditing", onSelect: togglePlayback },
         { label: "上一首", shortcut: "[", when: "notEditing", onSelect: prevTrack },
         { label: "下一首", shortcut: "]", when: "notEditing", onSelect: nextTrack },
+        { type: "separator" },
+        { label: "后退 15 秒", onSelect: () => seekRelative(-15) },
+        { label: "前进 30 秒", onSelect: () => seekRelative(30) },
         { label: "停止", onSelect: stopPlayback },
       ],
     },
@@ -223,10 +237,12 @@ export function installDesktopShell(): void {
   }
   applyTray();
   const bindings: Array<[DesktopShortcut["id"], string, () => void]> = [
-    ["toggle-window", "mod+alt+m", toggleMainWindow],
+    ["toggle-window", "mod+alt+w", toggleMainWindow],
     ["play-pause", "mod+alt+space", togglePlayback],
     ["previous", "mod+alt+left", prevTrack],
     ["next", "mod+alt+right", nextTrack],
+    ["seek-back", "mod+alt+shift+left", () => seekRelative(-15)],
+    ["seek-fwd", "mod+alt+shift+right", () => seekRelative(30)],
   ];
   for (const [id, accelerator, action] of bindings) {
     void GlobalShortcut.register(accelerator, action)
