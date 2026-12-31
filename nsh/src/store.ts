@@ -49,12 +49,10 @@ import {
 import { parseLrc } from "./content/lrc";
 import { mockMediaProvider } from "./content/mockMediaProvider";
 import {
-  BUILTIN_PLUGINS,
   DEMO_LYRICS,
   DEMO_TRANSCRIPT,
   type InstalledPlugin,
   type LyricLine,
-  type PluginManifest,
   type TranscriptLine,
 } from "./data/content";
 import { BUILTIN_THEMES, DEFAULT_THEME_ID } from "./theme/builtin";
@@ -72,7 +70,13 @@ import type {
   ThemeMode,
   ThemeSpec,
 } from "./theme/types";
-import { validatePluginManifest } from "./plugins";
+import {
+  hydratePluginRegistry,
+  installManifestJson,
+  plugins as platformPlugins,
+  removePlugin as platformRemovePlugin,
+  setPluginEnabled as platformSetPluginEnabled,
+} from "./plugins";
 
 // ---------- Navigation ----------
 
@@ -282,55 +286,27 @@ export function resetAppearance(): void {
 }
 
 // ---------- Plugins ----------
+// 插件平台状态由 src/plugins/registry 统一维护，这里保留旧调用入口以兼容页面。
 
-export const plugins = signal<InstalledPlugin[]>(
-  BUILTIN_PLUGINS.map((p) => ({ ...p, manifest: { ...p.manifest } })),
-);
+export const plugins = platformPlugins;
 
 export function setPluginEnabled(id: string, enabled: boolean): boolean {
-  const plugin = plugins().find((p) => p.manifest.id === id);
-  if (!plugin) return false;
-  if (plugin.manifest.runtime === "quickjs") {
-    showToast("需 QuickJS 运行时");
-    return false;
-  }
-  plugins.update((list) => list.map((p) => (p.manifest.id === id ? { ...p, enabled } : p)));
-  persistState();
-  return true;
+  const res = platformSetPluginEnabled(id, enabled);
+  if (!res.ok && res.code === "RUNTIME_UNAVAILABLE") showToast(res.message);
+  if (res.ok) persistState();
+  return res.ok;
 }
 
 export function installPluginJson(text: string): { ok: boolean; message: string } {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    return { ok: false, message: "插件清单 JSON 解析失败" };
-  }
-  const result = validatePluginManifest(raw);
-  if (!result.ok || !result.manifest) {
-    return { ok: false, message: result.errors[0] ?? "插件清单校验失败" };
-  }
-  const manifest = result.manifest;
-  if (plugins().some((p) => p.builtin && p.manifest.id === manifest.id)) {
-    return { ok: false, message: "不能覆盖内置插件" };
-  }
-  const existing = plugins().find((p) => p.manifest.id === manifest.id);
-  if (existing) {
-    plugins.update((list) => list.map((p) => (p.manifest.id === manifest.id ? { ...p, manifest, enabled: true } : p)));
-  } else {
-    plugins.set([...plugins(), { manifest, enabled: true, builtin: false }]);
-  }
-  persistState();
-  return { ok: true, message: `已安装「${manifest.name}」` };
+  const res = installManifestJson(text);
+  if (res.ok) persistState();
+  return { ok: res.ok, message: res.message };
 }
 
 export function removePlugin(id: string): { ok: boolean; message: string } {
-  const plugin = plugins().find((p) => p.manifest.id === id);
-  if (!plugin) return { ok: false, message: "插件不存在" };
-  if (plugin.builtin) return { ok: false, message: "内置插件不可移除" };
-  plugins.update((list) => list.filter((p) => p.manifest.id !== id));
-  persistState();
-  return { ok: true, message: `已移除「${plugin.manifest.name}」` };
+  const res = platformRemovePlugin(id);
+  if (res.ok) persistState();
+  return { ok: res.ok, message: res.message };
 }
 
 // ---------- Radio catalog and filters ----------
@@ -1385,22 +1361,6 @@ function applyPersisted(raw: any): void {
     }
     podcastSubscriptions.set(restored);
   }
-  if (Array.isArray(raw.plugins)) {
-    const restored: InstalledPlugin[] = [];
-    for (const item of raw.plugins) {
-      if (!item || typeof item !== "object") continue;
-      const res = validatePluginManifest((item as any).manifest);
-      if (!res.ok || !res.manifest) continue;
-      const isBuiltin = BUILTIN_PLUGINS.some((b) => b.manifest.id === res.manifest!.id);
-      const base = BUILTIN_PLUGINS.find((b) => b.manifest.id === res.manifest!.id);
-      restored.push({
-        manifest: isBuiltin && base ? base.manifest : res.manifest,
-        enabled: (item as any).enabled === true && res.manifest.runtime !== "quickjs",
-        builtin: isBuiltin,
-      });
-    }
-    if (restored.length > 0) plugins.set(restored);
-  }
 }
 
 export async function bootstrap(): Promise<void> {
@@ -1408,6 +1368,7 @@ export async function bootstrap(): Promise<void> {
   bootstrapped = true;
   bindMediaSession();
   if (!hasInstalledMediaProvider()) installMediaProvider(mockMediaProvider);
+  let legacyPlugins: unknown;
   try {
     let raw = await Storage.getItem(STATE_KEY);
     let fromLegacy = false;
@@ -1416,12 +1377,15 @@ export async function bootstrap(): Promise<void> {
       fromLegacy = Boolean(raw);
     }
     if (raw) {
-      applyPersisted(JSON.parse(raw));
+      const parsed = JSON.parse(raw);
+      legacyPlugins = parsed?.plugins;
+      applyPersisted(parsed);
       if (fromLegacy) persistState();
     }
   } catch {
     /* ignore corrupt state */
   }
+  await hydratePluginRegistry(legacyPlugins);
 }
 
 export function appVersionLabel(): string {

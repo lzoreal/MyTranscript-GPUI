@@ -1,7 +1,7 @@
 import { Scroll, View } from "nsh";
 import { Input } from "nsh/base";
 import { CATEGORIES, type DeclarativeSlotConfig } from "../data/content";
-import { pickStationsForSlot } from "../plugins";
+import { activeSlotPlugins, pickStationsForSlot } from "../plugins";
 import {
   history,
   homeQuery,
@@ -13,7 +13,6 @@ import {
   playDemo,
   playStation,
   playerTab,
-  plugins,
   resolvedTheme,
   stationById,
   stations,
@@ -27,9 +26,7 @@ function PluginSlot(props: { slot: "home.picks" | "home.headlines" }) {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const active = plugins().filter(
-      (pl) => pl.enabled && pl.manifest.runtime === "declarative" && pl.manifest.declarative?.slot === props.slot,
-    );
+    const active = activeSlotPlugins(props.slot);
     if (active.length === 0) return null;
     return (
       <>
