@@ -37,8 +37,6 @@ impl AppState {
 
         // ---- 左菜单：官方 `.card.settings-menu`，200px 一列 ----
         let island = p.pack.island();
-        // 玻璃主题包已下线，light 分支（原 Glass2 设置菜单样式）不再命中。
-        let light = false;
         let mx = p.pack == Pack::MinimalMaxi;
         let mt = p.pack == Pack::MonoTech;
         let menu_card = p.pack == Pack::FoliaPoster || p.sharp;
@@ -57,12 +55,6 @@ impl AppState {
                         .border_1()
                         .border_color(p.line2)
                         .rounded(px(2.))
-                } else if light {
-                    // 真壳 glass2 `.settings-menu`：白玻璃卡（白 45% 底 + 白 72% 边 + 22 圆角）。
-                    d.bg(crate::theme::tokens::fixed_rgba_ffffff73())
-                        .border_1()
-                        .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
-                        .rounded(px(22.))
                 } else if island {
                     // 真壳液态玻璃 `.settings-menu`：暗玻璃卡（白 5% 底 + 白 12% 边 + 18 圆角）。
                     d.bg(crate::theme::tokens::fixed_rgba_ffffff0d())
@@ -151,13 +143,7 @@ impl AppState {
                             .rounded(px(4.))
                             .font_weight(FontWeight::BOLD)
                     })
-                    .when(light && on, |d| {
-                        d.text_color(p.accent)
-                            .bg(crate::theme::tokens::fixed_rgba_dfe4ffe6())
-                            .rounded(px(12.))
-                            .font_weight(FontWeight::BOLD)
-                    })
-                    .when(island && !light && on, |d| {
+                    .when(island && on, |d| {
                         d.text_color(crate::theme::tokens::fixed_rgba_e6f6ffff())
                             .bg(crate::theme::tokens::fixed_rgba_8fc8ff30())
                             .rounded(px(12.))

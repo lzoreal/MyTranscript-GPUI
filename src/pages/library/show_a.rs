@@ -322,9 +322,6 @@ impl AppState {
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let mt = p.pack == crate::theme::Pack::MonoTech;
         let mx = p.pack == crate::theme::Pack::MinimalMaxi;
-        // 玻璃主题包已下线，保留旗标让 hero 走非玻璃路径。
-        let g2 = false;
-        let lg = false;
         let hero = div()
             .relative()
             .flex()
@@ -360,28 +357,12 @@ impl AppState {
                         gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_f3b5b0ff(), 1.),
                     ))
             })
-            .when(g2, |el| {
-                // 真壳 `.detail-hero`：115° 的 accent 12%→28% 分别与 --panel/.45、--panel2/.62 混色。
-                el.bg(gpui::linear_gradient(
-                    115.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_d0d8ff84(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_adbbfce9(), 1.),
-                ))
-            })
-            .when(lg, |el| {
-                // LG：同一公式代入 accent #8fe3ff、panel .055、panel2 .085 → 青蓝玻璃渐变。
-                el.bg(gpui::linear_gradient(
-                    115.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_afebff2b(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_a3e8ff57(), 1.),
-                ))
-            })
-            .when(!surv && !mt && !mx && !g2 && !lg, |el| {
+            .when(!surv && !mt && !mx, |el| {
                 el.bg(if p.sharp { p.panel2 } else { p.panel })
             })
             .border_1()
             .when(!surv && !mt && !mx, |el| el.border_color(p.line))
-            .rounded(if mx || g2 || lg {
+            .rounded(if mx {
                 px(8.)
             } else if p.sharp {
                 px(0.)

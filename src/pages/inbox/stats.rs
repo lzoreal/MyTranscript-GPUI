@@ -82,9 +82,6 @@ impl AppState {
             .count();
         let total_sec: u32 = ep_secs.iter().map(|(id, sec)| capped(id, *sec)).sum();
 
-        // 玻璃主题包已下线，保留两个旗标让下面的分支走非玻璃路径。
-        let g2 = false;
-        let lg = false;
         let mt = p.pack == crate::theme::Pack::MonoTech;
         let mx = p.pack == crate::theme::Pack::MinimalMaxi;
         let head = if mx {
@@ -118,107 +115,6 @@ impl AppState {
                         .text_size(crate::ui::fs(13.))
                         .line_height(crate::ui::fs(20.))
                         .text_color(p.muted)
-                        .child(""),
-                )
-        } else if g2 {
-            // 真壳 glass2 `#page-stats .page-head`：整块白玻璃页头（圆角 28、p32），
-            // 标题走独立的 clamp(32px, 4.6vw, 56px) / 800，而不是通用 26px。
-            div()
-                .mt(px(18.))
-                .mb(px(18.))
-                .py(px(30.))
-                .px(px(32.))
-                .rounded(px(28.))
-                .border_1()
-                .border_color(crate::theme::tokens::white_80())
-                .bg(gpui::linear_gradient(
-                    150.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff9e(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff45(), 1.),
-                ))
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .text_size(crate::ui::fs(11.))
-                        .font_weight(FontWeight::EXTRA_BOLD)
-                        .text_color(p.accent)
-                        .child(ui::tracked("LISTENING STATS")),
-                )
-                .child(
-                    div()
-                        .mt(px(8.))
-                        .font_family(p.font())
-                        .text_size(crate::ui::fs(56.))
-                        .line_height(crate::ui::fs(64.))
-                        .font_weight(FontWeight::EXTRA_BOLD)
-                        .text_color(crate::theme::tokens::fixed_rgb_16223a())
-                        .child("统计与年度回顾"),
-                )
-                .child(
-                    div()
-                        .mt(px(8.))
-                        .text_size(crate::ui::fs(13.))
-                        .line_height(crate::ui::fs(20.))
-                        .text_color(p.muted)
-                        .child(""),
-                )
-        } else if lg {
-            // 真壳 liquid-glass `#page-stats .page-head`：深色玻璃块（圆角 30、p26/28），
-            // 34px 半粗白青标题，副标 56ch 内收。
-            div()
-                .relative()
-                .overflow_hidden()
-                .mb(px(18.))
-                .px(px(28.))
-                .py(px(26.))
-                .rounded(px(30.))
-                .border_1()
-                .border_color(crate::theme::tokens::fixed_rgba_ffffff29())
-                .bg(gpui::linear_gradient(
-                    150.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_090f1b6b(), 1.),
-                ))
-                // 真壳两团 radial：620×220 @ 8% -30% 青、560×200 @ 92% -40% 紫。
-                .child(radial_glow(
-                    crate::theme::tokens::fixed_rgba_8fe3ff3d(),
-                    620.,
-                    220.,
-                    89.,
-                    -42.,
-                ))
-                .child(radial_glow(
-                    crate::theme::tokens::fixed_rgba_c9b4ff38(),
-                    560.,
-                    200.,
-                    1022.,
-                    -56.,
-                ))
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .text_size(crate::ui::fs(11.))
-                        .font_weight(FontWeight::EXTRA_BOLD)
-                        .text_color(p.accent)
-                        .child(ui::tracked("LISTENING STATS")),
-                )
-                .child(div().mt(px(8.)).child(ui::text_gradient(
-                    p.font(),
-                    "统计与年度回顾",
-                    34.,
-                    37.4,
-                    FontWeight::SEMIBOLD,
-                    &[(0., 0xffffff), (0.46, 0xbfe9ff), (1., 0xd9c9ff)],
-                )))
-                .child(
-                    div()
-                        .mt(px(8.))
-                        .max_w(px(560.))
-                        .text_size(crate::ui::fs(12.5))
-                        .line_height(crate::ui::fs(20.))
-                        .text_color(crate::theme::tokens::fixed_rgb_a3b8d5())
                         .child(""),
                 )
         } else {
@@ -339,11 +235,11 @@ impl AppState {
         let top: Vec<(String, u32, u32)> = top.into_iter().take(6).collect();
         let max_sec = top.first().map(|t| t.1).unwrap_or(0).max(1);
         let shows_card = if top.is_empty() && p.pack.poster() {
-            poster_empty_state(p, "还没有足够的收听记录。", None, 16.)
+            poster_empty_state(p, "chart", "还没有足够的收听记录。", None, 16.)
         } else {
             let mut body = div().flex().flex_col();
             if top.is_empty() {
-                body = body.child(empty_card(p, "还没有足够的收听记录。"));
+                body = body.child(empty_card(p, "chart", "还没有足够的收听记录。"));
             }
             for (i, (slug, sec, n)) in top.iter().enumerate() {
                 let name = self
@@ -366,20 +262,11 @@ impl AppState {
                     div()
                         .flex()
                         .flex_col()
-                        .when(lg, |d| {
-                            d.px(px(14.))
-                                .py(px(11.))
-                                .my(px(6.))
-                                .rounded(px(16.))
-                                .bg(crate::theme::tokens::fixed_rgba_ffffff0b())
-                        })
-                        .when(!lg, |d| {
-                            d.py(px(if surv { 7. } else { 8. }))
-                                .when(i + 1 < top.len(), |x| {
-                                    x.border_b_1()
-                                        .when(surv, |y| y.border_dashed())
-                                        .border_color(p.line)
-                                })
+                        .py(px(if surv { 7. } else { 8. }))
+                        .when(i + 1 < top.len(), |x| {
+                            x.border_b_1()
+                                .when(surv, |y| y.border_dashed())
+                                .border_color(p.line)
                         })
                         .child(
                             div()
@@ -391,18 +278,8 @@ impl AppState {
                                 .child(
                                     div()
                                         .when(surv, |d| d.font_family("Consolas"))
-                                        .text_size(crate::ui::fs(if lg {
-                                            12.5
-                                        } else if surv {
-                                            11.
-                                        } else {
-                                            12.5
-                                        }))
-                                        .text_color(if lg {
-                                            crate::theme::tokens::fixed_rgb_e6efff()
-                                        } else {
-                                            p.ink
-                                        })
+                                        .text_size(crate::ui::fs(if surv { 11. } else { 12.5 }))
+                                        .text_color(p.ink)
                                         .child(short(&name, 40)),
                                 )
                                 .child(
@@ -421,8 +298,6 @@ impl AppState {
                                 4.
                             } else if mx {
                                 2.
-                            } else if lg {
-                                8.
                             } else {
                                 5.
                             },
@@ -460,44 +335,6 @@ impl AppState {
                             ),
                     )
                     .child(body)
-            } else if lg {
-                div()
-                    .flex()
-                    .flex_col()
-                    .px(px(22.))
-                    .py(px(20.))
-                    .rounded(px(26.))
-                    .border_1()
-                    .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
-                    .bg(gpui::linear_gradient(
-                        155.,
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
-                        gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .items_baseline()
-                            .justify_between()
-                            .pb(px(10.))
-                            .mb(px(4.))
-                            .border_b_1()
-                            .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
-                            .child(
-                                div()
-                                    .text_size(crate::ui::fs(15.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(crate::theme::tokens::fixed_rgb_eef7ff())
-                                    .child("听最多的节目"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(crate::ui::fs(11.))
-                                    .text_color(crate::theme::tokens::fixed_rgb_8ea6c6())
-                                    .child(small),
-                            ),
-                    )
-                    .child(body)
             } else {
                 card_shell(p, "听最多的节目", small).child(body)
             }
@@ -521,21 +358,12 @@ impl AppState {
                 .id(format!("day-{}", i))
                 .flex()
                 .flex_col()
-                .when(lg, |d| {
-                    d.px(px(14.))
-                        .py(px(8.))
-                        .my(px(3.))
-                        .rounded(px(16.))
-                        .bg(crate::theme::tokens::fixed_rgba_ffffff0b())
-                })
-                .when(!lg, |d| {
-                    d.py(px(if surv { 7. } else { 8. }))
-                        // week-row-border：真壳 `.stat-bar` 行间点线，最后一行没有
-                        .when(!last, |el| {
-                            el.border_b_1()
-                                .when(surv, |x| x.border_dashed())
-                                .border_color(if surv { p.line } else { p.line2 })
-                        })
+                .py(px(if surv { 7. } else { 8. }))
+                // week-row-border：真壳 `.stat-bar` 行间点线，最后一行没有
+                .when(!last, |el| {
+                    el.border_b_1()
+                        .when(surv, |x| x.border_dashed())
+                        .border_color(if surv { p.line } else { p.line2 })
                 })
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -588,8 +416,6 @@ impl AppState {
                         4.
                     } else if mx {
                         2.
-                    } else if lg {
-                        8.
                     } else {
                         5.
                     },
@@ -615,45 +441,6 @@ impl AppState {
                         .text_color(p.ink)
                         .mb(px(10.))
                         .child("最近 7 天"),
-                )
-                .child(week_body)
-        } else if lg {
-            div()
-                .flex()
-                .flex_col()
-                .mt(px(15.))
-                .px(px(22.))
-                .py(px(20.))
-                .rounded(px(26.))
-                .border_1()
-                .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
-                .bg(gpui::linear_gradient(
-                    155.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_ffffff1a(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_0a122038(), 1.),
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .items_baseline()
-                        .justify_between()
-                        .pb(px(10.))
-                        .mb(px(4.))
-                        .border_b_1()
-                        .border_color(crate::theme::tokens::fixed_rgba_ffffff1a())
-                        .child(
-                            div()
-                                .text_size(crate::ui::fs(15.))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(crate::theme::tokens::fixed_rgb_eef7ff())
-                                .child("最近 7 天"),
-                        )
-                        .child(
-                            div()
-                                .text_size(crate::ui::fs(11.))
-                                .text_color(crate::theme::tokens::fixed_rgb_8ea6c6())
-                                .child("点一天看明细"),
-                        ),
                 )
                 .child(week_body)
         } else {
@@ -751,7 +538,7 @@ impl AppState {
 
         let mut echo_body = div().flex().flex_col();
         if year_eps.is_empty() {
-            echo_body = echo_body.child(empty_card(p, "这一年还没有收听记录。"));
+            echo_body = echo_body.child(empty_card(p, "chart", "这一年还没有收听记录。"));
         } else {
             let mut tops: Vec<(String, u32, u32)> = {
                 let mut by: HashMap<String, (u32, HashSet<String>)> = HashMap::new();
@@ -863,7 +650,7 @@ impl AppState {
             }
         }
         let echo_card = if year_eps.is_empty() && p.pack.poster() {
-            poster_empty_state(p, "这一年还没有收听记录。", None, 15.)
+            poster_empty_state(p, "chart", "这一年还没有收听记录。", None, 15.)
         } else {
             card_shell(p, "", "").child(echo_body).mt(px(15.))
         };
@@ -968,25 +755,4 @@ impl AppState {
     }
 
     // —— 收藏 ——
-}
-
-/// GPUI 0.3 无径向渐变：用同心椭圆叠出线性 alpha 回落的径向光斑（同 `home/liquid.rs`）。
-fn radial_glow(color: gpui::Rgba, rx: f32, ry: f32, cx: f32, cy: f32) -> Div {
-    let n = 32usize;
-    let mut layer = div().absolute().top_0().left_0().size_full();
-    for i in (1..=n).rev() {
-        let t = i as f32 / n as f32;
-        let a = color.a / (n as f32 - color.a * (n - i) as f32);
-        layer = layer.child(
-            div()
-                .absolute()
-                .left(px(cx - rx * t))
-                .top(px(cy - ry * t))
-                .w(px(rx * t * 2.))
-                .h(px(ry * t * 2.))
-                .rounded_full()
-                .bg(gpui::Rgba { a, ..color }),
-        );
-    }
-    layer
 }

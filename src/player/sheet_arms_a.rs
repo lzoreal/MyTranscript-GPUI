@@ -889,9 +889,6 @@ impl AppState {
         let surv = p.pack == crate::theme::Pack::Surveillance;
         let mt = p.pack == crate::theme::Pack::MonoTech;
         let mx = p.pack == crate::theme::Pack::MinimalMaxi;
-        // 玻璃主题包已下线，保留旗标让下面的 hero 走常规卡片路径。
-        let g2 = false;
-        let lg = false;
         let mono = surv || mt || p.pack.mono();
 
         // —— Hero：大封面 + 类型/集数标签 + 标题 + 作者 + 榜单徽章 + 主操作 ——
@@ -1116,23 +1113,7 @@ impl AppState {
                 ))
                 .border_color(crate::theme::tokens::fixed_rgba_e4938d80())
             })
-            .when(g2, |el| {
-                el.bg(gpui::linear_gradient(
-                    115.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_d0d8ff84(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_adbbfce9(), 1.),
-                ))
-                .border_color(p.line)
-            })
-            .when(lg, |el| {
-                el.bg(gpui::linear_gradient(
-                    115.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_afebff2b(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_a3e8ff57(), 1.),
-                ))
-                .border_color(p.line)
-            })
-            .when(!surv && !mt && !mx && !g2 && !lg, |el| {
+            .when(!surv && !mt && !mx, |el| {
                 el.bg(p.panel2).border_color(p.line)
             })
             .child(cover)

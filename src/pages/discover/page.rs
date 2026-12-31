@@ -16,12 +16,9 @@ impl AppState {
         if p.kind == Kind::Console {
             return self.discover_console(p, cx);
         }
-        // 液态玻璃主题包已下线；light 只剩极简放大这一档浅色卡片风格。
-        let liquid = false;
         let maxi = p.pack == crate::theme::Pack::MinimalMaxi;
         let mono = p.pack == crate::theme::Pack::MonoTech;
-        let light = maxi;
-        let custom = liquid || light || maxi || mono;
+        let custom = maxi || mono;
         let dtab = self.ui.disc_tab().min(3);
         let shows = self.library.catalog().shows.clone();
         let tab = self.ui.tab();
@@ -95,22 +92,10 @@ impl AppState {
                 )
                 .child(
                     ui::pill_button(self.rt.motion(), p, "＋ 通过 RSS 添加", false)
-                        .when(liquid, |d| {
-                            d.rounded(px(999.))
-                                .bg(crate::theme::tokens::fixed_rgba_ffffff12())
-                                .border_color(crate::theme::tokens::fixed_rgba_ffffff26())
-                                .text_color(crate::theme::tokens::fixed_rgba_e6f2ffff())
-                        })
                         .when(maxi, |d| {
                             d.rounded(px(999.))
                                 .bg(crate::theme::tokens::fixed_rgb_ffffff())
                                 .border_color(p.ink)
-                                .text_color(p.ink)
-                        })
-                        .when(light && !maxi, |d| {
-                            d.rounded(px(999.))
-                                .bg(crate::theme::tokens::fixed_rgba_ffffffe6())
-                                .border_color(crate::theme::tokens::fixed_rgba_ffffffd9())
                                 .text_color(p.ink)
                         })
                         .when(mono, |d| {
@@ -161,7 +146,7 @@ impl AppState {
         }
 
         let poster = p.pack.poster();
-        // 液态玻璃与海报墙共用无边框输入条/胶囊筛选外观（真壳 `.pod-filter` 语言）。
+        // 极简放大/技术单色与海报墙共用无边框输入条/胶囊筛选外观（真壳 `.pod-filter` 语言）。
         let pstyle = poster || custom;
         let card = |inner: Div, mb: f32| {
             let d = div().mb(px(if poster { mb } else { 12. }));
@@ -181,20 +166,6 @@ impl AppState {
                     .border_color(crate::theme::tokens::fixed_rgb_deddd6())
                     .bg(crate::theme::tokens::fixed_rgb_ffffff())
                     .rounded(px(2.))
-                    .child(inner)
-            } else if light {
-                // 真壳 glass2 `.card`：白 45% 玻璃 + 白 72% 边 + 22 圆角。
-                d.border_1()
-                    .border_color(crate::theme::tokens::fixed_rgba_ffffffb8())
-                    .bg(crate::theme::tokens::fixed_rgba_ffffff73())
-                    .rounded(px(22.))
-                    .child(inner)
-            } else if liquid {
-                // 真壳液态玻璃 `.card`：白 5% 暗玻璃 + 白 12% 边 + 20 圆角。
-                d.border_1()
-                    .border_color(crate::theme::tokens::fixed_rgba_ffffff1f())
-                    .bg(crate::theme::tokens::fixed_rgba_ffffff0d())
-                    .rounded(px(20.))
                     .child(inner)
             } else {
                 d.border_1().border_color(p.line).bg(p.panel).child(inner)
@@ -224,40 +195,6 @@ impl AppState {
                             .when(mono, |d| d.font_family("Consolas"))
                             .text_size(crate::ui::fs(10.5))
                             .text_color(p.muted)
-                            .child(tail),
-                    );
-            }
-            if custom {
-                // 真壳玻璃包区块头：无底线，14 半粗标题 + 右侧 11 muted 尾标。
-                let title_c = if light {
-                    p.ink
-                } else {
-                    crate::theme::tokens::fixed_rgba_eef6ffff()
-                };
-                let tail_c = if light {
-                    p.muted
-                } else {
-                    crate::theme::tokens::fixed_rgba_b9cde6ff()
-                };
-                return div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(12.))
-                    .px(px(18.))
-                    .pt(px(18.))
-                    .pb(px(12.))
-                    .child(
-                        div()
-                            .text_size(crate::ui::fs(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(title_c)
-                            .child(title.to_string()),
-                    )
-                    .child(
-                        div()
-                            .text_size(crate::ui::fs(11.))
-                            .text_color(tail_c)
                             .child(tail),
                     );
             }
@@ -356,12 +293,10 @@ impl AppState {
                     .min_w_0()
                     .h(px(37.4))
                     .px(px(11.))
-                    .rounded(px(if light { 12. } else { 8. }))
+                    .rounded(px(if maxi { 12. } else { 8. }))
                     .border_1()
                     .border_color(if maxi || mono {
                         p.line
-                    } else if light {
-                        crate::theme::tokens::fixed_rgba_16223a14()
                     } else {
                         crate::theme::tokens::fixed_rgba_ffffff1a()
                     })
@@ -369,8 +304,6 @@ impl AppState {
                         p.bg
                     } else if mono {
                         p.nav
-                    } else if light {
-                        crate::theme::tokens::fixed_rgba_ffffff8c()
                     } else {
                         crate::theme::tokens::fixed_rgba_ffffff0b()
                     })
@@ -430,7 +363,7 @@ impl AppState {
                 .bg(go_accent)
                 .line_height(crate::ui::fs(11.))
                 .text_size(crate::ui::fs(11.))
-                .text_color(if light {
+                .text_color(if maxi {
                     crate::theme::tokens::fixed_rgb_ffffffff()
                 } else if mono {
                     p.on_accent
@@ -468,8 +401,6 @@ impl AppState {
                     .border_1()
                     .border_color(if maxi || mono {
                         p.line
-                    } else if light {
-                        crate::theme::tokens::fixed_rgba_ffffffd9()
                     } else {
                         crate::theme::tokens::fixed_rgba_ffffff1a()
                     })
@@ -477,8 +408,6 @@ impl AppState {
                         crate::theme::tokens::fixed_rgb_ffffff()
                     } else if mono {
                         p.nav
-                    } else if light {
-                        crate::theme::tokens::fixed_rgba_ffffffb8()
                     } else {
                         crate::theme::tokens::fixed_rgba_ffffff0b()
                     })
@@ -515,7 +444,7 @@ impl AppState {
                                     .border_1()
                                     .border_color(self.rt.motion().hover_color(
                                         format!("dcq-{i}"),
-                                        if light {
+                                        if maxi {
                                             crate::theme::tokens::fixed_rgba_16223a1f()
                                         } else if pstyle {
                                             crate::theme::tokens::fixed_rgba_ffffff1a()
@@ -539,7 +468,7 @@ impl AppState {
                                     })
                                     .text_color(self.rt.motion().hover_color(
                                         format!("dcq-{i}"),
-                                        if light {
+                                        if maxi {
                                             p.muted
                                         } else if pstyle {
                                             crate::theme::tokens::fixed_rgba_f7f4ee9e()
@@ -588,7 +517,7 @@ impl AppState {
                                 .when(pstyle, |d| {
                                     d.line_height(crate::ui::fs(17.6))
                                         .text_size(crate::ui::fs(11.))
-                                        .text_color(if light {
+                                        .text_color(if maxi {
                                             p.muted
                                         } else {
                                             crate::theme::tokens::fixed_rgba_f7f4ee9e()
@@ -701,16 +630,14 @@ impl AppState {
                 d = d
                     .h(px(30.5))
                     .px(px(10.))
-                    .rounded(px(if light { 999. } else { 8. }))
+                    .rounded(px(if maxi { 999. } else { 8. }))
                     .border_1()
                     .border_color(if maxi || mono {
                         p.line
-                    } else if light {
-                        crate::theme::tokens::fixed_rgba_16223a14()
                     } else {
                         crate::theme::tokens::fixed_rgba_ffffff1a()
                     })
-                    .bg(if light {
+                    .bg(if maxi {
                         crate::theme::tokens::fixed_rgba_ffffff8c()
                     } else if mono {
                         p.nav
@@ -799,10 +726,6 @@ impl AppState {
                         format!("disccard-{slug}"),
                         if maxi || mono {
                             p.line
-                        } else if light {
-                            crate::theme::tokens::white_80()
-                        } else if liquid {
-                            crate::theme::tokens::fixed_rgba_ffffff1f()
                         } else {
                             p.surface_line()
                         },
@@ -812,10 +735,6 @@ impl AppState {
                         crate::theme::tokens::fixed_rgb_ffffff()
                     } else if mono {
                         p.nav
-                    } else if light {
-                        crate::theme::tokens::fixed_rgba_ffffff8c()
-                    } else if liquid {
-                        crate::theme::tokens::fixed_rgba_ffffff0d()
                     } else {
                         p.surface()
                     })
@@ -964,7 +883,7 @@ impl AppState {
 
         let mut root = div().flex().flex_col().child(head);
         if custom {
-            // 真壳液态玻璃发现页没有三标签页：在线搜索 + 本站目录 + 年度榜单同屏连续铺开。
+            // 极简放大/技术单色发现页没有三标签页：在线搜索 + 本站目录 + 年度榜单同屏连续铺开。
             root = root.child(div().mt(px(16.)).child(online));
             root = root.child(div().mt(px(14.)).child(directory));
             root = root.child(div().mt(px(14.)).child(self.year_end_card(p, cx)));
@@ -1021,6 +940,7 @@ impl AppState {
                     )
                     .child(Self::con_empty(
                         p,
+                        "globe",
                         "还没有站外订阅。",
                         Some(
                             ui::pill_button(self.rt.motion(), p, "＋ 添加 RSS", false)

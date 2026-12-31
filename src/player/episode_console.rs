@@ -39,8 +39,6 @@ impl AppState {
             self.rt.doc_for() == &ep.id && self.rt.doc().is_none() && self.rt.doc_fetch().is_none();
         let has_transcript = !ep.transcript_url.is_empty() || cues_n > 0 || builtin;
         let poster = p.pack.poster();
-        // 玻璃主题包已下线，保留旗标让下面的分支走非玻璃路径。
-        let g2 = false;
         let mt = p.pack == crate::theme::Pack::MonoTech;
         let mx = p.pack == crate::theme::Pack::MinimalMaxi;
         // 文案只说当前真实状态：已载入的稿子才写「含双语文字稿」，有来源但没拉 / 拉失败的
@@ -227,14 +225,9 @@ impl AppState {
             .text_size(crate::ui::fs(10.5))
             .line_height(crate::ui::fs(14.7))
             .font_weight(FontWeight::BOLD)
-            .text_color(if poster || g2 { p.accent } else { p.accent_ink })
+            .text_color(if poster { p.accent } else { p.accent_ink })
             .when(poster, |d| {
                 d.font_family(p.font()).text_size(crate::ui::fs(11.))
-            })
-            .when(g2, |d| {
-                d.font_family(p.font())
-                    .text_size(crate::ui::fs(11.))
-                    .text_color(p.accent)
             })
             .when(mt, |d| {
                 d.font_family("Consolas").text_color(p.accent).mb(px(8.))
@@ -301,25 +294,8 @@ impl AppState {
             .p(px(22.))
             .bg(if p.sharp { p.panel2 } else { p.panel })
             .border_1()
-            .border_color(if g2 {
-                crate::theme::tokens::fixed_rgba_7f91ff59()
-            } else {
-                p.line
-            })
-            .rounded(if p.sharp {
-                px(0.)
-            } else if g2 {
-                px(12.)
-            } else {
-                px(8.)
-            })
-            .when(g2, |d| {
-                d.p(px(26.)).bg(gpui::linear_gradient(
-                    135.,
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_e6ebffd9(), 0.),
-                    gpui::linear_color_stop(crate::theme::tokens::fixed_rgba_b6c5ffe6(), 1.),
-                ))
-            })
+            .border_color(p.line)
+            .rounded(if p.sharp { px(0.) } else { px(8.) })
             .when(mt, |d| {
                 d.p(px(24.))
                     .rounded(px(2.))
@@ -416,8 +392,6 @@ impl AppState {
                 px(0.)
             } else if poster {
                 p.r(14.)
-            } else if g2 {
-                px(22.)
             } else {
                 px(10.)
             })
@@ -435,7 +409,6 @@ impl AppState {
                     .border_color(p.line2)
                     .rounded(px(2.))
             })
-            .when(g2, |d| d.mt(px(18.)).p(px(26.)))
             // AES-01：单集页简介不再套描边圆角卡——靠留白分区，文字直接落在暗房底上。
             .when(poster, |d| {
                 d.mt(px(28.))
@@ -479,7 +452,7 @@ impl AppState {
         } else {
             intro = intro.child(
                 div()
-                    .text_size(crate::ui::fs(if poster || g2 { 15. } else { 13. }))
+                    .text_size(crate::ui::fs(if poster { 15. } else { 13. }))
                     .font_weight(if poster {
                         FontWeight::BOLD
                     } else {
@@ -546,8 +519,8 @@ impl AppState {
                                 .text_color(p.muted)
                         })
                         .font_family(if p.sharp { SERIF } else { "Segoe UI" })
-                        .text_size(crate::ui::fs(if poster || g2 { 15.5 } else { 15. }))
-                        .line_height(crate::ui::fs(if poster || g2 { 27.1 } else { 25.5 }))
+                        .text_size(crate::ui::fs(if poster { 15.5 } else { 15. }))
+                        .line_height(crate::ui::fs(if poster { 27.1 } else { 25.5 }))
                         .text_color(if poster {
                             crate::theme::tokens::fixed_rgba_f7f4eea8()
                         } else {
@@ -557,7 +530,7 @@ impl AppState {
                 );
             }
             if collapsible {
-                let lbl_size = crate::ui::fs(if poster || g2 { 15.5 } else { 15. });
+                let lbl_size = crate::ui::fs(if poster { 15.5 } else { 15. });
                 let mut row = div().flex().items_center().gap(px(10.)).mt(px(2.));
                 if open {
                     row = row.child(
