@@ -8,6 +8,7 @@ export * from "./manifest";
 export * from "./builtin";
 export * from "./registry";
 export * from "./runtime";
+export * from "./quickjs";
 export * from "./sources";
 export * from "./providers";
 export * from "./host";

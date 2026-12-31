@@ -163,6 +163,13 @@ export function setPermissionGranted(id: string, permission: string, granted: bo
   else nextSet.delete(permission);
   const nextGranted = plugin.manifest.permissions.filter((p) => nextSet.has(p));
   replaceRecord({ ...plugin, grantedPermissions: nextGranted });
+  if (plugin.enabled && runtimeFor("quickjs").available) {
+    try {
+      runtimeFor("quickjs").updateGrants?.(id, nextGranted);
+    } catch {
+      /* 同步授权失败不阻塞权限状态落盘，宿主调用仍由权限表拦截 */
+    }
+  }
   schedulePluginPersist();
   if (granted) setRuntimeError(id, null);
   return result(true, granted ? `已授予 ${permission}` : `已撤销 ${permission}`, { pluginId: id });
@@ -214,7 +221,6 @@ export function installPluginRecord(
     const granted = sanitizeGranted(manifest.permissions, existing.grantedPermissions);
     const missing = missingPermissions(manifest.permissions, granted);
     let enabled = existing.enabled && missing.length === 0;
-    if (manifest.runtime === "quickjs") enabled = false;
     const next: InstalledPlugin = {
       manifest,
       enabled,
@@ -393,6 +399,18 @@ export type PluginDisplayStatus = "running" | "disabled" | "needs-runtime";
 export function pluginDisplayStatus(plugin: InstalledPlugin): PluginDisplayStatus {
   if (plugin.manifest.runtime === "quickjs" && !runtimeUsableFor(plugin)) return "needs-runtime";
   return plugin.enabled ? "running" : "disabled";
+}
+
+/**
+ * 启动时激活所有已启用且持久化的 QuickJS 插件（需原生运行时已接入）。
+ * 激活失败的插件走 handleActivationFailure 自动停用并记录错误，不影响其余插件。
+ */
+export function activateEnabledPlugins(): void {
+  if (!runtimeFor("quickjs").available) return;
+  for (const plugin of plugins()) {
+    if (!plugin.enabled || plugin.manifest.runtime !== "quickjs") continue;
+    activateRecord(plugin);
+  }
 }
 
 /** 单测复位：插件注册表、运行时与进程内实现注册表。 */

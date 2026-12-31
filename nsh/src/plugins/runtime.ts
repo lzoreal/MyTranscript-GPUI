@@ -9,6 +9,8 @@ export interface PluginRuntime {
   activate(plugin: InstalledPlugin): Promise<void> | void;
   deactivate(pluginId: string): Promise<void> | void;
   invoke(pluginId: string, method: string, params: unknown): Promise<unknown>;
+  /** 可选：向正在运行的脚本运行时同步最新授权集合（撤销权限后立即生效）。 */
+  updateGrants?(pluginId: string, granted: readonly string[]): void;
 }
 
 class DeclarativeRuntime implements PluginRuntime {

@@ -93,9 +93,11 @@ import type {
   ThemeSpec,
 } from "./theme/types";
 import {
+  activateEnabledPlugins,
   hydratePluginRegistry,
   installManifestJson,
   plugins as platformPlugins,
+  registerNativeQuickJsRuntime,
   removePlugin as platformRemovePlugin,
   setPluginEnabled as platformSetPluginEnabled,
   validatePluginManifest,
@@ -1738,6 +1740,8 @@ export async function bootstrap(): Promise<void> {
   if (bootstrapped) return;
   bootstrapped = true;
   bindMediaSession();
+  // 接入原生 QuickJS 运行时（桌面端执行脚本插件；Web/Android 明确回退为需运行时状态）。
+  registerNativeQuickJsRuntime();
   if (!hasInstalledMediaProvider()) installMediaProvider(mockMediaProvider);
   let legacyPlugins: unknown;
   try {
@@ -1778,6 +1782,8 @@ export async function bootstrap(): Promise<void> {
     /* ignore corrupt state */
   }
   await hydratePluginRegistry(legacyPlugins);
+  // 已持久化的 QuickJS 插件在运行时接入后重新激活。
+  activateEnabledPlugins();
   // Register fonts for restored custom themes (await so first render uses the family).
   const assets = themeAssets();
   for (const spec of customThemes()) {

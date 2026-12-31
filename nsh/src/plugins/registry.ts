@@ -60,7 +60,6 @@ function normalizeNonBuiltinRecord(item: any): InstalledPlugin | null {
   const declared = manifest.permissions;
   const granted = sanitizeGranted(declared, Array.isArray(item.grantedPermissions) ? item.grantedPermissions : []);
   let enabled = item.enabled === true;
-  if (manifest.runtime === "quickjs") enabled = false;
   if (enabled && declared.some((p) => !granted.includes(p))) enabled = false;
   const signature = parseSignature(item.signature);
   const source: PluginSource = item.source === "legacy" ? "legacy" : "local";
@@ -103,7 +102,6 @@ export function mergeBuiltinRecords(records: readonly InstalledPlugin[]): Instal
     const defaults = defaultBuiltinState(id)!;
     const granted = sanitizeGranted(manifest.permissions, existing.grantedPermissions ?? defaults.grantedPermissions);
     let enabled = existing.enabled;
-    if (manifest.runtime === "quickjs") enabled = defaults.enabled;
     if (enabled && manifest.permissions.some((p) => !granted.includes(p))) enabled = false;
     out.push({
       manifest,
@@ -135,6 +133,7 @@ export function migrateLegacyPlugins(rawList: readonly unknown[]): InstalledPlug
     const defaultState = builtin ? defaultBuiltinState(manifest.id)! : null;
     const useManifest = builtinDef ?? manifest;
     let enabled = anyItem.enabled === true;
+    // 旧版状态没有保存脚本文件，QuickJS 插件迁移后保持禁用，等待重新导入可执行包。
     if (useManifest.runtime === "quickjs") enabled = false;
     const granted = Array.isArray(anyItem.grantedPermissions)
       ? sanitizeGranted(useManifest.permissions, anyItem.grantedPermissions)
@@ -196,7 +195,6 @@ export function parseRegistryJson(text: string): ParsedRegistry | null {
         const builtinManifestValue = builtinManifest(manifest.id)!;
         const granted = sanitizeGranted(builtinManifestValue.permissions, (item as any).grantedPermissions ?? defaults.grantedPermissions);
         let enabled = (item as any).enabled === true;
-        if (builtinManifestValue.runtime === "quickjs") enabled = defaults.enabled;
         if (enabled && builtinManifestValue.permissions.some((p) => !granted.includes(p))) enabled = false;
         list.push({
           manifest: builtinManifestValue,
