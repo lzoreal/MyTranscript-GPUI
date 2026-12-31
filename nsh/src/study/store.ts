@@ -40,6 +40,7 @@ export const KEYS = {
   transcript: "mt.nsh.transcript",
   config: "mt.nsh.ai.config",
   yearReview: "mt.nsh.yearReview",
+  listening: "mt.nsh.listening",
 };
 
 export interface AiSettings {

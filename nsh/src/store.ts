@@ -51,6 +51,7 @@ import {
 } from "./contracts/media";
 import { parseLrc } from "./content/lrc";
 import { mockMediaProvider } from "./content/mockMediaProvider";
+import { flushListening, listenFinished, listenProgress, resetListeningBaseline, bootstrapListening } from "./study/listening_store";
 import {
   DEMO_LYRICS,
   DEMO_TRANSCRIPT,
@@ -1138,6 +1139,12 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
     }
   }
   const generation = ++playbackGeneration;
+  const previous = track();
+  if (previous && !previous.isLive) {
+    listenProgress(previous, playback().current, playback().duration, false);
+    void flushListening();
+  }
+  resetListeningBaseline();
   track.set(nextTrack);
   queueOpen.set(false);
   if (!nextTrack.lyrics && playerTab() === "transcript") playerTab.set("lyrics");
@@ -1195,6 +1202,8 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
           current: ev.currentTime,
           duration: Number.isFinite(ev.duration) || ev.duration === Infinity ? ev.duration : p.duration,
         }));
+        const st = playback();
+        listenProgress(nextTrack, ev.currentTime, st.duration, st.status === "playing" || st.status === "loading");
       }),
       player.on("buffer", (ev) => {
         if (!isCurrent()) return;
@@ -1202,6 +1211,8 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
       }),
       player.on("end", () => {
         if (!isCurrent()) return;
+        listenFinished(nextTrack, playback().duration || playback().current);
+        void flushListening();
         if (sleepTimer().kind === "end-of-track") {
           clearSleepTimer();
           setPlaybackState({ ...playback(), status: "ended", current: playback().duration || 0 });
@@ -1275,6 +1286,11 @@ export function pausePlayback(): void {
   } catch {
     /* ignore */
   }
+  const cur = track();
+  if (cur && !cur.isLive) {
+    listenProgress(cur, playback().current, playback().duration, false);
+    void flushListening();
+  }
   if (playback().status === "playing" || playback().status === "loading") {
     setPlaybackState({ ...playback(), status: "paused", buffering: false });
   }
@@ -1314,6 +1330,12 @@ export function togglePlayback(): void {
 }
 
 export function stopPlayback(): void {
+  const cur = track();
+  if (cur && !cur.isLive) {
+    listenProgress(cur, playback().current, playback().duration, false);
+    void flushListening();
+  }
+  resetListeningBaseline();
   playbackGeneration++;
   clearSleepTimer();
   disposePlayer();
@@ -1340,6 +1362,8 @@ export function seekTo(seconds: number): void {
   } catch {
     /* ignore */
   }
+  // A user seek is not playback time: move the baseline so the next tick only counts real forward play.
+  resetListeningBaseline();
   playback.update((p) => ({ ...p, current: sec }));
 }
 
@@ -1738,6 +1762,7 @@ export async function bootstrap(): Promise<void> {
   if (bootstrapped) return;
   bootstrapped = true;
   bindMediaSession();
+  await bootstrapListening();
   if (!hasInstalledMediaProvider()) installMediaProvider(mockMediaProvider);
   let legacyPlugins: unknown;
   try {
