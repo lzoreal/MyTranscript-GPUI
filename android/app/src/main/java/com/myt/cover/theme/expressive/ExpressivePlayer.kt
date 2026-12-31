@@ -66,7 +66,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -137,6 +139,8 @@ fun ExPlayerView(
     val dragScope = rememberCoroutineScope()
     val latestState by rememberUpdatedState(state)
     val latestSend by rememberUpdatedState(send)
+    val haptics = LocalHapticFeedback.current
+    val latestHaptics by rememberUpdatedState(haptics)
     val density = LocalDensity.current
     val dragRangePx = with(density) { 36.dp.toPx() }
     val swipeModifier = if (swipeEnabled) {
@@ -188,6 +192,7 @@ fun ExPlayerView(
                             val stateNow = latestState
                             val sendNow = latestSend
                             val epNow = stateNow.nowPlaying
+                            latestHaptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                             dragOffset = 0f
                             if (direction < 0) {
                                 if (epNow != null) sendNow(ExIntent.OpenEpisodeDetail(epNow.id))
@@ -197,7 +202,7 @@ fun ExPlayerView(
                         } else {
                             val from = dragOffset
                             dragScope.launch {
-                                animate(from, 0f, animationSpec = tween(160)) { value, _ ->
+                                animate(from, 0f, animationSpec = tween(Motion.CONTROL, easing = Motion.Std)) { value, _ ->
                                     dragOffset = value
                                 }
                             }
