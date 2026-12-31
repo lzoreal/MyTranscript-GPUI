@@ -1065,6 +1065,10 @@ impl Render for AppState {
                     }
                     col.child(div().flex().w_full().min_w_0().flex_none().child(body))
                 })
+                // 悬浮迷你播放器压在右下：末尾留出与它等高的空白，最后几行才能滚到它上方点得到。
+                .when(mini_wanted && !p.pack.poster(), |d| {
+                    d.child(div().flex_none().h(px(76.)))
+                })
                 // 播控台的贴底全宽 dock 会盖住最后一段内容，官方靠 --bottom 留白
                 .when(self.prefs.kind() == Kind::Console, |d| d.pb(px(0.)));
             main = main.child(scroller);
