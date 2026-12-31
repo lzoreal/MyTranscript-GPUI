@@ -302,3 +302,13 @@ export default {
 
 - 示例 Internet Archive 在线接口在当前网络环境不可直连，真实在线链路由需在可访问网络补验；离线嵌入式/单元测试已覆盖。
 - 网易云 / QQ 音乐真实账号扫码登录后的歌单链路仅用公开接口形态与二维码生成验证，需真实账号扫码复核；QQ 曲目在部分落雪源上可能取链超时，需继续观察并在界面给出可切换/重试反馈。
+## 15. nsh 端插件平台实现（2026-01-01）
+
+nsh 端在 `nsh/src/plugins/` 独立重写完整插件平台 TS 层（模块说明见 `nsh/src/plugins/README.md`），与 Rust 协议 / 包格式保持同构：
+
+- **协议与权限**：版本规范化（缺段补全、去掉构建元数据与前导 `v`、上限 20 字符）、`apiVersion` 当前 / 上一大版本兼容窗口、20 项权限目录与高危标记；启用前必须确认全部声明权限，支持逐项授予 / 撤销，撤销后受权调用立即被拒绝，依赖权限的首页插槽停止渲染；同 id 更新保留授权交集并在新增权限时要求重新确认。
+- **本地导入与签名**：无第三方依赖的纯 TS ZIP / raw DEFLATE 解析（对齐 Rust 限额与拒绝规则）、Ed25519 包签名与受信公钥策略、洛雪 `.js` 头元数据包装为 `runtime=quickjs` 的 `compatibility.lx` 清单；支持 `.zip` / manifest JSON / `.js` 三类本地导入；开启强制签名后仅接受带受信签名的 `.zip`。
+- **注册表与迁移**：独立持久化键 `myt.nsh.plugins.v1`（`schemaVersion: 1`，含信任策略）；启动时自动迁移旧 `myt.nsh.state.v1` 的插件数组并同步内置清单；内置 `myt.deep-night-radio`、`myt.world-news`（声明式首页插槽）与 `music-home`（QuickJS + `media.home` 清单）。
+- **运行时与契约**：`PluginRuntime` 接口 + 声明式运行时 + QuickJS 降级实现（不可用时拒绝启用，显示“需 QuickJS 运行时”）；`registerQuickJsRuntime` 提供原生 QuickJS 注入点，`createPluginHostApi(pluginId)` 暴露 `providers.register` / `sources.register` / `authorize`；`providers` 注册表与 `media.home` 契约（账号、二维码登录、歌单、搜索、歌手 / 专辑曲目、歌词、流解析）带权限校验与错误清洗；声明式音源宿主抓取强制 HTTPS / 超时 / 响应上限，`sources.getStream` 统一校验 HTTPS 播放地址。
+- **页面与边界**：Plugins 页重做为列表 + 权限标签（点击切换、高危标注）+ 显式 46×28 开关 + 本地导入及内联错误 + 首次启用权限逐项确认面板 + 本地插件移除确认 + 空态 / 运行时错误；**不建设在线插件市场 / 商店 / 仓库索引 UI**，仅保留本地导入与扩展能力。
+- **测试**：`core.test.ts`（协议 / 清单 / 权限 / 声明式）、`packaging.test.ts`（base64 / inflate / ZIP / Ed25519 / LX）、`platform.test.ts`（生命周期 / 权限流 / 注册表 / 运行时注入 / 声明式抓取 / `media.home` / 签名导入）、`PluginsPage.test.tsx`（导入 JSON / ZIP / LX、权限确认与撤权、移除确认、持久化恢复、旧状态迁移）。
