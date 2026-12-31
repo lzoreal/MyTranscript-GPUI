@@ -49,6 +49,7 @@ internal fun ExRepoUrlEditor(
                     size = 13.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceVariant,
+                    maxLines = 2,
                     modifier = Modifier.weight(1f),
                 )
                 if (repos.size > 1) {
