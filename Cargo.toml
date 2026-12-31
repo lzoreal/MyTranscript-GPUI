@@ -42,7 +42,7 @@ symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac
 ureq = "2.12"
 jiff = "0.2"
 regex = "1"
-rfd = "0.14"
+rfd = "0.18"
 image = { version = "0.25.1", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 raw-window-handle = "0.6"
 
