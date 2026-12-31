@@ -28,6 +28,13 @@ import { PluginsPage } from "./src/pages/Plugins";
 import { AboutPage } from "./src/pages/About";
 import { DesktopHost } from "./src/desktop";
 import { MusicHomePage } from "./src/pages/MusicHome";
+import { AiPage } from "./src/pages/Ai";
+import { TranscriptPage } from "./src/pages/Transcript";
+import { StudyPage } from "./src/pages/Study";
+import { YearEndPage } from "./src/pages/YearEnd";
+import { ShareCardPage } from "./src/pages/ShareCard";
+import { AiSettingsPage } from "./src/pages/AiSettings";
+import { bootstrapAiState } from "./src/ai/state";
 
 const TABS: Array<{ id: TabId; label: string; icon: IconName }> = [
   { id: "home", label: "首页", icon: "home" },
@@ -274,6 +281,12 @@ function MainScreen() {
     if (s === "plugins") return <PluginsPage />;
     if (s === "about") return <AboutPage />;
     if (s === "music") return <MusicHomePage />;
+    if (s === "ai") return <AiPage />;
+    if (s === "transcript") return <TranscriptPage />;
+    if (s === "study") return <StudyPage />;
+    if (s === "year-end") return <YearEndPage />;
+    if (s === "share") return <ShareCardPage />;
+    if (s === "ai-settings") return <AiSettingsPage />;
     const current = tab();
     if (current === "radio") return <RadioPage />;
     if (current === "library") return <LibraryPage />;
@@ -284,6 +297,7 @@ function MainScreen() {
 
 function App() {
   void bootstrap();
+  void bootstrapAiState();
   effect(() => {
     const theme = resolvedTheme();
     const settings = a11y();

@@ -1,0 +1,190 @@
+import { expect, test } from "nsh/test";
+import { fakeTransport } from "./http";
+import {
+  PROVIDERS,
+  chatBody,
+  chatUrl,
+  createHttpChatClient,
+  extractJson,
+  modelsUrl,
+  parseChat,
+  parseModels,
+  provider,
+  resolveModel,
+  validateEndpoint,
+} from "./llm";
+import { askEpisode, askLibrary, parseClock, queryTerms, searchCues, searchLibrary, splitCitations, splitLibraryCitations } from "./ask";
+import { analyzeAds, applyAdEdits, mergeAdRanges, parseAiAds, promoHit, skipAllowed } from "./adscan";
+import { EpisodeAcc, parseAnswer, parseChapters, parseCurrent, parseEpisode, parseQuotes, splitChunks, studyAskContext, askSuggestions } from "./study_ai";
+import { buildMindMap, mindmapMarkdown, mindmapSvg } from "./mindmap";
+import { extractMentions, parseOverview, sampleLines } from "./overview";
+import { applyRule, cycleDays, cycleLen, nextInSameShow, presetRule, ruleMatches, ruleSummary } from "./rules";
+
+test("llm: endpoint policy, urls, headers and bodies per protocol", () => {
+  expect(() => validateEndpoint("https://api.openai.com/v1")).not.toThrow();
+  expect(() => validateEndpoint("http://127.0.0.1:8080/v1")).not.toThrow();
+  expect(() => validateEndpoint("http://example.com/v1")).toThrow();
+  expect(() => validateEndpoint("ftp://x")).toThrow();
+  expect(PROVIDERS.map((p) => p.id)).toContain("claude");
+  expect(provider("gemini")!.proto).toBe("gemini");
+  const openai = provider("openai")!;
+  expect(chatUrl(openai, "https://api.openai.com/v1", "gpt-4o-mini")).toBe("https://api.openai.com/v1/chat/completions");
+  expect(modelsUrl(openai, "https://api.openai.com/v1")).toBe("https://api.openai.com/v1/models");
+  expect(resolveModel(openai, { provider: "openai", endpoint: "", key: "", model: "" })).toBeTruthy();
+  const claude = provider("claude")!;
+  expect(chatUrl(claude, "https://api.anthropic.com", "claude-sonnet-4-5")).toContain("/v1/messages");
+  const gemini = provider("gemini")!;
+  expect(chatUrl(gemini, "https://generativelanguage.googleapis.com", "gemini-2.5-flash")).toContain(":generateContent");
+  const b = chatBody(openai, "m", "sys", "user");
+  expect(b.messages[0].role).toBe("system");
+  expect(chatBody(claude, "m", "s", "u").system).toBe("s");
+  expect(chatBody(gemini, "m", "s", "u").systemInstruction).toBeTruthy();
+});
+
+test("llm: response parsing and fake http client error paths", async () => {
+  const openai = provider("openai")!;
+  const claude = provider("claude")!;
+  const gemini = provider("gemini")!;
+  expect(parseChat(openai, JSON.stringify({ choices: [{ message: { content: " hi " } }] }))).toBe(" hi ");
+  expect(parseChat(claude, JSON.stringify({ content: [{ type: "text", text: "hello" }] }))).toBe("hello");
+  expect(parseChat(gemini, JSON.stringify({ candidates: [{ content: { parts: [{ text: "yo" }] } }] }))).toBe("yo");
+  let chatErr = false;
+  try { parseChat(openai, JSON.stringify({ error: { message: "bad key" } })); } catch { chatErr = true; }
+  expect(chatErr).toBe(true);
+  expect(parseModels(openai, JSON.stringify({ data: [{ id: "m1" }, { id: "m2" }] })).length).toBe(2);
+  expect(parseModels(claude, JSON.stringify({ data: [{ id: "c1", display_name: "Claude" }] }))[0][0]).toBe("c1");
+  expect(parseModels(gemini, JSON.stringify({ models: [{ name: "models/gemini-x" }] }))[0][0]).toBe("gemini-x");
+  expect(extractJson('prefix ```json\n{"a":1}\n```')).toBe('{"a":1}');
+  expect(extractJson("no json")).toBeNull();
+
+  let captured: any = null;
+  const okTransport = fakeTransport(async (req) => {
+    captured = req;
+    if (req.url.endsWith("/models")) return { status: 200, body: JSON.stringify({ data: [{ id: "model-a" }] }) };
+    return { status: 200, body: JSON.stringify({ choices: [{ message: { content: "回答" } }] }) };
+  });
+  const client = createHttpChatClient({ provider: "openai", endpoint: "http://127.0.0.1:1234/v1", key: "sk-test", model: "model-a" }, okTransport);
+  expect(await client.chat("sys", "q")).toBe("回答");
+  expect(captured.url).toBe("http://127.0.0.1:1234/v1/chat/completions");
+  expect(captured.headers.authorization).toBe("Bearer sk-test");
+  expect(JSON.parse(captured.body).model).toBe("model-a");
+  const bad = createHttpChatClient({ provider: "openai", endpoint: "http://127.0.0.1:1234/v1", key: "", model: "m" }, fakeTransport(() => ({ status: 401, body: JSON.stringify({ error: { message: "unauthorized" } }) })));
+  let err = "";
+  try { await bad.chat("s", "u"); } catch (e: any) { err = e.message; }
+  expect(err.length).toBeGreaterThan(0);
+  const badUrl = createHttpChatClient({ provider: "openai", endpoint: "http://remote.example.com/v1", key: "k", model: "m" }, okTransport);
+  let threw = false;
+  try { await badUrl.chat("s", "u"); } catch { threw = true; }
+  expect(threw).toBe(true);
+});
+
+test("ask: terms, hits, citations and library search", () => {
+  const cues: Array<[number, number, string, string]> = [
+    [10, 14, "Night flights shape the sound of the city.", "夜航塑造城市的声音。"],
+    [20, 24, "We talk about late-night radio and memory.", "我们聊深夜电台与记忆。"],
+    [30, 36, "The host shares a story about rain.", "主持人分享雨天故事。"],
+  ];
+  expect(queryTerms("night flight").terms).toContain("night");
+  const hits = searchCues(cues, "night");
+  expect(hits.length).toBeGreaterThan(0);
+  expect(hits[0].start).toBeGreaterThanOrEqual(10);
+  const ask = askEpisode(cues, "为什么夜航重要？");
+  expect(ask.user).toContain("问题：为什么夜航重要？");
+  const parts = splitCitations("Answer [0:20] more [1:05].");
+  expect(parts.map((p) => p[1]).filter((x) => x !== null)).toEqual([20, 65]);
+  expect(splitCitations("plain")).toEqual([["plain", null]]);
+  expect(parseClock("1:05")).toBe(65);
+  expect(parseClock("2:00:00")).toBe(7200);
+
+  const eps = [
+    { id: "e1", show: "节目", title: "夜航", cues },
+    { id: "e2", show: "节目", title: "雨", cues: [[0, 3, "Rain and memory", "雨与记忆"]] as any },
+  ];
+  const lib = searchLibrary(eps, "memory", 5);
+  expect(lib.length).toBeGreaterThan(0);
+  const askLib = askLibrary(eps, "记忆");
+  expect(askLib.hits.length).toBeGreaterThan(0);
+  const sp = splitLibraryCitations("结论 [Show·夜航 0:20].");
+  const cite = sp.find((p) => p[1] !== null)![1]!;
+  expect(cite[0]).toContain("夜航");
+  expect(cite[1]).toBe(20);
+});
+
+test("adscan: heuristics merge edits and AI span parsing", () => {
+  expect(promoHit("感谢收听，欢迎关注我们")).toBe(true);
+  expect(skipAllowed("ads", "ad")).toBe(true);
+  expect(skipAllowed("ads", "promo")).toBe(false);
+  expect(skipAllowed("off", "ad")).toBe(false);
+  const ranges = analyzeAds([
+    [0, 10, "Welcome to the show."],
+    [10, 20, "本期节目由某某品牌独家赞助播出，使用优惠码可享受折扣。"],
+    [20, 80, "Main content about systems."],
+    [80, 110, "感谢收听，欢迎关注我们的公众号。下期再见。"],
+  ]);
+  expect(ranges.length).toBeGreaterThan(0);
+  expect(ranges.every((r) => r.end > r.start)).toBe(true);
+  const merged = mergeAdRanges(ranges, [{ start: 40, end: 50, tag: "ad", why: "ai", strong: false, ai: true }]);
+  expect(merged.length).toBeGreaterThan(0);
+  const edited = applyAdEdits(ranges, [[ranges[0].start, ranges[0].end]], []);
+  expect(edited.some((r) => r.start === ranges[0].start)).toBe(false);
+  const ai = parseAiAds('{"ads":[{"start":"0:10","end":"0:20","label":"赞助"}]}', 120);
+  expect(ai.length).toBe(1);
+  expect(ai[0].tag).toBe("ad");
+  let adsErr = "";
+  try { parseAiAds("not json", 120); } catch (e: any) { adsErr = e.message; }
+  expect(adsErr.length).toBeGreaterThan(0);
+});
+
+test("study_ai: tolerant parsers, accumulator and chunking", () => {
+  expect(splitChunks(["a", "b", "c", "d"], 2)).toEqual(["a\nb", "c\nd"]);
+  const cur = parseCurrent('{"translation":"译文","vocabulary":[{"word":"flight","phonetic":"/flaɪt/","meaning":"航班","example":"Night flight","example_zh":"夜航"}]}');
+  expect(cur.translation).toBe("译文");
+  expect(cur.vocabulary.length).toBeGreaterThan(0);
+  const ep = parseEpisode('{"topics":[{"title":"开场","start":"0:10","end":"1:00","summary":"介绍"}],"ads":[{"start":"2:00","end":"2:30","label":"广告"}],"hard":[],"phrases":[],"grammar":[]}');
+  expect(ep.topics[0].start).toBe(10);
+  expect(ep.ads[0].end).toBe(150);
+  const ans = parseAnswer('{"answer":"因为[[3]]和[[10]]","cites":[3,10]}');
+  expect(ans.cites).toEqual([3, 10]);
+  const acc = new EpisodeAcc();
+  acc.push(parseEpisode('{"topics":[{"title":"开场","start":"0:00","end":"0:30","summary":"s"}],"ads":[{"start":"1:00","end":"1:30","label":"赞助"}],"hard":[],"phrases":[],"grammar":[]}'));
+  expect(acc.topics.length).toBe(1);
+  expect(acc.ads.length).toBe(1);
+  expect(acc.finish().topics[0].title).toBe("开场");
+  const ch = parseChapters('{"chapters":[{"cue":1,"title":"Start","summary":"s"}]}', 0, 5, 6);
+  expect(ch[0].ci).toBe(1);
+  const q = parseQuotes('{"quotes":[{"cue":2,"reason":"好"}]}', 0, 5, 6);
+  expect(q[0].ci).toBe(2);
+  const ctx = studyAskContext([{ t: 0, text: "hello world" }, { t: 5, text: "second line" }], "world");
+  expect(ctx.text).toContain("hello world");
+  expect(askSuggestions("flight").length).toBeGreaterThan(0);
+});
+
+test("overview + mindmap + rules pure logic", () => {
+  const sampled = sampleLines([[0, "a"], [10, "b"], [20, "c"]], 2);
+  expect(sampled.length).toBe(2);
+  const overview = parseOverview('{"one_line":"一句话总结","points":[{"at":"1:05","text":"重点"}],"mentions":[{"kind":"书","name":"《夜航》"}]}');
+  expect(overview.one_line).toBe("一句话总结");
+  expect(overview.points[0].at).toBe(65);
+  expect(overview.mentions[0].name).toContain("夜航");
+  expect(extractMentions("推荐《夜航》和播客「声动早咖啡」").length).toBeGreaterThan(0);
+
+  const map = buildMindMap("夜航", [[0, "开篇"], [60, "夜航"], [120, "尾声"]], [[0, "开篇介绍"], [65, "城市声音"], [125, "总结"]].map(([t, text]) => [t as number, text as string]));
+  expect(map.branches.length).toBeGreaterThan(0);
+  expect(mindmapMarkdown(map)).toContain("# 夜航");
+  expect(mindmapSvg(map)).toContain("<svg");
+  expect(mindmapSvg(map)).toContain("</svg>");
+
+  const rule = presetRule(1, "默认");
+  expect(ruleSummary(rule).length).toBeGreaterThan(0);
+  const oldDays = rule.days;
+  cycleDays(rule);
+  expect(rule.days).not.toBe(oldDays);
+  cycleLen(rule);
+  expect(rule.max_min).toBeGreaterThan(0);
+  const matchRule = presetRule(2, "匹配");
+  const ctx = { today: [2026, 1, 1] as [number, number, number], progress: { e1: 0.5 }, favorites: new Set<string>(), downloaded: new Set<string>(), indexed: new Set<string>(), subscribed_shows: new Set<string>() };
+  const ep = { id: "e1", slug: "show", title: "夜航", desc: "城市", seconds: 1800, stamp: [2025, 12, 30] as [number, number, number], audio_url: "https://example.com/a.mp3" };
+  expect(ruleMatches(matchRule, ep, ctx)).toBe(true);
+  expect(applyRule(matchRule, [ep, { ...ep, id: "e2" }], ctx).length).toBe(2);
+  expect(nextInSameShow([{ ...ep, id: "e1" }, { ...ep, id: "e2" }], "e1")!.id).toBe("e2");
+});

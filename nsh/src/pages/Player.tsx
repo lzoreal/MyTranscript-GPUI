@@ -4,6 +4,7 @@ import {
   favorites,
   goBack,
   nextTrack,
+  openScreen,
   playback,
   playDemo,
   playFromQueue,
@@ -27,6 +28,7 @@ import { alpha } from "../theme/color";
 import type { ResolvedTheme } from "../theme/types";
 import { Chip, Cover, Icon, IconButton, ScreenHeader, Txt, formatBitrate, formatTime, pressMotion } from "../ui";
 import type { IconName } from "../ui";
+import { captureLineExcerpt } from "../ai/state";
 
 function statusLabel(status: string, isLive: boolean): string {
   switch (status) {
@@ -368,6 +370,12 @@ function TranscriptView(props: { r: ResolvedTheme; t: Track }) {
     }
     return (
       <View style={{ gap: 6 }}>
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", paddingBottom: 4 }}>
+          <Chip label="AI 助手" testID="transcript-open-ai" onPress={() => openScreen("ai")} />
+          <Chip label="摘录本" testID="transcript-open-study" onPress={() => openScreen("study")} />
+          <Chip label="转写导出" testID="transcript-open-transcript" onPress={() => openScreen("transcript")} />
+          <Chip label="分享卡片" testID="transcript-open-share" onPress={() => openScreen("share")} />
+        </View>
         {lines.map((line, i) => {
           const isActive = i === active;
           return (
@@ -400,6 +408,17 @@ function TranscriptView(props: { r: ResolvedTheme; t: Track }) {
                   {line.text}
                 </Txt>
               </View>
+              {props.t.id === "demo:night-flight" ? (
+                <View
+                  role="button"
+                  accessibilityLabel="摘录这一句"
+                  testID={`transcript-excerpt-${i}`}
+                  onPress={() => captureLineExcerpt(i)}
+                  style={{ alignSelf: "flex-start", height: 26, paddingHorizontal: 10, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center" }}
+                >
+                  <Txt size={11.5} weight={600} tone="muted">摘录</Txt>
+                </View>
+              ) : null}
             </View>
           );
         })}
