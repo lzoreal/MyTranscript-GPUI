@@ -644,7 +644,10 @@ impl AppState {
                                         m.lyrics_seq
                                     };
                                     this.start_episode(&ep);
-                                    this.open_player(cx);
+                                    // 音乐没有文字稿：直接打开通用媒体播放覆盖层（封面/歌词/运输键），
+                                    // 收起后回到媒体页，而不是落进只读阅读页的「无文字稿」空态。
+                                    *this.ui.page_mut() = crate::app::Page::Audio;
+                                    *this.ui.player_open_mut() = true;
                                     this.music_fetch_lyrics(track, seq, cx);
                                 }
                                 Err(e) => {
