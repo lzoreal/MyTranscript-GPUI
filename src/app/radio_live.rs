@@ -84,6 +84,16 @@ impl AppState {
         let _ = cx;
     }
 
+    /// 电台全屏：真正收起播放器。全屏电台页挂在 `Page::Reader` 的整屏阅读器上，
+    /// 只清 `player_open` 不会让它消失——还要退回电台列表（迷你播放器留在底部继续播）。
+    pub fn collapse_live(&mut self, cx: &mut Context<Self>) {
+        *self.ui.player_open_mut() = false;
+        if self.ui.page() == Page::Reader {
+            self.go(Page::Radio, cx);
+        }
+        cx.notify();
+    }
+
     /// 电台列表点卡片：按台对象起播（带备选线路、在播元数据、节目单）。
     pub fn tune_station_obj(&mut self, station: &Station, cx: &mut Context<Self>) {
         let urls = station.playable_urls();

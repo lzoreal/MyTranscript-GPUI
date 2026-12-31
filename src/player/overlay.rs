@@ -61,7 +61,7 @@ impl AppState {
             return self.player_overlay_music(p, &ep, cx);
         }
         if self.library.live() {
-            return self.live_overlay(p, cx);
+            return self.live_overlay(p, window, cx);
         }
         if let Some(sk) = p.skeleton {
             match sk.player {
@@ -452,6 +452,11 @@ impl AppState {
                                 el.child(ui::tracked(" · 缓冲中"))
                             })
                             .child(clock(duration - self.library.elapsed())),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(self.volume_inline(p, cx, "pv-vol", 84., false)),
                     ),
             )
             .child(

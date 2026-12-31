@@ -873,6 +873,12 @@ impl AppState {
                             .text_size(crate::ui::fs(11.))
                             .text_color(p.dim)
                             .child(clock(duration)),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .ml(px(4.))
+                            .child(self.volume_inline(p, cx, "rdx-vol", 84., false)),
                     ),
             )
             .child(
@@ -902,10 +908,12 @@ impl AppState {
                         div()
                             .flex()
                             .flex_col()
+                            .flex_1()
                             .min_w_0()
                             .gap(px(3.))
                             .child(
                                 div()
+                                    .truncate()
                                     .text_size(crate::ui::fs(15.))
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .text_color(p.ink)
@@ -915,6 +923,7 @@ impl AppState {
                             )
                             .child(
                                 div()
+                                    .truncate()
                                     .text_size(crate::ui::fs(10.))
                                     .text_color(p.dim)
                                     .whitespace_nowrap()
@@ -937,7 +946,6 @@ impl AppState {
                                     }),
                             ),
                     )
-                    .child(div().flex_1())
                     .child(
                         // 真壳底部条顺序：‹ / −15″ / 播放 / +30″ / › / 分隔 / 逐词 / 1× / EN / 摘录 / ⋯
                         div()

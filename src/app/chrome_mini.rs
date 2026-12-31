@@ -190,6 +190,7 @@ impl AppState {
                                 },
                             ))),
                     )
+                    .child(self.mini_mute(p, cx, "mini-console"))
                     .child(
                         div()
                             .w(px(357.))
@@ -413,6 +414,7 @@ impl AppState {
                                         },
                                     ))),
                             )
+                            .child(self.mini_mute(p, cx, "mini-surv"))
                             .child(
                                 div()
                                     .flex_none()
@@ -604,12 +606,14 @@ impl AppState {
                             .min_w_0()
                             .child(
                                 div()
+                                    .truncate()
                                     .text_size(crate::ui::fs(11.))
                                     .text_color(p.muted)
                                     .child(ui::tracked(&ep.show.to_uppercase())),
                             )
                             .child(
                                 div()
+                                    .truncate()
                                     .font_family(p.font())
                                     .text_size(crate::ui::fs(12.5))
                                     .text_color(p.ink)
@@ -617,6 +621,7 @@ impl AppState {
                                     .child(title_line.clone()),
                             ),
                     )
+                    .child(self.mini_mute(p, cx, "mini-pill"))
                     .child(
                         play_btn
                             .child(icons::icon(

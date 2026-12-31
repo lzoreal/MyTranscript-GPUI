@@ -28,6 +28,7 @@ mod speakers;
 mod studysheet;
 mod transcript_archetype;
 mod typesheet;
+mod volume;
 mod vrows;
 pub(crate) mod wallpaper;
 mod wordpanel;

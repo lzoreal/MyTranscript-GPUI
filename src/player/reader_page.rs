@@ -1046,6 +1046,12 @@ impl AppState {
             .child(div().flex_1())
             .child(
                 div()
+                    .flex_none()
+                    .mr(px(4.))
+                    .child(self.volume_inline(p, cx, "rb-vol", 88., false)),
+            )
+            .child(
+                div()
                     .id("rb-collapse")
                     .relative()
                     .size(px(34.))

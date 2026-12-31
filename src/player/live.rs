@@ -1,14 +1,19 @@
 //! 播放器覆盖层、底部浮层、单集页。
-use crate::app::{AppState, Page};
+use crate::app::AppState;
 use crate::feed;
 use crate::icons;
 use crate::player::*;
 use crate::theme::Palette;
 use crate::ui::{self};
-use gpui::{Context, Div, div, px};
+use gpui::{Context, Div, Window, div, px};
 impl AppState {
     /// 电台直播时的播放器：台标 / 在播歌曲封面、在播元数据、节目单、歌词与线路切换。
-    pub(crate) fn live_overlay(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn live_overlay(
+        &mut self,
+        p: &Palette,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let name = if self.library.live_name().is_empty() {
             "电台".to_string()
         } else {
@@ -140,8 +145,7 @@ impl AppState {
                     ))
                     .child("电台")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        *this.ui.player_open_mut() = false;
-                        this.go(Page::Radio, cx);
+                        this.collapse_live(cx);
                     })),
             )
             .child(
@@ -157,7 +161,20 @@ impl AppState {
                             .child(ui::tracked("NOW PLAYING")),
                     ),
             )
-            .child(chip("LIVE", p.status(), p.status().opacity(0.14)));
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(chip("LIVE", p.status(), p.status().opacity(0.14)))
+                    .child(self.win_ctl_app(
+                        p,
+                        ("lv-win-mini", "lv-win-min", "lv-win-max", "lv-win-close"),
+                        false,
+                        window,
+                        cx,
+                    )),
+            );
 
         // 电平条跟着播放状态动：每 250ms 重绘一次，相位来自已播秒数
         let phase = (self.library.elapsed() * 4.) as usize;
@@ -208,8 +225,7 @@ impl AppState {
                 ui::pill_button(self.rt.motion(), p, "收起播放器", false)
                     .id("live-close")
                     .on_click(cx.listener(|this, _, _, cx| {
-                        *this.ui.player_open_mut() = false;
-                        cx.notify();
+                        this.collapse_live(cx);
                     })),
             );
         if route_total > 1 {
@@ -230,6 +246,7 @@ impl AppState {
                 })),
             );
         }
+        controls = controls.child(self.volume_inline(p, cx, "live-vol", 96., true));
 
         // 歌词窗：同步歌词按播放位置高亮当前行；支持换一版与手动搜索歌词
         let has_song = now.as_ref().is_some_and(|n| !n.title.trim().is_empty());
@@ -612,6 +629,8 @@ impl AppState {
                     .child(
                         div()
                             .font_family(p.font())
+                            .max_w(px(760.))
+                            .truncate()
                             .text_size(crate::ui::fs(if heading.chars().count() > 22 {
                                 26.
                             } else {
@@ -621,6 +640,8 @@ impl AppState {
                     )
                     .child(
                         div()
+                            .max_w(px(760.))
+                            .truncate()
                             .text_size(crate::ui::fs(12.))
                             .text_color(p.muted)
                             .child(subtitle),
@@ -645,6 +666,7 @@ impl AppState {
             .top_0()
             .left_0()
             .size_full()
+            .occlude()
             .flex()
             .flex_col()
             .bg(p.bg)
