@@ -249,7 +249,7 @@ impl AppState {
 
     pub(in crate::pages) fn page_audio(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         self.music_ensure_loaded(cx);
-        if !self.ui.audio().music.plugin_id.is_empty() {
+        if !self.ui.audio().music.provider_id.is_empty() {
             return self.page_music_home(p, cx);
         }
         self.audio_ensure_plugins();

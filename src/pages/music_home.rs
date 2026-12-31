@@ -6,13 +6,13 @@ use gpui::*;
 use crate::app::AppState;
 use crate::form::Field;
 use crate::motion::Motion;
-use crate::services::music_home::{MusicPlaylist, MusicTrack};
+use crate::services::media::{MediaPlaylist, MediaTrack};
 use crate::theme::Palette;
 use crate::ui;
 
 fn track_row(
     p: &Palette,
-    tr: &MusicTrack,
+    tr: &MediaTrack,
     idx: usize,
     row_id: String,
     playing: bool,
@@ -147,14 +147,13 @@ impl AppState {
                 .map(|a| a.nickname.clone())
                 .filter(|n| !n.is_empty())
                 .unwrap_or_else(|| provider_label.to_string());
-            account_row = account_row
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(p.ink)
-                        .child(nick),
-                );
+            account_row = account_row.child(
+                div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(p.ink)
+                    .child(nick),
+            );
             if st.provider != "archive" {
                 account_row = account_row.child(
                     div().flex_1().child(
@@ -445,7 +444,7 @@ impl AppState {
     fn music_playlist_row(
         &mut self,
         p: &Palette,
-        pl: &MusicPlaylist,
+        pl: &MediaPlaylist,
         i: usize,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {

@@ -4,28 +4,29 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use gpui::Context;
-use serde_json::json;
 
 use crate::app::AppState;
-use crate::services::music_home as mh;
+use crate::services::media as md;
 
 impl AppState {
     pub fn music_ensure_loaded(&mut self, cx: &mut Context<Self>) {
-        let plugin = mh::music_plugins().into_iter().next();
-        let Some(plugin) = plugin else {
+        md::ensure_installed();
+        let media_provider = md::provider();
+        if !media_provider.available() {
             let m = &mut self.ui.audio_mut().music;
             m.loaded = true;
-            m.plugin_id.clear();
+            m.provider_id.clear();
             return;
-        };
+        }
+        let provider_id = media_provider.id().to_string();
         {
             let m = &mut self.ui.audio_mut().music;
-            if m.loaded && m.plugin_id == plugin.id {
+            if m.loaded && m.provider_id == provider_id {
                 return;
             }
             *m = Default::default();
             m.loaded = true;
-            m.plugin_id = plugin.id.clone();
+            m.provider_id = provider_id;
             m.provider = "netease".into();
         }
         cx.spawn(async move |this, cx| {
@@ -38,8 +39,8 @@ impl AppState {
     }
 
     pub fn music_refresh_home(&mut self, cx: &mut Context<Self>) {
-        let plugin_id = self.ui.audio().music.plugin_id.clone();
-        if plugin_id.is_empty() {
+        let provider_id = self.ui.audio().music.provider_id.clone();
+        if provider_id.is_empty() {
             return;
         }
         let provider = {
@@ -62,25 +63,17 @@ impl AppState {
         cx.notify();
         // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<
-            Result<(Vec<mh::MusicAccount>, Option<Vec<mh::MusicPlaylist>>), String>,
+            Result<(Vec<md::MediaAccount>, Option<Vec<md::MediaPlaylist>>), String>,
         >();
-        let pid = plugin_id.clone();
         let prov = provider.clone();
         std::thread::spawn(move || {
             let res =
-                (|| -> Result<(Vec<mh::MusicAccount>, Option<Vec<mh::MusicPlaylist>>), String> {
-                    let acc_val = mh::invoke_music(&pid, "media.home.accounts", json!({}))?;
-                    let accounts = mh::parse_accounts(&acc_val);
+                (|| -> Result<(Vec<md::MediaAccount>, Option<Vec<md::MediaPlaylist>>), String> {
+                    let media_provider = md::provider();
+                    let accounts = media_provider.accounts()?;
                     let logged = accounts.iter().any(|a| a.provider == prov && a.logged_in);
                     let playlists = if logged {
-                        match mh::invoke_music(
-                            &pid,
-                            "media.home.playlists",
-                            json!({ "provider": prov }),
-                        ) {
-                            Ok(v) => Some(mh::parse_playlists(&v)),
-                            Err(e) => return Err(e),
-                        }
+                        Some(media_provider.playlists(&prov)?)
                     } else {
                         None
                     };
@@ -171,8 +164,8 @@ impl AppState {
     }
 
     pub fn music_start_login(&mut self, cx: &mut Context<Self>) {
-        let plugin_id = self.ui.audio().music.plugin_id.clone();
-        if plugin_id.is_empty() {
+        let provider_id = self.ui.audio().music.provider_id.clone();
+        if provider_id.is_empty() {
             self.toast("请先安装并启用音乐首页插件", cx);
             return;
         }
@@ -189,8 +182,8 @@ impl AppState {
     }
 
     fn music_request_qr(&mut self, seq: u64, status: &str, cx: &mut Context<Self>) {
-        let plugin_id = self.ui.audio().music.plugin_id.clone();
-        if plugin_id.is_empty() {
+        let provider_id = self.ui.audio().music.provider_id.clone();
+        if provider_id.is_empty() {
             return;
         }
         let provider = self.ui.audio().music.provider.clone();
@@ -203,15 +196,12 @@ impl AppState {
         }
         cx.notify();
         // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
-        let (tx, rx) = mpsc::channel::<Result<mh::LoginQr, String>>();
-        let pid = plugin_id.clone();
+        let (tx, rx) = mpsc::channel::<Result<md::MediaQr, String>>();
         let prov = provider.clone();
         std::thread::spawn(move || {
             let res = (|| {
-                let value =
-                    mh::invoke_music(&pid, "media.home.loginQr", json!({ "provider": prov }))?;
-                let mut qr = mh::parse_qr(&value);
-                qr.image = mh::load_qr_image(&qr);
+                let mut qr = md::provider().login_qr(&prov)?;
+                qr.image = md::load_qr_image(&qr);
                 if qr.image.is_none() {
                     return Err("二维码图片加载失败".into());
                 }
@@ -273,7 +263,6 @@ impl AppState {
     }
 
     fn music_poll_login(&mut self, seq: u64, cx: &mut Context<Self>) {
-        let plugin_id = self.ui.audio().music.plugin_id.clone();
         let provider = self.ui.audio().music.provider.clone();
         let key = self
             .ui
@@ -284,17 +273,13 @@ impl AppState {
             .map(|q| q.key.clone())
             .unwrap_or_default();
         // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
-        let (tx, rx) = mpsc::channel::<Result<mh::LoginPoll, String>>();
+        let (tx, rx) = mpsc::channel::<Result<md::MediaPoll, String>>();
         std::thread::spawn(move || {
             let mut failures = 0u8;
+            let media_provider = md::provider();
             for _ in 0..80 {
                 std::thread::sleep(Duration::from_millis(2200));
-                let mut params = json!({ "provider": provider });
-                if !key.is_empty() {
-                    params["key"] = json!(key);
-                }
-                let res = mh::invoke_music(&plugin_id, "media.home.loginPoll", params)
-                    .map(|v| mh::parse_poll(&v));
+                let res = media_provider.login_poll(&provider, &key);
                 match res {
                     Ok(poll) => {
                         failures = 0;
@@ -313,7 +298,7 @@ impl AppState {
                             let _ = tx.send(Err(e));
                             break;
                         }
-                        let _ = tx.send(Ok(mh::LoginPoll {
+                        let _ = tx.send(Ok(md::MediaPoll {
                             state: "retry".into(),
                             message: "网络波动，正在重试…".into(),
                             account: None,
@@ -426,20 +411,15 @@ impl AppState {
     }
 
     pub fn music_logout(&mut self, cx: &mut Context<Self>) {
-        let plugin_id = self.ui.audio().music.plugin_id.clone();
+        let provider_id = self.ui.audio().music.provider_id.clone();
         let provider = self.ui.audio().music.provider.clone();
-        if plugin_id.is_empty() {
+        if provider_id.is_empty() {
             return;
         }
         // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<Result<(), String>>();
         std::thread::spawn(move || {
-            let res = mh::invoke_music(
-                &plugin_id,
-                "media.home.logout",
-                json!({ "provider": provider }),
-            )
-            .map(|_| ());
+            let res = md::provider().logout(&provider);
             let _ = tx.send(res);
         });
         cx.spawn(async move |this, cx| {
@@ -475,8 +455,10 @@ impl AppState {
         .detach();
     }
 
-    pub fn music_open_playlist(&mut self, playlist: mh::MusicPlaylist, cx: &mut Context<Self>) {
-        let plugin_id = self.ui.audio().music.plugin_id.clone();
+    pub fn music_open_playlist(&mut self, playlist: md::MediaPlaylist, cx: &mut Context<Self>) {
+        if self.ui.audio().music.provider_id.is_empty() {
+            return;
+        }
         let seq = {
             let m = &mut self.ui.audio_mut().music;
             m.tracks_seq = m.tracks_seq.wrapping_add(1);
@@ -488,16 +470,11 @@ impl AppState {
         };
         cx.notify();
         // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
-        let (tx, rx) = mpsc::channel::<Result<Vec<mh::MusicTrack>, String>>();
+        let (tx, rx) = mpsc::channel::<Result<Vec<md::MediaTrack>, String>>();
         let provider = playlist.provider.clone();
         let id = playlist.id.clone();
         std::thread::spawn(move || {
-            let res = mh::invoke_music(
-                &plugin_id,
-                "media.home.playlistTracks",
-                json!({ "provider": provider, "id": id }),
-            )
-            .map(|v| mh::parse_tracks(&v));
+            let res = md::provider().playlist_tracks(&provider, &id);
             let _ = tx.send(res);
         });
         cx.spawn(async move |this, cx| {
@@ -547,8 +524,8 @@ impl AppState {
     }
 
     pub fn music_search(&mut self, cx: &mut Context<Self>) {
-        let plugin_id = self.ui.audio().music.plugin_id.clone();
-        if plugin_id.is_empty() {
+        let provider_id = self.ui.audio().music.provider_id.clone();
+        if provider_id.is_empty() {
             return;
         }
         let provider = self.ui.audio().music.provider.clone();
@@ -575,14 +552,9 @@ impl AppState {
         }
         cx.notify();
         // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
-        let (tx, rx) = mpsc::channel::<Result<Vec<mh::MusicTrack>, String>>();
+        let (tx, rx) = mpsc::channel::<Result<Vec<md::MediaTrack>, String>>();
         std::thread::spawn(move || {
-            let res = mh::invoke_music(
-                &plugin_id,
-                "media.home.search",
-                json!({ "provider": provider, "query": query }),
-            )
-            .map(|v| mh::parse_tracks(&v));
+            let res = md::provider().search(&provider, &query);
             let _ = tx.send(res);
         });
         cx.spawn(async move |this, cx| {
@@ -627,11 +599,13 @@ impl AppState {
         .detach();
     }
 
-    pub fn music_play_track(&mut self, track: mh::MusicTrack, cx: &mut Context<Self>) {
+    pub fn music_play_track(&mut self, track: md::MediaTrack, cx: &mut Context<Self>) {
         if self.ui.audio().music.playing_id.as_deref() == Some(track.id.as_str()) {
             return;
         }
-        let plugin_id = self.ui.audio().music.plugin_id.clone();
+        if self.ui.audio().music.provider_id.is_empty() {
+            return;
+        }
         {
             let m = &mut self.ui.audio_mut().music;
             m.playing_id = Some(track.id.clone());
@@ -639,10 +613,12 @@ impl AppState {
         }
         cx.notify();
         // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
-        let (tx, rx) = mpsc::channel::<Result<(mh::MusicTrack, String), String>>();
+        let (tx, rx) = mpsc::channel::<Result<(md::MediaTrack, String), String>>();
         let t = track.clone();
         std::thread::spawn(move || {
-            let res = mh::resolve_stream(&t).map(|(_lx, url)| (t.clone(), url));
+            let res = md::provider()
+                .resolve_stream(&t)
+                .map(|(_provider, url)| (t.clone(), url));
             let _ = tx.send(res);
         });
         cx.spawn(async move |this, cx| {
@@ -655,7 +631,7 @@ impl AppState {
                         let _ = this.update(cx, |this, cx| {
                             match res {
                                 Ok((track, url)) => {
-                                    let ep = mh::episode_for_track(&track, &url);
+                                    let ep = md::episode_for_track(&track, &url);
                                     let ep_id = ep.id.clone();
                                     let seq = {
                                         let m = &mut this.ui.audio_mut().music;
@@ -669,7 +645,7 @@ impl AppState {
                                     };
                                     this.start_episode(&ep);
                                     this.open_player(cx);
-                                    this.music_fetch_lyrics(plugin_id, track, seq, cx);
+                                    this.music_fetch_lyrics(track, seq, cx);
                                 }
                                 Err(e) => {
                                     {
@@ -702,18 +678,13 @@ impl AppState {
         .detach();
     }
 
-    fn music_fetch_lyrics(
-        &mut self,
-        plugin_id: String,
-        track: mh::MusicTrack,
-        seq: u64,
-        cx: &mut Context<Self>,
-    ) {
+    fn music_fetch_lyrics(&mut self, track: md::MediaTrack, seq: u64, cx: &mut Context<Self>) {
         // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<Result<Vec<mt_core::lyrics::LyricLine>, String>>();
         std::thread::spawn(move || {
-            let res =
-                mh::fetch_lyrics(&plugin_id, &track).map(|raw| mt_core::lyrics::parse_lrc(&raw));
+            let res = md::provider()
+                .lyrics(&track)
+                .map(|raw| mt_core::lyrics::parse_lrc(&raw));
             let _ = tx.send(res);
         });
         cx.spawn(async move |this, cx| {

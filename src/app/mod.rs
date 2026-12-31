@@ -160,6 +160,9 @@ impl AppState {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let __t = std::time::Instant::now();
         T0.set(__t).ok();
+        crate::services::media::install_provider(
+            crate::services::plugin_media::PluginMediaProvider,
+        );
         crate::log::boot("new_enter");
         let catalog = data::load();
         crate::log_debug!("boot", "catalog {:?}", __t.elapsed());
