@@ -16,6 +16,7 @@ use crate::theme::Palette;
 mod geom;
 mod ime;
 mod input;
+mod keys;
 mod text;
 
 /// 上一帧是否已把输入框的 handler 交给平台（只给日志去抖用：挂上/摘掉各打一行）。
@@ -92,6 +93,8 @@ pub enum Field {
     GroupName,
     /// 音源页搜索框（搜索插件化音乐 / 有声书）
     AudioQ,
+    /// 搜索页（统一检索台）的关键词输入框
+    SearchQ,
     /// 结构化主题编辑器字段（下标对应 `mt_core::theme::THEME_EDIT_FIELDS`）。
     ThemeField(u8),
 }
@@ -137,6 +140,7 @@ impl Field {
             Field::RuleName => "rule_name",
             Field::GroupName => "group_name",
             Field::AudioQ => "audio_q",
+            Field::SearchQ => "search_q",
             Field::ThemeField(i) => mt_core::theme::THEME_EDIT_FIELDS
                 .get(i as usize)
                 .map(|f| f.path)
@@ -183,6 +187,7 @@ impl Field {
             Field::RuleName => "例如：通勤精选",
             Field::GroupName => "例如：必听节目",
             Field::AudioQ => "搜索音乐或有声书…",
+            Field::SearchQ => "在我的播客、单集中搜索…",
             Field::ThemeField(i) => mt_core::theme::THEME_EDIT_FIELDS
                 .get(i as usize)
                 .map(|f| f.placeholder)
@@ -212,6 +217,7 @@ impl Field {
                 | Field::RuleName
                 | Field::GroupName
                 | Field::AudioQ
+                | Field::SearchQ
         )
     }
 
@@ -273,6 +279,7 @@ impl Field {
             Field::RuleName,
             Field::GroupName,
             Field::AudioQ,
+            Field::SearchQ,
         ]
         .into_iter()
         .find(|f| f.key() == key)
@@ -353,6 +360,7 @@ impl AppState {
             Field::RuleName => self.ui.rule_draft(),
             Field::GroupName => self.ui.group_draft(),
             Field::AudioQ => &self.ui.audio().query,
+            Field::SearchQ => self.ui.query(),
             Field::ThemeField(i) => self.ui.theme_field(i as usize),
         }
     }
@@ -397,6 +405,7 @@ impl AppState {
             Field::RuleName => self.ui.rule_draft_mut(),
             Field::GroupName => self.ui.group_draft_mut(),
             Field::AudioQ => &mut self.ui.audio_mut().query,
+            Field::SearchQ => self.ui.query_mut(),
             Field::ThemeField(i) => self.ui.theme_field_mut(i as usize),
         }
     }

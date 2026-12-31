@@ -1,7 +1,7 @@
 //! 首页五种形态：原型 / 苹果 / Spotify / 报纸 / 播控台，按主题包分派。
 
 use super::super::*;
-use crate::app::{AppState, Page, short};
+use crate::app::{AppState, short};
 use crate::data::duration_label;
 use crate::icons;
 use crate::theme::Palette;
@@ -14,83 +14,86 @@ impl AppState {
         let episodes = self.library.episodes().clone();
         let subscribed = self.library.subscribed().clone();
 
-        let mast = div()
-            .flex()
-            .items_end()
-            .justify_between()
-            .gap(px(24.))
-            .pt(px(4.))
-            .pb(px(9.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .child(ui::eyebrow(p, "PERSONAL PODCAST LEDGER · 12月12日星期六"))
-                    .child(
-                        div()
-                            .mt(px(2.))
-                            .font_family(p.font())
-                            .text_size(crate::ui::fs(46.))
-                            .child("Listen. Read."),
-                    )
-                    .child(
-                        div()
-                            .id("news-search")
-                            .flex()
-                            .items_center()
-                            .gap(px(10.))
-                            .w(px(340.))
-                            .mt(px(12.))
-                            .pb(px(6.))
-                            .border_b_1()
-                            .border_color(p.ink)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| this.go(Page::Search, cx)))
-                            .child(icons::icon("search", 14., p.accent))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .text_size(crate::ui::fs(15.))
-                                    .font_family(p.font())
-                                    .text_color(p.muted)
-                                    .child("在播客和单集里搜索…"),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_end()
-                    .w(px(240.))
-                    .flex_shrink_1()
-                    .pb(px(4.))
-                    .child(
-                        div()
-                            .text_size(crate::ui::fs(10.5))
-                            .text_color(p.muted)
-                            .child(ui::tracked("今日编辑选择")),
-                    )
-                    .child(
-                        div()
-                            .mt(px(6.))
-                            .flex()
-                            .items_end()
-                            .gap(px(6.))
-                            .text_size(crate::ui::fs(11.))
-                            .text_color(p.muted)
-                            .child("你的订阅")
-                            .child(
-                                div()
-                                    .font_family(p.font())
-                                    .text_size(crate::ui::fs(24.))
-                                    .text_color(p.accent)
-                                    .child(format!("{}", subscribed.len())),
-                            )
-                            .child("个节目"),
-                    ),
-            );
+        let mast =
+            div()
+                .flex()
+                .items_end()
+                .justify_between()
+                .gap(px(24.))
+                .pt(px(4.))
+                .pb(px(9.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .child(ui::eyebrow(p, "PERSONAL PODCAST LEDGER · 12月12日星期六"))
+                        .child(
+                            div()
+                                .mt(px(2.))
+                                .font_family(p.font())
+                                .text_size(crate::ui::fs(46.))
+                                .child("Listen. Read."),
+                        )
+                        .child(
+                            div()
+                                .id("news-search")
+                                .flex()
+                                .items_center()
+                                .gap(px(10.))
+                                .w(px(340.))
+                                .mt(px(12.))
+                                .pb(px(6.))
+                                .border_b_1()
+                                .border_color(p.ink)
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_search_blank(window, cx)
+                                }))
+                                .child(icons::icon("search", 14., p.accent))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .text_size(crate::ui::fs(15.))
+                                        .font_family(p.font())
+                                        .text_color(p.muted)
+                                        .child("在播客和单集里搜索…"),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_end()
+                        .w(px(240.))
+                        .flex_shrink_1()
+                        .pb(px(4.))
+                        .child(
+                            div()
+                                .text_size(crate::ui::fs(10.5))
+                                .text_color(p.muted)
+                                .child(ui::tracked("今日编辑选择")),
+                        )
+                        .child(
+                            div()
+                                .mt(px(6.))
+                                .flex()
+                                .items_end()
+                                .gap(px(6.))
+                                .text_size(crate::ui::fs(11.))
+                                .text_color(p.muted)
+                                .child("你的订阅")
+                                .child(
+                                    div()
+                                        .font_family(p.font())
+                                        .text_size(crate::ui::fs(24.))
+                                        .text_color(p.accent)
+                                        .child(format!("{}", subscribed.len())),
+                                )
+                                .child("个节目"),
+                        ),
+                );
 
         let rule = div()
             .h(px(3.))

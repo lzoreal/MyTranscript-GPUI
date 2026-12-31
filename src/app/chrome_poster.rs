@@ -227,10 +227,8 @@ impl AppState {
             pill = pill
                 .cursor_pointer()
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.go(Page::Search, cx);
-                    // 进入搜索页后直接把焦点交给输入框，符合「点药丸=开始输入」的预期
-                    let handle = this.ui.focus();
-                    handle.focus(window, cx);
+                    // 点药丸=开始输入：清掉旧词并把焦点交给输入框
+                    this.open_search_blank(window, cx);
                 }));
         }
         let body = div()

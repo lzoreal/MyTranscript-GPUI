@@ -10,16 +10,28 @@ pub fn set_text(text: &str) -> bool {
     fallback(text)
 }
 
+/// 读系统剪贴板里的文本；剪贴板打不开或没有文本时返回 None。
+pub fn get_text() -> Option<String> {
+    #[cfg(windows)]
+    {
+        win32::get_text()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 #[cfg(windows)]
 mod win32 {
     use std::ptr;
     use std::time::Duration;
     use windows_sys::Win32::Foundation::GlobalFree;
     use windows_sys::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+        CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
     };
     use windows_sys::Win32::System::Memory::{
-        GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock,
+        GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
     };
 
     const CF_UNICODETEXT: u32 = 13;
@@ -64,6 +76,45 @@ mod win32 {
             }
             CloseClipboard();
             ok
+        }
+    }
+
+    /// 读剪贴板里的 CF_UNICODETEXT；失败/非文本返回 None。
+    pub fn get_text() -> Option<String> {
+        // SAFETY: 只调用 Win32 剪贴板/全局内存 API，Open 与 Close 成对，
+        // GetClipboardData 返回的句柄归系统所有（只读、不释放），GlobalLock 后必 Unlock。
+        unsafe {
+            let mut opened = false;
+            for _ in 0..8 {
+                if OpenClipboard(ptr::null_mut()) != 0 {
+                    opened = true;
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(4));
+            }
+            if !opened {
+                return None;
+            }
+            let mut out = None;
+            let h = GetClipboardData(CF_UNICODETEXT);
+            if !h.is_null() {
+                let p = GlobalLock(h) as *const u16;
+                if !p.is_null() {
+                    let units_len = (GlobalSize(h) / 2) as usize;
+                    let mut units = Vec::with_capacity(units_len.min(1 << 20));
+                    for i in 0..units_len {
+                        let u = *p.add(i);
+                        if u == 0 {
+                            break;
+                        }
+                        units.push(u);
+                    }
+                    GlobalUnlock(h);
+                    out = Some(String::from_utf16_lossy(&units));
+                }
+            }
+            CloseClipboard();
+            out
         }
     }
 }

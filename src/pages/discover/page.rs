@@ -450,13 +450,7 @@ impl AppState {
             ui::pill_button(self.rt.motion(), p, "搜索", true).id("disc-online-go")
         }
         .on_click(cx.listener(|this, _, _, cx| {
-            let q = this.ui.disc_q().trim().to_string();
-            if q.is_empty() {
-                this.toast("先输入关键词", cx);
-                return;
-            }
-            this.rt.feed().run_search(&q);
-            this.toast(format!("正在 Apple 目录检索「{}」…", q), cx);
+            this.disc_online_search(cx);
         }));
         let mut online_body = div()
             .flex()

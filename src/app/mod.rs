@@ -433,6 +433,32 @@ impl AppState {
         *self.ui.poster_locate_flash_mut() = None;
         cx.notify();
     }
+
+    /// 从首页/侧栏进入搜索：清空上一轮关键词，回到「全部」标签，并把焦点交给搜索输入框。
+    /// 此前只切页不聚焦，用户敲字会被当成全局单键快捷键（M 静音、空格暂停……）。
+    pub fn open_search_blank(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        *self.ui.query_mut() = String::new();
+        *self.ui.search_tab_mut() = crate::state::ui::SearchTab::All;
+        self.go(Page::Search, cx);
+        // 搜索框走统一的 Field 输入通道（IME/选区/删除/粘贴都齐），聚焦即从行首开始。
+        *self.ui.field_focus_mut() = Some(crate::form::Field::SearchQ);
+        *self.ui.field_sel_mut() = (0, 0);
+        *self.ui.field_anchor_mut() = 0;
+        *self.ui.field_marked_mut() = None;
+        let handle = self.ui.field_handle().clone();
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    /// 搜索页「搜索」按钮 / 输入框回车：提交当前关键词，回到「全部」分组。
+    pub fn search_commit(&mut self, cx: &mut Context<Self>) {
+        if self.ui.query().trim().is_empty() {
+            self.toast("先输入关键词", cx);
+            return;
+        }
+        *self.ui.search_tab_mut() = crate::state::ui::SearchTab::All;
+        cx.notify();
+    }
     /// 侧边栏条目（真壳 `base.html` 的两组 `.nav`）：`(路由 id, 图标名, 标签, 页面)`。
     /// 路由 id 与真壳 `data-route` 一致，也直接用作模块开关 id（`downloads` 在真壳映射 offline）。
     pub fn sidebar_items() -> [(&'static str, &'static str, &'static str, Page); 16] {

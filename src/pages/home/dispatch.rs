@@ -1,7 +1,7 @@
 //! 首页五种形态：原型 / 苹果 / Spotify / 报纸 / 播控台，按主题包分派。
 
 use super::super::*;
-use crate::app::{AppState, Page, short};
+use crate::app::{AppState, short};
 use crate::icons;
 use crate::theme::{Kind, Palette};
 use crate::ui::{self};
@@ -92,8 +92,8 @@ impl AppState {
                                     .border_b_1()
                                     .border_color(p.ink)
                                     .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.go(Page::Search, cx);
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_search_blank(window, cx);
                                     }))
                                     .child(icons::icon("search", 14., p.accent))
                                     .child(
@@ -122,8 +122,8 @@ impl AppState {
                                         gpui::Hsla::from(p.ink),
                                         px(999.),
                                     ))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.go(Page::Search, cx);
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_search_blank(window, cx);
                                     }))
                                     .child(icons::icon(
                                         "chevron_right",
@@ -559,8 +559,8 @@ impl AppState {
                                     .border_b_1()
                                     .border_color(p.line)
                                     .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.go(Page::Search, cx);
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_search_blank(window, cx);
                                     }))
                                     .child(icons::icon("search", 14., p.accent))
                                     .child(
@@ -589,8 +589,8 @@ impl AppState {
                                         gpui::Hsla::from(p.ink),
                                         px(999.),
                                     ))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.go(Page::Search, cx);
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_search_blank(window, cx);
                                     }))
                                     .child(icons::icon("chevron_right", 14., p.ink)),
                             ),

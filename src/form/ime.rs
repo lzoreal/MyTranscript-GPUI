@@ -72,7 +72,17 @@ impl EntityInputHandler for AppState {
             logged_text
         );
         let cur = self.field_value(f).clone();
-        let range = range_utf16.map(|r| (r.start, r.end));
+        // 平台 `range = None` 的语义是「替换当前选区/插入到光标处」——
+        // 组合输入期间优先替换 marked 区间，其次用选区（光标折叠时就是光标位置）。
+        let sel = self.ui.field_sel();
+        let range = match range_utf16 {
+            Some(r) => Some((r.start, r.end)),
+            None => Some(
+                self.ui
+                    .field_marked()
+                    .unwrap_or((sel.0.min(sel.1), sel.0.max(sel.1))),
+            ),
+        };
         let (next, caret) = apply_edit(&cur, range, text);
         *self.field_mut(f) = next;
         *self.ui.field_sel_mut() = (caret, caret);

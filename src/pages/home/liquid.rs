@@ -2,7 +2,7 @@
 //! 「今日编辑选择」内卡 + 「三步开始用 MyTranscript」引导 + 继续收听大卡。
 
 use super::super::*;
-use crate::app::{AppState, Page, short};
+use crate::app::{AppState, short};
 use crate::icons;
 use crate::theme::Palette;
 use crate::ui::{self};
@@ -38,8 +38,8 @@ impl AppState {
                 .border_b_1()
                 .border_color(crate::theme::tokens::fixed_rgba_16223a26())
                 .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.go(Page::Search, cx);
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open_search_blank(window, cx);
                 }))
                 .child(icons::icon("search", 15., p.accent))
                 .child(
@@ -76,8 +76,8 @@ impl AppState {
                 .border_color(crate::theme::tokens::fixed_rgba_ffffff24())
                 .bg(crate::theme::tokens::fixed_rgba_060a1466())
                 .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.go(Page::Search, cx);
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open_search_blank(window, cx);
                 }))
                 .child(icons::icon("search", 15., p.accent))
                 .child(

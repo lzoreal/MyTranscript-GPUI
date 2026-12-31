@@ -234,9 +234,13 @@ impl AppState {
                 ))
                 .child(label.to_string())
             })
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
                 let target = page;
-                this.go(target, cx);
+                if target == Page::Search {
+                    this.open_search_blank(window, cx);
+                } else {
+                    this.go(target, cx);
+                }
             }))
             .into_any_element()
     }

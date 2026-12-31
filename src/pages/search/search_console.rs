@@ -15,51 +15,16 @@ impl AppState {
         let q = query.to_lowercase();
         let tab = self.ui.search_tab();
         let poster = p.pack.poster();
+        let focused = self.ui.field_focus() == Some(crate::form::Field::SearchQ);
         let head = ui::page_head(p, "MY LIBRARY", "搜索我的播客", "", div());
 
-        let field = div()
-            .id("sq-input")
-            .track_focus(self.ui.focus())
-            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
-                if ev.keystroke.key == "backspace" {
-                    this.ui.query_mut().pop();
-                    cx.notify();
-                    return;
-                }
-                if let Some(ch) = &ev.keystroke.key_char
-                    && ch.chars().all(|c| !c.is_control())
-                {
-                    this.ui.query_mut().push_str(ch);
-                    cx.notify();
-                }
-            }))
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .flex_1()
-            .min_w(px(0.))
-            .cursor_text()
-            .child(
-                div()
-                    .text_size(crate::ui::fs(12.5))
-                    .text_color(if query.is_empty() { p.dim } else { p.ink })
-                    .child(if query.is_empty() {
-                        "在我的播客、单集中搜索…".to_string()
-                    } else {
-                        query.clone()
-                    }),
-            )
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.ui.focus().focus(window, cx);
-                cx.notify();
-            }));
+        // 与播客库/收藏筛选条同一颗输入框：中文输入法、选区、退格、方向键与 Ctrl+A/C/V
+        // 都走统一字段通道（此前是自绘 div，只有半截退格与字符追加）。
+        let field = self.input_row_bare_grow(p, crate::form::Field::SearchQ, 32., cx);
 
         let go = ui::pill_button(self.rt.motion(), p, "搜索", true)
             .id("sq-go")
-            .on_click(cx.listener(|this, _, _, cx| {
-                *this.ui.search_tab_mut() = SearchTab::All;
-                cx.notify();
-            }));
+            .on_click(cx.listener(|this, _, _, cx| this.search_commit(cx)));
 
         let row = if poster {
             div()
@@ -87,9 +52,10 @@ impl AppState {
                 .h(px(41.))
                 .px(px(13.))
                 .border_1()
-                .border_color(p.line)
+                .border_color(if focused { p.accent } else { p.line })
                 .rounded(p.r(11.))
                 .bg(p.panel)
+                .cursor_text()
                 .child(icons::icon("search", 14., p.muted))
                 .child(field);
             div()

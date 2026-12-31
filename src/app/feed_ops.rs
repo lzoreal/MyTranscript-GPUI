@@ -41,6 +41,18 @@ impl AppState {
         *self.library.queue_mut() = synced;
     }
 
+    /// 发现页「在线搜索」：取输入框关键词，走 Apple 目录检索并给一条进度提示。
+    /// 按钮点击与输入框回车共用这一条路径。
+    pub fn disc_online_search(&mut self, cx: &mut Context<Self>) {
+        let q = self.ui.disc_q().trim().to_string();
+        if q.is_empty() {
+            self.toast("先输入关键词", cx);
+            return;
+        }
+        self.rt.feed().run_search(&q);
+        self.toast(format!("正在 Apple 目录检索「{}」…", q), cx);
+    }
+
     /// 订一档外部 feed：已订过就直接选中；没订过排进后台队列去拉。
     pub fn subscribe_feed(&mut self, url: String, cx: &mut Context<Self>) {
         let url = url.trim().to_string();

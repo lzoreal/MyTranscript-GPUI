@@ -83,8 +83,8 @@ impl AppState {
                     .items_center()
                     .gap(px(10.))
                     .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.go(Page::Search, cx);
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_search_blank(window, cx);
                     }))
                     .child(icons::icon("search", 14., p.accent))
                     .child(

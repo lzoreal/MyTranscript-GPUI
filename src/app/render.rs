@@ -363,6 +363,12 @@ impl Render for AppState {
                 }
                 // 任何输入框拿到焦点时，普通快捷键让位给输入（只保留查找框的 Enter/Esc）
                 if this.ui.field_focus().is_some() {
+                    // 退格/删除/方向键/Home/End/Ctrl+A/C/X/V：gpui 不会把这些键送进输入框，
+                    // 这里按当前字段选区自己改文本。
+                    if this.field_key_edit(ev, window, cx) {
+                        cx.notify();
+                        return;
+                    }
                     if this.ui.field_focus() == Some(crate::form::Field::FindQ) {
                         match ev.keystroke.key.as_str() {
                             "enter" => {
@@ -429,7 +435,55 @@ impl Render for AppState {
                         && ev.keystroke.key.as_str() == "enter"
                     {
                         this.audio_start_search(cx);
+                    } else if this.ui.field_focus() == Some(crate::form::Field::DiscQ)
+                        && ev.keystroke.key.as_str() == "enter"
+                    {
+                        // 在线搜索：Enter 等同点「搜索」
+                        if !ev.keystroke.modifiers.shift && this.ui.field_marked().is_none() {
+                            this.disc_online_search(cx);
+                        }
+                    } else if this.ui.field_focus() == Some(crate::form::Field::SearchQ) {
+                        match ev.keystroke.key.as_str() {
+                            "enter"
+                                if !ev.keystroke.modifiers.shift
+                                    && this.ui.field_marked().is_none() =>
+                            {
+                                this.search_commit(cx);
+                            }
+                            "escape" => {
+                                if this.ui.query().is_empty() {
+                                    // 退出输入态，单键快捷键恢复
+                                    *this.ui.field_focus_mut() = None;
+                                    let keys = this.ui.keys().clone();
+                                    window.focus(&keys, cx);
+                                    cx.notify();
+                                } else {
+                                    this.ui.query_mut().clear();
+                                    *this.ui.field_sel_mut() = (0, 0);
+                                    *this.ui.field_anchor_mut() = 0;
+                                    cx.notify();
+                                }
+                            }
+                            _ => {}
+                        }
                     }
+                    return;
+                }
+                // 弹层/浮层打开时，单键快捷键全部让位，只放行 Esc 去关层。
+                let modal_open = this.ui.sheet().is_some()
+                    || this.ui.confirm().is_some()
+                    || this.ui.quote_card().is_some()
+                    || this.ui.study().open
+                    || this.ui.word().is_some()
+                    || this.ui.wallpaper_open()
+                    || this.ui.theme_pop_open()
+                    || this.ui.podcast_detail().is_some()
+                    || this.ui.ep_more_menu().is_some()
+                    || this.ui.show_speed_menu().is_some()
+                    || this.ui.sel_menu().is_some()
+                    || this.ui.sel_rect().is_some()
+                    || this.ui.excerpt_clear_ask();
+                if modal_open && ev.keystroke.key.as_str() != "escape" {
                     return;
                 }
                 let key_l = ev.keystroke.key.to_lowercase();
