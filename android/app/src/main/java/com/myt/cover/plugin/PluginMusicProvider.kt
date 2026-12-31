@@ -40,12 +40,16 @@ object PluginMusicProvider : MediaProvider {
         var hasLx = false
         for (i in 0 until list.length()) {
             val obj = list.optJSONObject(i) ?: continue
-            if (obj.optBoolean("musicHome") == true) exists = true
+            if (hasProvides(obj, "media.home")) exists = true
             if (obj.optBoolean("lxCompat") == true) hasLx = true
         }
         // 每次启动都调用：原生侧按脚本内容判断是否需要随 APK 升级，并保留已安装插件的
         // 启停状态、权限与登录数据；仅首次安装才自动启用。
-        val res = client.call("installMusicHome", JSONObject(), 30_000)
+        val res = client.call(
+            "installBuiltin",
+            JSONObject().put("key", "music-home"),
+            30_000,
+        )
         if (res.optBoolean("ok") && !exists) {
             val summary = res.optJSONObject("value")
             val id = summary?.optString("id")?.trim()?.ifEmpty { "music-home" } ?: "music-home"
@@ -54,7 +58,11 @@ object PluginMusicProvider : MediaProvider {
         }
         // 测试期随包内置洛雪脚本：已有任意洛雪音源时保留用户现有安装，不强行覆盖或重新启用。
         if (!hasLx) {
-            val lx = client.call("installBuiltinLxScript", JSONObject(), 30_000)
+            val lx = client.call(
+                "installBuiltin",
+                JSONObject().put("key", "lx-music-source"),
+                30_000,
+            )
             if (lx.optBoolean("ok")) {
                 val summary = lx.optJSONObject("value")
                 val id = summary?.optString("id")?.trim().orEmpty()
@@ -80,7 +88,7 @@ object PluginMusicProvider : MediaProvider {
                 (0 until arr.length()).map { arr.optString(it) }
             } ?: emptyList()
             if (!granted.contains("audio.music")) continue
-            if (obj.optBoolean("musicHome")) home = id
+            if (hasProvides(obj, "media.home")) home = id
             if (obj.optBoolean("lxCompat")) lx.add(id)
         }
         pluginId = home
@@ -89,12 +97,12 @@ object PluginMusicProvider : MediaProvider {
     }
 
     override fun accounts(context: Context): List<MediaAccount> {
-        val v = invoke(context, "music.accounts", JSONObject()) as? JSONObject ?: return emptyList()
+        val v = invoke(context, "media.home.accounts", JSONObject()) as? JSONObject ?: return emptyList()
         return parseAccounts(v)
     }
 
     override fun loginQr(context: Context, provider: String): MediaQr {
-        val v = invoke(context, "music.loginQr", JSONObject().put("provider", provider)) as? JSONObject
+        val v = invoke(context, "media.home.loginQr", JSONObject().put("provider", provider)) as? JSONObject
             ?: error("二维码获取失败")
         return MediaQr(
             provider = str(v, "provider"),
@@ -110,23 +118,23 @@ object PluginMusicProvider : MediaProvider {
         if (key.isNotBlank()) params.put("key", key)
         // 扫码确认后的换凭据是一条 check_sig → login_jump → authorize → QQLogin 链路，
         // 比普通轮询慢，给足插件执行上限（宿主内部为 20 秒）再多留一点桥接余量。
-        val v = invoke(context, "music.loginPoll", params, 25_000) as? JSONObject
+        val v = invoke(context, "media.home.loginPoll", params, 25_000) as? JSONObject
             ?: return MediaPoll("error", "登录状态查询失败")
         return MediaPoll(str(v, "state"), str(v, "message"))
     }
 
     override fun logout(context: Context, provider: String) {
-        invoke(context, "music.logout", JSONObject().put("provider", provider))
+        invoke(context, "media.home.logout", JSONObject().put("provider", provider))
     }
 
     override fun playlists(context: Context, provider: String): List<MediaPlaylist> {
-        val v = invoke(context, "music.playlists", JSONObject().put("provider", provider)) as? JSONObject
+        val v = invoke(context, "media.home.playlists", JSONObject().put("provider", provider)) as? JSONObject
             ?: return emptyList()
         return parsePlaylists(v, provider)
     }
 
     override fun recommended(context: Context, provider: String): List<MediaPlaylist> {
-        val v = invoke(context, "music.recommended", JSONObject().put("provider", provider)) as? JSONObject
+        val v = invoke(context, "media.home.recommended", JSONObject().put("provider", provider)) as? JSONObject
             ?: return emptyList()
         return parsePlaylists(v, provider)
     }
@@ -156,7 +164,7 @@ object PluginMusicProvider : MediaProvider {
         // QQ 部分公开/算法歌单要走 musicu 分页，单页可能 8~13 秒，给足 30 秒桥接上限。
         val v = invoke(
             context,
-            "music.playlistTracks",
+            "media.home.playlistTracks",
             JSONObject().put("provider", provider).put("id", id),
             30_000,
         ) as? JSONObject ?: return emptyList()
@@ -166,7 +174,7 @@ object PluginMusicProvider : MediaProvider {
     override fun search(context: Context, provider: String, query: String): List<MediaTrack> {
         val v = invoke(
             context,
-            "music.search",
+            "media.home.search",
             JSONObject().put("provider", provider).put("query", query),
         ) as? JSONObject ?: return emptyList()
         return parseTracks(v, provider)
@@ -176,7 +184,7 @@ object PluginMusicProvider : MediaProvider {
     override fun searchAll(context: Context, query: String): MediaSearchAll {
         val v = invoke(
             context,
-            "music.search",
+            "media.home.search",
             JSONObject().put("provider", "all").put("query", query),
             30_000,
         ) as? JSONObject ?: return MediaSearchAll(emptyList(), emptyList(), emptyList())
@@ -197,7 +205,7 @@ object PluginMusicProvider : MediaProvider {
     override fun artistTracks(context: Context, provider: String, id: String): List<MediaTrack> {
         val v = invoke(
             context,
-            "music.artistTracks",
+            "media.home.artistTracks",
             JSONObject().put("provider", provider).put("id", id),
             25_000,
         ) as? JSONObject ?: return emptyList()
@@ -207,7 +215,7 @@ object PluginMusicProvider : MediaProvider {
     override fun albumTracks(context: Context, provider: String, id: String): List<MediaTrack> {
         val v = invoke(
             context,
-            "music.albumTracks",
+            "media.home.albumTracks",
             JSONObject().put("provider", provider).put("id", id),
             25_000,
         ) as? JSONObject ?: return emptyList()
@@ -217,7 +225,7 @@ object PluginMusicProvider : MediaProvider {
     override fun lyrics(context: Context, track: MediaTrack): String {
         val v = invoke(
             context,
-            "music.lyrics",
+            "media.home.lyrics",
             JSONObject().put("provider", track.provider).put("track", track.payload()),
         ) as? JSONObject ?: return ""
         return first(v, "lyrics", "lrc")
@@ -392,6 +400,14 @@ object PluginMusicProvider : MediaProvider {
             )
         }
         return out
+    }
+
+    private fun hasProvides(obj: JSONObject, role: String): Boolean {
+        val arr = obj.optJSONArray("provides") ?: return false
+        for (i in 0 until arr.length()) {
+            if (arr.optString(i) == role) return true
+        }
+        return false
     }
 
     private fun str(obj: JSONObject, key: String): String {

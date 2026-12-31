@@ -174,8 +174,8 @@ pub struct PluginSummary {
     pub api_compatibility: String,
     pub permissions: Vec<Permission>,
     pub granted_permissions: Vec<Permission>,
-    /// 是否声明为宿主原生音乐首页的数据提供者。
-    pub music_home: bool,
+    /// 插件向宿主提供的通用能力角色（`manifest.provides`）。
+    pub provides: Vec<String>,
     /// 是否声明兼容 LX Music 自定义源脚本。
     pub lx_compat: bool,
     /// 签名状态：`trusted`（受信签名）、`unsigned`（未签名）、`untrusted`（公钥已不在受信列表）。
@@ -738,6 +738,81 @@ impl PluginManager {
         self.install_lx_script_bytes(bytes, fallback_name)
     }
 
+    /// 幂等安装随宿主打包的内置插件包：清单与入口内容一致时直接返回现有插件；
+    /// 内容变化时保留用户数据、启停状态与已授予权限，替换成新版本。
+    pub fn ensure_builtin_package(
+        &self,
+        manifest_source: &str,
+        entry_name: &str,
+        entry_source: &str,
+    ) -> Result<PluginSummary, ManagerError> {
+        let (manifest, _) = mt_plugin_protocol::parse_manifest(
+            manifest_source,
+            mt_plugin_protocol::CURRENT_HOST_API_MAJOR,
+        )
+        .map_err(ManagerError::Manifest)?;
+        let entry = manifest
+            .entry
+            .clone()
+            .ok_or_else(|| ManagerError::Manifest("内置插件清单缺少 entry".to_string()))?;
+        if entry != entry_name {
+            return Err(ManagerError::Manifest(format!(
+                "内置插件入口不一致：清单声明 {entry}，打包入口 {entry_name}"
+            )));
+        }
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let staging_root = self
+            .inner
+            .config
+            .data_dir
+            .join("builtin-staging")
+            .join(format!("{}-{unique}", std::process::id()));
+        let package = staging_root.join(&manifest.id);
+        let result = (|| -> Result<PluginSummary, ManagerError> {
+            fs::create_dir_all(&package)
+                .map_err(|err| ManagerError::Io(format!("创建内置插件暂存目录失败：{err}")))?;
+            fs::write(package.join("manifest.json"), manifest_source)
+                .map_err(|err| ManagerError::Io(format!("写入内置插件清单失败：{err}")))?;
+            fs::write(package.join(&entry), entry_source)
+                .map_err(|err| ManagerError::Io(format!("写入内置插件入口失败：{err}")))?;
+
+            if let Ok(existing) = self.summary(&manifest.id) {
+                let installed = self.inner.config.plugins_dir.join(&manifest.id);
+                let same_manifest = fs::read(installed.join("manifest.json"))
+                    .map(|bytes| bytes == manifest_source.as_bytes())
+                    .unwrap_or(false);
+                let same_entry = fs::read(installed.join(&entry))
+                    .map(|bytes| bytes == entry_source.as_bytes())
+                    .unwrap_or(false);
+                if same_manifest && same_entry {
+                    return Ok(existing);
+                }
+                let was_enabled = existing.enabled;
+                let previous_grants = existing.granted_permissions.clone();
+                self.uninstall_plugin(&manifest.id, false)?;
+                let summary = self.install_from_dir(&package)?;
+                let grantable: Vec<Permission> = summary
+                    .permissions
+                    .iter()
+                    .copied()
+                    .filter(|permission| previous_grants.contains(permission))
+                    .collect();
+                if was_enabled && grantable.len() == summary.permissions.len() {
+                    self.enable_plugin(&manifest.id, &grantable)?;
+                } else if !grantable.is_empty() {
+                    let _ = self.update_granted_permissions(&manifest.id, &grantable);
+                }
+                return Ok(self.summary(&manifest.id).unwrap_or(summary));
+            }
+            self.install_from_dir(&package)
+        })();
+        let _ = fs::remove_dir_all(&staging_root);
+        result
+    }
+
     fn lx_script_id(bytes: &[u8]) -> String {
         // 稳定 ID：同一脚本重复导入会命中“已安装”，不会生成重复插件。
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -911,7 +986,7 @@ impl PluginManager {
             api_compatibility: record.api_compatibility.clone(),
             permissions: record.manifest.permissions.clone(),
             granted_permissions: record.granted_permissions.clone(),
-            music_home: record.manifest.music.home,
+            provides: record.manifest.provides.clone(),
             lx_compat: record.manifest.compatibility.lx,
         }
     }
@@ -1341,16 +1416,17 @@ impl PluginManager {
                 "缺少音频音源权限（audio.music / audio.audiobook）".to_string(),
             ));
         }
-        if method.starts_with("music.")
-            && !record.granted_permissions.contains(&Permission::AudioMusic)
-        {
-            return Err(ManagerError::PermissionDenied(
-                "缺少 audio.music 权限（音乐首页）".to_string(),
-            ));
-        }
-        if method.starts_with("music.") && !record.manifest.music.home {
+        let declared_namespace = ["sources.", "commands.", "ui.", "triggers."]
+            .iter()
+            .any(|prefix| method.starts_with(prefix));
+        let declared_role = record
+            .manifest
+            .provides
+            .iter()
+            .any(|role| method.starts_with(&format!("{role}.")));
+        if !declared_namespace && !declared_role {
             return Err(ManagerError::InvalidRequest(format!(
-                "插件 {plugin_id} 未声明 music.home"
+                "插件 {plugin_id} 未声明方法域：{method}"
             )));
         }
         if method.starts_with("commands.")
@@ -1887,6 +1963,46 @@ mod tests {
         )
         .unwrap();
         pkg
+    }
+
+    #[test]
+    fn ensure_builtin_package_is_idempotent_and_preserves_grants_on_upgrade() {
+        let root = temp_root("builtin-pkg");
+        let manager = PluginManager::new(ManagerConfig::new(
+            root.join("plugins"),
+            root.join("data"),
+            root.join("no-host.exe"),
+        ))
+        .unwrap();
+        let manifest_v1 = r#"{"manifestVersion":1,"id":"builtin.demo","name":"内置示例","version":"1.0.0","apiVersion":"1","runtime":"quickjs","entry":"main.mjs","permissions":["network.http","storage"],"provides":["media.home"]}"#;
+        let entry_v1 = "export default { activate() {} };";
+        let first = manager
+            .ensure_builtin_package(manifest_v1, "main.mjs", entry_v1)
+            .unwrap();
+        assert_eq!(first.id, "builtin.demo");
+        assert_eq!(first.provides, vec!["media.home"]);
+        let again = manager
+            .ensure_builtin_package(manifest_v1, "main.mjs", entry_v1)
+            .unwrap();
+        assert_eq!(again.version, "1.0.0");
+        assert_eq!(manager.list_plugins().len(), 1);
+
+        manager
+            .update_granted_permissions("builtin.demo", &[Permission::NetworkHttp])
+            .unwrap();
+        let manifest_v2 = manifest_v1.replace("\"1.0.0\"", "\"1.0.1\"");
+        let entry_v2 = "export default { activate() { globalThis.ready = true; } };";
+        let upgraded = manager
+            .ensure_builtin_package(&manifest_v2, "main.mjs", entry_v2)
+            .unwrap();
+        assert_eq!(upgraded.version, "1.0.1");
+        assert_eq!(upgraded.granted_permissions, vec![Permission::NetworkHttp]);
+        assert!(
+            fs::read_to_string(root.join("plugins/builtin.demo/main.mjs"))
+                .unwrap()
+                .contains("ready")
+        );
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

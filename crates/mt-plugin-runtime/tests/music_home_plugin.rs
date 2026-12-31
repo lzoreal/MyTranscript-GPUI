@@ -165,7 +165,7 @@ fn music_home_login_qr_poll_runs_in_quickjs() {
         .expect("music-home plugin loads in QuickJS");
 
     let qr = runtime
-        .invoke("music.loginQr", json!({ "provider": "netease" }))
+        .invoke("media.home.loginQr", json!({ "provider": "netease" }))
         .expect("loginQr succeeds");
     assert_eq!(qr["key"], "QUICKJS-KEY");
     assert!(
@@ -177,7 +177,7 @@ fn music_home_login_qr_poll_runs_in_quickjs() {
 
     let waiting = runtime
         .invoke(
-            "music.loginPoll",
+            "media.home.loginPoll",
             json!({ "provider": "netease", "key": "QUICKJS-KEY" }),
         )
         .expect("first poll succeeds");
@@ -185,7 +185,7 @@ fn music_home_login_qr_poll_runs_in_quickjs() {
 
     let success = runtime
         .invoke(
-            "music.loginPoll",
+            "media.home.loginPoll",
             json!({ "provider": "netease", "key": "QUICKJS-KEY" }),
         )
         .expect("second poll succeeds");
@@ -194,7 +194,7 @@ fn music_home_login_qr_poll_runs_in_quickjs() {
     assert_eq!(success["account"]["nickname"], "网易云音乐用户");
 
     let accounts = runtime
-        .invoke("music.accounts", json!({}))
+        .invoke("media.home.accounts", json!({}))
         .expect("accounts hydrates profile");
     let netease = accounts["accounts"]
         .as_array()

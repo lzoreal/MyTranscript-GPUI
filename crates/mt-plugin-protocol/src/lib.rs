@@ -11,8 +11,9 @@ pub mod ui;
 
 pub use frame::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use manifest::{
-    ApiCompatibility, Compatibility, MAX_MANIFEST_BYTES, PluginManifest, PluginTrigger,
-    RuntimeKind, TriggerKind, api_compatibility, migrate_legacy_manifest, parse_manifest,
+    ApiCompatibility, CURRENT_HOST_API_MAJOR, Compatibility, MAX_MANIFEST_BYTES, PluginManifest,
+    PluginTrigger, RuntimeKind, TriggerKind, api_compatibility, migrate_legacy_manifest,
+    parse_manifest,
 };
 pub use permission::{Permission, all_permissions, high_risk_permissions};
 pub use rpc::{

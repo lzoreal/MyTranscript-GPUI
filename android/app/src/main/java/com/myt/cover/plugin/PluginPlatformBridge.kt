@@ -18,11 +18,10 @@ object PluginPlatformBridge {
     external fun nativeShutdown(): String
     external fun nativeHostRunning(): Boolean
     external fun nativeList(): String
-    external fun nativeInstallMusicHome(): String
+    external fun nativeInstallBuiltin(key: String): String
     external fun nativeInstallDir(dir: String): String
     external fun nativeInstallZip(zip: String): String
     external fun nativeInstallLxScript(path: String): String
-    external fun nativeInstallBuiltinLxScript(): String
     external fun nativeEnable(pluginId: String, permissionsJson: String): String
     external fun nativeDisable(pluginId: String): String
     external fun nativeUpdatePermissions(pluginId: String, permissionsJson: String): String

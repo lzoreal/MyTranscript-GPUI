@@ -1,7 +1,7 @@
 //! 桌面插件平台服务：插件宿主进程生命周期、安装 / 启用 / 权限确认与面板状态。
 //!
 //! 业务逻辑都在 `mt-plugin-manager`；这里只负责桌面端目录布局、宿主二进制定位、
-//! 内嵌音乐首页插件落盘与设置页需要的临时确认状态。
+//! 内置插件落盘与设置页需要的临时确认状态。
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,6 @@ use mt_plugin_manager::{
     ManagerConfig, ManagerError, OverlayMount, Permission, PluginManager, PluginSummary, UiNode,
 };
 
-const MUSIC_HOME_ID: &str = "music-home";
 const MUSIC_HOME_MANIFEST: &str =
     include_str!("../../assets/plugin-samples/music-home/manifest.json");
 const MUSIC_HOME_ENTRY: &str = include_str!("../../assets/plugin-samples/music-home/main.mjs");
@@ -312,19 +311,16 @@ pub fn invoke(
     manager.invoke(id, method, params).map_err(describe_error)
 }
 
-/// 安装内置音乐首页插件（网易云 / QQ 音乐登录歌单，不内置音源）。
-pub fn install_music_home_sample() -> Result<PluginSummary, String> {
+/// 幂等安装随桌面端打包的内置插件：按 key 选择内置包，内容随版本升级自动替换并保留用户状态。
+pub fn install_builtin(key: &str) -> Result<PluginSummary, String> {
     clear_error();
     let manager = start()?;
-    let staging = data_dir().join("sample-staging-music-home");
-    let pkg = staging.join(MUSIC_HOME_ID);
-    std::fs::create_dir_all(&pkg).map_err(|e| format!("创建音乐首页插件暂存目录失败：{e}"))?;
-    std::fs::write(pkg.join("manifest.json"), MUSIC_HOME_MANIFEST)
-        .map_err(|e| format!("写入音乐首页清单失败：{e}"))?;
-    std::fs::write(pkg.join("main.mjs"), MUSIC_HOME_ENTRY)
-        .map_err(|e| format!("写入音乐首页脚本失败：{e}"))?;
-    let result = manager.install_from_dir(&pkg);
-    let _ = std::fs::remove_dir_all(&staging);
+    let result = match key {
+        "music-home" => {
+            manager.ensure_builtin_package(MUSIC_HOME_MANIFEST, "main.mjs", MUSIC_HOME_ENTRY)
+        }
+        _ => return Err(format!("未知内置插件：{key}")),
+    };
     result.map_err(|e| {
         let message = describe_error(e);
         set_error(message.clone());

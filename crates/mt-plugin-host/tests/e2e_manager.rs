@@ -369,6 +369,11 @@ fn bundled_music_home_sample_answers_archive_source_offline_calls() {
     manager.enable_plugin("music-home", &perms).unwrap();
     let summary = manager.summary("music-home").unwrap();
     assert!(summary.enabled && summary.loaded && summary.healthy);
+    assert!(summary.provides.iter().any(|role| role == "media.home"));
+    let denied = manager
+        .invoke("music-home", "other.role.accounts", json!({}))
+        .unwrap_err();
+    assert!(matches!(denied, ManagerError::InvalidRequest(_)));
 
     let stream = manager
         .invoke(

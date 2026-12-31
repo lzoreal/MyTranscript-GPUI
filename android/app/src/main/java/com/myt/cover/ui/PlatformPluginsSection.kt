@@ -280,16 +280,6 @@ internal fun PlatformPluginsSection(onChanged: () -> Unit = {}) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PrimaryPill(
-            text = "安装音乐首页",
-            primary = false,
-            enabled = !busy,
-            height = 32.dp,
-            fontSize = TypeScale.Meta,
-            onClick = {
-                runAction("正在安装音乐首页…", { client.call("installMusicHome") })
-            },
-        )
-        PrimaryPill(
             text = "导入 ZIP",
             primary = false,
             enabled = !busy,

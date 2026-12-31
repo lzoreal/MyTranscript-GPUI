@@ -542,24 +542,7 @@ impl AppState {
             Ok(manager) => manager.list_plugins(),
             Err(_) => Vec::new(),
         };
-        let music_installed = summaries.iter().any(|s| s.music_home);
-
         let mut controls = div().flex().items_center().gap(px(8.)).flex_shrink_0();
-        if !music_installed {
-            controls = controls.child(
-                action_btn("plug-music-home".into(), "安装音乐首页", true, false).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        match crate::services::plugins::install_music_home_sample() {
-                            Ok(s) => {
-                                this.toast(format!("已安装「{}」，启用前请确认权限", s.name), cx)
-                            }
-                            Err(e) => this.toast(e, cx),
-                        }
-                        cx.notify();
-                    }),
-                ),
-            );
-        }
         controls = controls.child(
             action_btn("plug-install".into(), "安装本地插件", false, false).on_click(cx.listener(
                 |this, _, _, cx| {

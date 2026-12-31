@@ -69,12 +69,15 @@ impl AppState {
         std::thread::spawn(move || {
             let res =
                 (|| -> Result<(Vec<mh::MusicAccount>, Option<Vec<mh::MusicPlaylist>>), String> {
-                    let acc_val = mh::invoke_music(&pid, "music.accounts", json!({}))?;
+                    let acc_val = mh::invoke_music(&pid, "media.home.accounts", json!({}))?;
                     let accounts = mh::parse_accounts(&acc_val);
                     let logged = accounts.iter().any(|a| a.provider == prov && a.logged_in);
                     let playlists = if logged {
-                        match mh::invoke_music(&pid, "music.playlists", json!({ "provider": prov }))
-                        {
+                        match mh::invoke_music(
+                            &pid,
+                            "media.home.playlists",
+                            json!({ "provider": prov }),
+                        ) {
                             Ok(v) => Some(mh::parse_playlists(&v)),
                             Err(e) => return Err(e),
                         }
@@ -205,7 +208,8 @@ impl AppState {
         let prov = provider.clone();
         std::thread::spawn(move || {
             let res = (|| {
-                let value = mh::invoke_music(&pid, "music.loginQr", json!({ "provider": prov }))?;
+                let value =
+                    mh::invoke_music(&pid, "media.home.loginQr", json!({ "provider": prov }))?;
                 let mut qr = mh::parse_qr(&value);
                 qr.image = mh::load_qr_image(&qr);
                 if qr.image.is_none() {
@@ -289,7 +293,7 @@ impl AppState {
                 if !key.is_empty() {
                     params["key"] = json!(key);
                 }
-                let res = mh::invoke_music(&plugin_id, "music.loginPoll", params)
+                let res = mh::invoke_music(&plugin_id, "media.home.loginPoll", params)
                     .map(|v| mh::parse_poll(&v));
                 match res {
                     Ok(poll) => {
@@ -430,8 +434,12 @@ impl AppState {
         // state-ok: 单次后台请求结果经局部通道由当前页面轮询消费。
         let (tx, rx) = mpsc::channel::<Result<(), String>>();
         std::thread::spawn(move || {
-            let res = mh::invoke_music(&plugin_id, "music.logout", json!({ "provider": provider }))
-                .map(|_| ());
+            let res = mh::invoke_music(
+                &plugin_id,
+                "media.home.logout",
+                json!({ "provider": provider }),
+            )
+            .map(|_| ());
             let _ = tx.send(res);
         });
         cx.spawn(async move |this, cx| {
@@ -486,7 +494,7 @@ impl AppState {
         std::thread::spawn(move || {
             let res = mh::invoke_music(
                 &plugin_id,
-                "music.playlistTracks",
+                "media.home.playlistTracks",
                 json!({ "provider": provider, "id": id }),
             )
             .map(|v| mh::parse_tracks(&v));
@@ -571,7 +579,7 @@ impl AppState {
         std::thread::spawn(move || {
             let res = mh::invoke_music(
                 &plugin_id,
-                "music.search",
+                "media.home.search",
                 json!({ "provider": provider, "query": query }),
             )
             .map(|v| mh::parse_tracks(&v));

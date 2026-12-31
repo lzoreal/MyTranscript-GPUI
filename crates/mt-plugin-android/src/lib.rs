@@ -200,7 +200,7 @@ fn summary_json(summary: &PluginSummary) -> Value {
         "signaturePublicKey": summary.signature_public_key,
         "permissions": summary.permissions.iter().map(|p| permission_name(*p)).collect::<Vec<_>>(),
         "grantedPermissions": summary.granted_permissions.iter().map(|p| permission_name(*p)).collect::<Vec<_>>(),
-        "musicHome": summary.music_home,
+        "provides": summary.provides,
         "lxCompat": summary.lx_compat,
     })
 }
@@ -368,67 +368,34 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeList
     })
 }
 
+/// 幂等安装随 APK 打包的内置插件：按 key 选择内置包，内容随版本升级自动替换并保留用户状态。
+fn install_builtin(manager: &PluginManager, key: &str) -> Result<PluginSummary, String> {
+    match key {
+        "music-home" => manager
+            .ensure_builtin_package(MUSIC_HOME_MANIFEST, "main.mjs", MUSIC_HOME_ENTRY)
+            .map_err(|err| err.to_string()),
+        "lx-music-source" => manager
+            .ensure_lx_script_bytes(BUILTIN_LX_SCRIPT.as_bytes(), "lx-music-source")
+            .map_err(|err| err.to_string()),
+        _ => Err(format!("未知内置插件：{key}")),
+    }
+}
+
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallMusicHome<
+pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallBuiltin<
     'local,
 >(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
+    key: JString<'local>,
 ) -> jstring {
-    guard(&mut env, || {
+    let key = match jstr_or_error(&mut env, &key) {
+        Ok(v) => v,
+        Err(e) => return e,
+    };
+    guard(&mut env, move || {
         let manager = current_manager()?;
-        let staging = manager.config().data_dir.join("sample-staging-music-home");
-        std::fs::create_dir_all(staging.join("music-home"))
-            .map_err(|err| format!("创建音乐首页暂存目录失败：{err}"))?;
-        std::fs::write(
-            staging.join("music-home/manifest.json"),
-            MUSIC_HOME_MANIFEST,
-        )
-        .map_err(|err| format!("写入音乐首页清单失败：{err}"))?;
-        std::fs::write(staging.join("music-home/main.mjs"), MUSIC_HOME_ENTRY)
-            .map_err(|err| format!("写入音乐首页脚本失败：{err}"))?;
-        // 内置音乐首页随 APK 升级：已安装且内容一致时直接返回，避免每次启动重载；
-        // 内容变化时保留数据、启停状态与已授予权限，替换成打包进 APK 的新脚本。
-        if let Ok(existing) = manager.summary("music-home") {
-            let installed = manager.config().plugins_dir.join("music-home");
-            let same_manifest = std::fs::read(installed.join("manifest.json"))
-                .map(|bytes| bytes == MUSIC_HOME_MANIFEST.as_bytes())
-                .unwrap_or(false);
-            let same_entry = std::fs::read(installed.join("main.mjs"))
-                .map(|bytes| bytes == MUSIC_HOME_ENTRY.as_bytes())
-                .unwrap_or(false);
-            if same_manifest && same_entry {
-                let _ = std::fs::remove_dir_all(&staging);
-                return Ok(summary_json(&existing));
-            }
-            let was_enabled = existing.enabled;
-            let previous_grants = existing.granted_permissions.clone();
-            manager
-                .uninstall_plugin("music-home", false)
-                .map_err(|err| format!("替换音乐首页插件失败：{err}"))?;
-            let summary = manager
-                .install_from_dir(&staging.join("music-home"))
-                .map_err(|err| format!("安装新版音乐首页插件失败：{err}"))?;
-            let _ = std::fs::remove_dir_all(&staging);
-            let grantable: Vec<Permission> = summary
-                .permissions
-                .iter()
-                .copied()
-                .filter(|permission| previous_grants.contains(permission))
-                .collect();
-            if was_enabled && grantable.len() == summary.permissions.len() {
-                manager
-                    .enable_plugin("music-home", &grantable)
-                    .map_err(|err| format!("重新启用音乐首页插件失败：{err}"))?;
-            } else if !grantable.is_empty() {
-                let _ = manager.update_granted_permissions("music-home", &grantable);
-            }
-            let updated = manager.summary("music-home").unwrap_or(summary);
-            return Ok(summary_json(&updated));
-        }
-        let result = manager.install_from_dir(&staging.join("music-home"));
-        let _ = std::fs::remove_dir_all(&staging);
-        let summary = result.map_err(|err| err.to_string())?;
+        let summary = install_builtin(&manager, &key)?;
         Ok(summary_json(&summary))
     })
 }
@@ -487,23 +454,6 @@ pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInst
         let manager = current_manager()?;
         let summary = manager
             .install_lx_script(&PathBuf::from(path))
-            .map_err(|err| err.to_string())?;
-        Ok(summary_json(&summary))
-    })
-}
-
-/// 测试期内置洛雪脚本：与音乐首页一样随 APK 自带，已装过同一脚本时直接复用，不重复安装。
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_myt_cover_plugin_PluginPlatformBridge_nativeInstallBuiltinLxScript<
-    'local,
->(
-    mut env: JNIEnv<'local>,
-    _this: JObject<'local>,
-) -> jstring {
-    guard(&mut env, || {
-        let manager = current_manager()?;
-        let summary = manager
-            .ensure_lx_script_bytes(BUILTIN_LX_SCRIPT.as_bytes(), "lx-music-source")
             .map_err(|err| err.to_string())?;
         Ok(summary_json(&summary))
     })

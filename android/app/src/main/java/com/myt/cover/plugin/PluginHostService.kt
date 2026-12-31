@@ -103,11 +103,10 @@ class PluginHostService : Service() {
     private fun dispatch(method: String, args: JSONObject): String = when (method) {
         "status" -> startStatusJson()
         "list" -> PluginPlatformBridge.nativeList()
-        "installMusicHome" -> PluginPlatformBridge.nativeInstallMusicHome()
+        "installBuiltin" -> PluginPlatformBridge.nativeInstallBuiltin(args.getString("key"))
         "installDir" -> PluginPlatformBridge.nativeInstallDir(args.getString("dir"))
         "installZip" -> PluginPlatformBridge.nativeInstallZip(args.getString("zip"))
         "installLxScript" -> PluginPlatformBridge.nativeInstallLxScript(args.getString("path"))
-        "installBuiltinLxScript" -> PluginPlatformBridge.nativeInstallBuiltinLxScript()
         "enable" -> PluginPlatformBridge.nativeEnable(
             args.getString("id"),
             args.optJSONArray("permissions")?.toString() ?: "[]",

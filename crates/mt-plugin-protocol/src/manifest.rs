@@ -61,14 +61,6 @@ pub struct Compatibility {
     pub musicfree: bool,
 }
 
-/// 音乐首页能力声明：插件向宿主原生音乐页提供账号登录、歌单与原生搜索数据。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct PluginMusicSpec {
-    #[serde(default)]
-    pub home: bool,
-}
-
 /// 旧版声明式清单解析后可能没有这些字段；新清单必须显式给出。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,9 +81,9 @@ pub struct PluginManifest {
     pub compatibility: Compatibility,
     #[serde(default)]
     pub ui: PluginUiSpec,
-    /// 声明为宿主原生音乐首页的数据提供者（账号 / 歌单 / 搜索）；音源与歌词由 LX 插件解析。
+    /// 插件向宿主提供的通用能力角色（如 `media.home`），每个角色对应 `<role>.<method>` 方法命名空间。
     #[serde(default)]
-    pub music: PluginMusicSpec,
+    pub provides: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_source: Option<AudioSourceSpec>,
     /// 后台 / 生命周期触发规则；非空时必须声明 background 权限。
@@ -241,18 +233,20 @@ impl PluginManifest {
                 ));
             }
         }
-        if self.music.home {
+        if !self.provides.is_empty() {
             if self.runtime != RuntimeKind::QuickJs {
-                return Err("声明 music.home 仅支持 runtime=quickjs".into());
+                return Err("声明 provides 仅支持 runtime=quickjs".into());
             }
-            if !self.permissions.contains(&Permission::AudioMusic) {
-                return Err("声明 music.home 的插件必须申请 audio.music 权限".into());
-            }
-            if !self.permissions.contains(&Permission::NetworkHttp) {
-                return Err("声明 music.home 的插件必须申请 network.http 权限".into());
-            }
-            if !self.permissions.contains(&Permission::Credentials) {
-                return Err("声明 music.home 的插件必须申请 credentials 权限（登录态保存）".into());
+            let mut seen_roles = std::collections::HashSet::new();
+            for role in &self.provides {
+                if !valid_provider_role(role) {
+                    return Err(format!(
+                        "provides 角色无效：{role}（格式如 media.home，每段为小写字母、数字、横线或下划线）"
+                    ));
+                }
+                if !seen_roles.insert(role.as_str()) {
+                    return Err(format!("provides 角色重复声明：{role}"));
+                }
             }
         }
         if !self.triggers.is_empty() && !self.permissions.contains(&Permission::Background) {
@@ -368,6 +362,19 @@ impl PluginManifest {
     }
 }
 
+fn valid_provider_role(role: &str) -> bool {
+    if role.is_empty() || role.len() > 64 || !role.contains('.') {
+        return false;
+    }
+    role.split('.').all(|segment| {
+        !segment.is_empty()
+            && segment.len() <= 24
+            && segment
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+    })
+}
+
 fn validate_entry_path(entry: &str) -> Result<(), String> {
     if entry.len() > 120 || entry.trim().is_empty() {
         return Err("插件 entry 需为 1–120 个字符".into());
@@ -436,7 +443,7 @@ pub fn migrate_legacy_manifest(raw: &str) -> Result<PluginManifest, String> {
         permissions,
         compatibility: Compatibility::default(),
         ui: PluginUiSpec::default(),
-        music: PluginMusicSpec::default(),
+        provides: Vec::new(),
         audio_source: Some(audio_source),
         triggers: Vec::new(),
         author: old.author,
@@ -504,7 +511,7 @@ mod tests {
             permissions: vec![Permission::NetworkHttp, Permission::AudioMusic],
             compatibility: Compatibility::default(),
             ui: PluginUiSpec::default(),
-            music: PluginMusicSpec::default(),
+            provides: Vec::new(),
             audio_source: None,
             triggers: Vec::new(),
             author: "test".into(),
@@ -543,6 +550,46 @@ mod tests {
             api_compatibility("abc", 1),
             ApiCompatibility::Unsupported { .. }
         ));
+    }
+
+    #[test]
+    fn provides_roles_require_quickjs_and_valid_unique_names() {
+        let mut manifest = quickjs_manifest("main.mjs");
+        manifest.provides = vec!["media.home".into()];
+        assert!(manifest.validate(1).is_ok());
+        let json = serde_json::to_string(&manifest).unwrap();
+        assert!(json.contains("\"provides\":[\"media.home\"]"));
+        assert!(!json.contains("\"music\""));
+
+        manifest.provides = vec!["Media.Home".into()];
+        assert!(
+            manifest
+                .validate(1)
+                .unwrap_err()
+                .contains("provides 角色无效")
+        );
+        manifest.provides = vec!["media".into()];
+        assert!(
+            manifest
+                .validate(1)
+                .unwrap_err()
+                .contains("provides 角色无效")
+        );
+        manifest.provides = vec!["media.home".into(), "media.home".into()];
+        assert!(manifest.validate(1).unwrap_err().contains("重复"));
+
+        let mut declarative = quickjs_manifest("main.mjs");
+        declarative.runtime = RuntimeKind::Declarative;
+        declarative.entry = None;
+        declarative.provides = vec!["media.home".into()];
+        declarative.audio_source = Some(
+            serde_json::from_str(
+                r#"{"media":"music","search":{"url":"https://example.com","items":"items","map":{"id":"id","title":"title","stream":"stream"}}}"#,
+            )
+            .unwrap(),
+        );
+        let err = declarative.validate(1).unwrap_err();
+        assert!(err.contains("runtime=quickjs"), "{err}");
     }
 
     #[test]

@@ -66,7 +66,9 @@ pub fn music_plugins() -> Vec<PluginSummary> {
         .unwrap_or_default()
         .into_iter()
         .filter(|s| {
-            s.enabled && s.music_home && s.granted_permissions.contains(&Permission::AudioMusic)
+            s.enabled
+                && s.provides.iter().any(|role| role == "media.home")
+                && s.granted_permissions.contains(&Permission::AudioMusic)
         })
         .collect()
 }
@@ -303,7 +305,7 @@ pub fn resolve_stream(track: &MusicTrack) -> Result<(String, String), String> {
 pub fn fetch_lyrics(music_plugin: &str, track: &MusicTrack) -> Result<String, String> {
     let value = invoke_music(
         music_plugin,
-        "music.lyrics",
+        "media.home.lyrics",
         json!({ "provider": track.provider, "track": track_payload(track) }),
     )?;
     Ok(parse_lyrics(&value))

@@ -39,7 +39,7 @@ const BOOTSTRAP_JS: &str = r#"
     commands: new Map(),
     triggers: new Map(),
     ui: null,
-    music: null,
+    providers: new Map(),
   };
   globalThis.__myt_state = state;
 
@@ -214,12 +214,15 @@ const BOOTSTRAP_JS: &str = r#"
         state.ui = view;
       },
     },
-    music: {
-      register(impl) {
-        if (!impl || typeof impl !== "object") {
-          throw new TypeError("music.register expects an implementation object");
+    providers: {
+      register(role, impl) {
+        if (typeof role !== "string" || !role) {
+          throw new TypeError("providers.register expects a non-empty role");
         }
-        state.music = impl;
+        if (!impl || typeof impl !== "object") {
+          throw new TypeError("providers.register expects an implementation object");
+        }
+        state.providers.set(role, impl);
       },
     },
   };
@@ -1079,8 +1082,12 @@ const BOOTSTRAP_JS: &str = r#"
     if (!state.ui && plugin.ui && typeof plugin.ui === "object") {
       state.ui = plugin.ui;
     }
-    if (!state.music && plugin.music && typeof plugin.music === "object") {
-      state.music = plugin.music;
+    if (plugin.providers && typeof plugin.providers === "object") {
+      for (const [role, impl] of Object.entries(plugin.providers)) {
+        if (typeof role === "string" && role && impl && typeof impl === "object") {
+          state.providers.set(role, impl);
+        }
+      }
     }
     return true;
   };
@@ -1106,14 +1113,15 @@ const BOOTSTRAP_JS: &str = r#"
       const result = await command.handler(payload.args === undefined ? {} : payload.args);
       return JSON.stringify(result === undefined ? null : result);
     }
-    if (method.startsWith("music.")) {
-      if (!state.music) {
-        throw new Error("plugin did not register a music home provider");
-      }
-      const name = method.slice("music.".length);
-      const fn = state.music[name];
+    const providerRoles = Array.from(state.providers.keys()).sort((a, b) => b.length - a.length);
+    for (const role of providerRoles) {
+      const prefix = role + ".";
+      if (!method.startsWith(prefix)) continue;
+      const impl = state.providers.get(role);
+      const name = method.slice(prefix.length);
+      const fn = impl[name];
       if (typeof fn !== "function") {
-        throw new Error("music home provider does not implement `" + name + "`");
+        throw new Error("provider `" + role + "` does not implement `" + name + "`");
       }
       const result = await fn(payload);
       return JSON.stringify(result === undefined ? null : result);
@@ -1196,7 +1204,7 @@ export const sources = api.sources;
 export const commands = api.commands;
 export const triggers = api.triggers;
 export const ui = api.ui;
-export const music = api.music;
+export const providers = api.providers;
 export default api;
 "#;
 
