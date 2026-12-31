@@ -1048,10 +1048,17 @@ impl AppState {
                             .get(idx)
                             .map(|(k, _)| *k)
                             .unwrap_or("全局热键");
-                        self.toast(
-                            format!("全局热键 {key} 被其他程序占用，正在后台自动重试（设置 → 播放设置 可看详情）"),
-                            cx,
-                        );
+                        // 启动那几秒内被别的程序占用的失败只记进设置页，不在首屏弹技术向 toast；
+                        // 用户自己打开开关后仍失败才提示。
+                        let booting = T0
+                            .get()
+                            .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(8));
+                        if !booting {
+                            self.toast(
+                                format!("全局热键 {key} 暂不可用，可在 设置 → 播放设置 查看"),
+                                cx,
+                            );
+                        }
                     }
                 }
                 true

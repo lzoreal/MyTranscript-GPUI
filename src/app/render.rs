@@ -28,6 +28,11 @@ impl Render for AppState {
         if self.ui.page() != self.ui.page_last() {
             *self.ui.page_last_mut() = self.ui.page();
             *self.ui.page_gen_mut() += 1;
+            // 换页回到顶部：`#scroller` 是跨页复用的同一个滚动容器，不归零就会把上一页
+            // 滚到中段的偏移带进新页面（例如从长列表进设置时标题和二级导航被裁掉）。
+            self.ui
+                .scroll()
+                .set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
             // 进入字幕/阅读页时不默认展开任何侧栏：剧集栏与笔记栏都先收起，
             // 保持正文居中；用户按顶栏「剧集 / 笔记」再单独展开。
             if self.ui.page() == Page::Reader {
