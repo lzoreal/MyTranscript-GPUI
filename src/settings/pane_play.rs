@@ -165,15 +165,6 @@ impl AppState {
         }
         out
     }
-    pub(crate) fn pane_nav(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
-        let _ = cx;
-        div()
-            .flex()
-            .flex_col()
-            .child(section(p, "底栏", ""))
-            .child(div().mt(px(4.)).child(note(p, "")))
-            .child(note(p, ""))
-    }
     pub(crate) fn pane_sidebar(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         // 真壳 `#pane-sidebar`：工作台（top 7）+ 你的收听（bottom 9）两组，各自排序/显隐
         let order = self.sidebar_order_clean();

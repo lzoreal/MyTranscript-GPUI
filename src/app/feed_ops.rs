@@ -278,6 +278,10 @@ impl AppState {
                 .copied();
             if let Some(base) = matched {
                 let mut ep = base.clone();
+                // 目录里的简介是站点截短的摘要（约 400 字），完整 feed 有全文时用全文。
+                if it.desc.chars().count() > ep.desc.chars().count() {
+                    ep.desc = it.desc.clone();
+                }
                 if ep.audio_url.is_empty() {
                     ep.audio_url = it.audio.clone();
                 }

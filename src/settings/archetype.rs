@@ -20,7 +20,7 @@ impl AppState {
     fn settings_pane_body(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let pane = self.settings_pane(p, cx);
         let name = self.settings_active_name();
-        let show_title = !matches!(self.pane_of(), "nav" | "sidebar");
+        let show_title = !matches!(self.pane_of(), "sidebar");
         let mut body = div()
             .w_full()
             .flex()

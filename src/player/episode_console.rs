@@ -507,7 +507,35 @@ impl AppState {
                     .child("该 feed 没有提供单集简介。"),
             );
         } else {
-            for para in desc.split("\n\n").map(str::trim).filter(|s| !s.is_empty()) {
+            let desc_len = desc.chars().count();
+            let collapsible = desc_len > 260;
+            let open = self.ui.desc_open() == ep.id.as_str();
+            let last_ch = desc.chars().last().unwrap_or('.');
+            // 站点目录把简介截在约 400 字，可能断在词中间：展开时顺手拉一次完整 feed 换全文。
+            let clipped = desc_len >= 380
+                || (desc_len >= 260
+                    && !matches!(
+                        last_ch,
+                        '.' | '!'
+                            | '?'
+                            | '。'
+                            | '！'
+                            | '？'
+                            | '…'
+                            | '"'
+                            | '”'
+                            | ')'
+                            | '）'
+                            | '」'
+                            | '』'
+                    ));
+            let shown: String = if !collapsible || open {
+                desc.to_string()
+            } else {
+                let cut: String = desc.chars().take(220).collect();
+                format!("{}…", cut.trim_end())
+            };
+            for para in shown.split("\n\n").map(str::trim).filter(|s| !s.is_empty()) {
                 intro = intro.child(
                     div()
                         .max_w(px(600.))
@@ -536,6 +564,49 @@ impl AppState {
                         })
                         .child(para.to_string()),
                 );
+            }
+            if collapsible {
+                let lbl_size = crate::ui::fs(if poster || g2 { 15.5 } else { 15. });
+                let mut row = div().flex().items_center().gap(px(10.)).mt(px(2.));
+                if open {
+                    row = row.child(
+                        ui::pill_button(self.rt.motion(), p, "收起", false)
+                            .id("ep-desc-less")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.ui.desc_open_mut().clear();
+                                cx.notify();
+                            })),
+                    );
+                    if builtin && clipped && !self.rt.show_feeds().contains_key(&ep.slug) {
+                        let msg = if self.rt.show_feed_errors().contains_key(&ep.slug) {
+                            "未能加载完整简介"
+                        } else if self.rt.show_feed_loading().contains(&ep.slug) {
+                            "正在加载全文…"
+                        } else {
+                            ""
+                        };
+                        if !msg.is_empty() {
+                            row =
+                                row.child(div().text_size(lbl_size).text_color(p.muted).child(msg));
+                        }
+                    }
+                } else {
+                    let id_click = ep.id.clone();
+                    let slug_click = ep.slug.clone();
+                    let want_full = builtin && clipped;
+                    row = row.child(
+                        ui::pill_button(self.rt.motion(), p, "展开全文", false)
+                            .id("ep-desc-more")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                *this.ui.desc_open_mut() = id_click.clone();
+                                if want_full && !this.rt.show_feeds().contains_key(&slug_click) {
+                                    this.load_show_feed(&slug_click, cx);
+                                }
+                                cx.notify();
+                            })),
+                    );
+                }
+                intro = intro.child(row);
             }
         }
 

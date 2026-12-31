@@ -7,11 +7,11 @@ use gpui::*;
 use crate::theme::{Kind, Palette};
 use crate::ui;
 
-/// 官方面板顺序（`#settingsMenu button[data-pane]`）
-pub const PANES: [(&str, &str); 13] = [
+/// 官方面板顺序（`#settingsMenu button[data-pane]`）；桌面端没有手机底栏，
+/// 参考壳的「底栏」面板没有可配项，这里不展示。
+pub const PANES: [(&str, &str); 12] = [
     ("play", "播放设置"),
     ("modules", "模块开关"),
-    ("nav", "底栏"),
     ("sidebar", "侧边栏"),
     ("study", "AI 接口"),
     ("models", "模型管理"),

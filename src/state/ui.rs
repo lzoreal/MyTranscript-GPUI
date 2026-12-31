@@ -315,6 +315,8 @@ pub struct Ui {
     /// 抽屉「节目」下拉当前选中的 slug（空 = 跟随正在播的单集所属节目）
     drawer_show: String,
     drawer_show_open: bool,
+    /// 单集详情页「简介」已展开全文的单集 id（空 = 都折叠）
+    desc_open: String,
     /// 字幕中心「更多」下拉与「选择应用」列表
     subs_more_open: bool,
     subs_pick_open: bool,
@@ -612,6 +614,7 @@ impl Ui {
             drawer_q: String::new(),
             drawer_show: String::new(),
             drawer_show_open: false,
+            desc_open: String::new(),
             subs_more_open: false,
             subs_pick_open: false,
             intensive_blind: false,
@@ -1487,6 +1490,12 @@ impl Ui {
 
     pub fn set_drawer_show_open(&mut self, v: bool) {
         self.drawer_show_open = v;
+    }
+    pub fn desc_open(&self) -> &str {
+        &self.desc_open
+    }
+    pub fn desc_open_mut(&mut self) -> &mut String {
+        &mut self.desc_open
     }
     pub fn subs_more_open(&self) -> bool {
         self.subs_more_open

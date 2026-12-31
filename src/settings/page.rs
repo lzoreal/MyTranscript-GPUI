@@ -13,7 +13,6 @@ impl AppState {
         match self.pane_of() {
             "play" => self.pane_play(p, cx),
             "modules" => self.pane_modules(p, cx),
-            "nav" => self.pane_nav(p, cx),
             "sidebar" => self.pane_sidebar(p, cx),
             "study" => self.pane_study(p, cx),
             "models" => self.pane_models(p, cx),
@@ -196,7 +195,7 @@ impl AppState {
             .find(|(k, _)| *k == self.pane_of())
             .map(|(_, n)| *n)
             .unwrap_or("");
-        let show_title = !matches!(self.pane_of(), "nav" | "sidebar");
+        let show_title = !matches!(self.pane_of(), "sidebar");
         let mut main_card = if poster {
             div()
                 .w_full()

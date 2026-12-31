@@ -153,7 +153,7 @@ impl AppState {
                     .id("subs-settings")
                     .on_click(cx.listener(|this, _, _, cx| {
                         *this.ui.page_mut() = Page::Settings;
-                        *this.ui.set_sec_mut() = 7;
+                        *this.ui.set_sec_mut() = 6;
                         cx.notify();
                     })),
             )
