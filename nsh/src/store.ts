@@ -16,6 +16,18 @@ import {
 import demoAudioUrl from "../assets/night-flight.mp3";
 import { RADIO_STATIONS, type RadioStation } from "./data/radio";
 import {
+  filterRadioStations,
+  findStationById,
+  migrateStationIds,
+  matchesStationQuery,
+  normalizeStations,
+  sortRadioStations,
+  syncRadioCatalogRemote,
+  type RadioFilterState,
+  type RadioGroupBy,
+  type RadioSort,
+} from "./content/radio";
+import {
   BUILTIN_PLUGINS,
   DEMO_LYRICS,
   DEMO_TRANSCRIPT,
@@ -300,41 +312,154 @@ export function removePlugin(id: string): { ok: boolean; message: string } {
   return { ok: true, message: `已移除「${plugin.manifest.name}」` };
 }
 
-// ---------- Radio filter state ----------
+// ---------- Radio catalog and filters ----------
 
+export type RadioScope = "all" | "favorites" | "history";
+
+export interface RadioSyncState {
+  status: "idle" | "syncing" | "up-to-date" | "updated" | "error";
+  version: string;
+  appliedDeltas: number;
+  source: "none" | "delta" | "full";
+  error: string | null;
+}
+
+export const stations = signal<RadioStation[]>([...RADIO_STATIONS]);
 export const radioCategory = signal<string>("all");
 export const radioQuery = signal<string>("");
+export const radioCountry = signal<string>("all");
+export const radioLanguage = signal<string>("all");
+export const radioTag = signal<string>("all");
+export const radioScope = signal<RadioScope>("all");
+export const radioSort = signal<RadioSort>("default");
+export const radioGroup = signal<RadioGroupBy>("none");
+export const radioFiltersOpen = signal<boolean>(false);
+export const radioSync = signal<RadioSyncState>({
+  status: "idle",
+  version: "",
+  appliedDeltas: 0,
+  source: "none",
+  error: null,
+});
 export const homeQuery = signal<string>("");
-export const libraryTab = signal<"followed" | "recent">("followed");
+export const libraryTab = signal<"followed" | "recent" | "podcasts" | "downloads">("followed");
+
+let radioCatalogVersion = "";
+let radioSyncGeneration = 0;
 
 export function stationById(id: string): RadioStation | undefined {
-  return RADIO_STATIONS.find((s) => s.id === id);
+  return findStationById(stations(), id);
 }
 
 export function matchesStation(station: RadioStation, query: string, category: string): boolean {
   if (category !== "all" && !station.categories.includes(category)) return false;
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    station.name.toLowerCase().includes(q) ||
-    station.tags.toLowerCase().includes(q) ||
-    station.country.toLowerCase().includes(q) ||
-    station.city.toLowerCase().includes(q) ||
-    station.countryCode.toLowerCase().includes(q) ||
-    station.codec.toLowerCase().includes(q)
-  );
+  return matchesStationQuery(station, query);
+}
+
+export function currentRadioFilter(): RadioFilterState {
+  return {
+    query: radioQuery(),
+    category: radioCategory(),
+    country: radioCountry(),
+    language: radioLanguage(),
+    tag: radioTag(),
+  };
 }
 
 export function filteredStations(): RadioStation[] {
-  const q = radioQuery();
-  const cat = radioCategory();
-  return RADIO_STATIONS.filter((s) => matchesStation(s, q, cat));
+  const scope = radioScope();
+  let pool: RadioStation[];
+  if (scope === "favorites") {
+    pool = favorites().map((id) => stationById(id)).filter((s): s is RadioStation => Boolean(s));
+  } else if (scope === "history") {
+    pool = history().map((id) => stationById(id)).filter((s): s is RadioStation => Boolean(s));
+  } else {
+    pool = stations();
+  }
+  const filtered = filterRadioStations(pool, currentRadioFilter());
+  return sortRadioStations(filtered, radioSort());
+}
+
+export function radioFilterCount(): number {
+  let count = 0;
+  if (radioCategory() !== "all") count++;
+  if (radioCountry() !== "all") count++;
+  if (radioLanguage() !== "all") count++;
+  if (radioTag() !== "all") count++;
+  if (radioScope() !== "all") count++;
+  if (radioQuery().trim()) count++;
+  return count;
+}
+
+export function clearRadioFilters(): void {
+  radioCategory.set("all");
+  radioQuery.set("");
+  radioCountry.set("all");
+  radioLanguage.set("all");
+  radioTag.set("all");
+  radioScope.set("all");
 }
 
 export function jumpToCategory(category: string): void {
   radioCategory.set(category);
   radioQuery.set("");
+  radioCountry.set("all");
+  radioLanguage.set("all");
+  radioTag.set("all");
+  radioScope.set("all");
   navigateTab("radio");
+}
+
+function applyRadioCatalog(list: RadioStation[], version: string): void {
+  stations.set(list);
+  radioCatalogVersion = version;
+  followed.set(migrateStationIds(followed(), list));
+  favorites.set(migrateStationIds(favorites(), list));
+  history.set(migrateStationIds(history(), list).slice(0, 24));
+  const state = radioSync();
+  if (state.version !== version) {
+    radioSync.set({ ...state, version });
+  }
+}
+
+export async function syncRadioCatalog(): Promise<boolean> {
+  const generation = ++radioSyncGeneration;
+  const previous = radioSync();
+  radioSync.set({
+    status: "syncing",
+    version: radioCatalogVersion || previous.version,
+    appliedDeltas: 0,
+    source: previous.source,
+    error: null,
+  });
+  try {
+    const outcome = await syncRadioCatalogRemote({
+      stations: stations(),
+      localVersion: radioCatalogVersion,
+    });
+    if (generation !== radioSyncGeneration) return false;
+    if (outcome.stations) applyRadioCatalog(outcome.stations, outcome.version);
+    else if (outcome.version) radioCatalogVersion = outcome.version;
+    radioSync.set({
+      status: outcome.kind,
+      version: outcome.version,
+      appliedDeltas: outcome.appliedDeltas,
+      source: outcome.source,
+      error: null,
+    });
+    persistState();
+    return true;
+  } catch (err) {
+    if (generation !== radioSyncGeneration) return false;
+    radioSync.set({
+      status: "error",
+      version: radioCatalogVersion || previous.version,
+      appliedDeltas: 0,
+      source: previous.source,
+      error: err instanceof Error ? err.message : "目录同步失败",
+    });
+    return false;
+  }
 }
 
 // ---------- Library state ----------
@@ -750,9 +875,13 @@ export function playFromQueue(index: number): void {
 
 // ---------- Persistence ----------
 
-const STATE_KEY = "myt.nsh.state.v1";
+export const STATE_KEY_V1 = "myt.nsh.state.v1";
+export const STATE_KEY = "myt.nsh.state.v2";
+export const STATE_VERSION = 2;
+const RADIO_CACHE_MAX_CHARS = 1_200_000;
 
 interface PersistedState {
+  schemaVersion: number;
   appearance: Appearance;
   a11y: A11ySettings;
   activeThemeId: string;
@@ -763,10 +892,30 @@ interface PersistedState {
   favorites: string[];
   history: string[];
   plugins: InstalledPlugin[];
+  radioSort: RadioSort;
+  radioGroup: RadioGroupBy;
+  radioCatalogVersion: string;
+  radioCatalogCache?: RadioStation[];
 }
 
 function snapshot(): PersistedState {
-  return {
+  const catalog = stations();
+  const hasCache = radioCatalogVersion !== "" || catalog.length !== RADIO_STATIONS.length;
+  let cache: RadioStation[] | undefined;
+  let cacheVersion = "";
+  if (hasCache) {
+    try {
+      const text = JSON.stringify(catalog);
+      if (text.length <= RADIO_CACHE_MAX_CHARS) {
+        cache = catalog;
+        cacheVersion = radioCatalogVersion;
+      }
+    } catch {
+      /* keep metadata sync fresh on next launch */
+    }
+  }
+  const state: PersistedState = {
+    schemaVersion: STATE_VERSION,
     appearance: appearance(),
     a11y: { ...a11y() },
     activeThemeId: activeThemeId(),
@@ -777,7 +926,12 @@ function snapshot(): PersistedState {
     favorites: favorites(),
     history: history(),
     plugins: plugins(),
+    radioSort: radioSort(),
+    radioGroup: radioGroup(),
+    radioCatalogVersion: cacheVersion,
   };
+  if (cache) state.radioCatalogCache = cache;
+  return state;
 }
 
 let persistTimer: number | undefined;
@@ -833,14 +987,30 @@ function applyPersisted(raw: any): void {
     const s = themeSpecs().find((t) => t.id === raw.lyricStyleSlot);
     lyricStyleSlot.set(s && themeHasLyricStyle(s) ? s.id : null);
   }
+  if (Array.isArray(raw.radioCatalogCache)) {
+    const restored = normalizeStations(raw.radioCatalogCache);
+    if (restored.length > 0) {
+      stations.set(restored);
+      radioCatalogVersion = typeof raw.radioCatalogVersion === "string" ? raw.radioCatalogVersion : "";
+      radioSync.set({ ...radioSync(), version: radioCatalogVersion });
+    }
+  }
+  if (raw.radioSort === "default" || raw.radioSort === "name" || raw.radioSort === "bitrate" || raw.radioSort === "quality") {
+    radioSort.set(raw.radioSort);
+  }
+  if (raw.radioGroup === "none" || raw.radioGroup === "country" || raw.radioGroup === "language" || raw.radioGroup === "category") {
+    radioGroup.set(raw.radioGroup);
+  }
+  const idList = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((id: unknown): id is string => typeof id === "string") : [];
   if (Array.isArray(raw.followed)) {
-    followed.set(raw.followed.filter((id: unknown): id is string => typeof id === "string" && Boolean(stationById(id))));
+    followed.set(migrateStationIds(idList(raw.followed), stations()));
   }
   if (Array.isArray(raw.favorites)) {
-    favorites.set(raw.favorites.filter((id: unknown): id is string => typeof id === "string" && Boolean(stationById(id))));
+    favorites.set(migrateStationIds(idList(raw.favorites), stations()));
   }
   if (Array.isArray(raw.history)) {
-    history.set(raw.history.filter((id: unknown): id is string => typeof id === "string" && Boolean(stationById(id))).slice(0, 24));
+    history.set(migrateStationIds(idList(raw.history), stations()).slice(0, 24));
   }
   if (Array.isArray(raw.plugins)) {
     const restored: InstalledPlugin[] = [];
@@ -865,8 +1035,16 @@ export async function bootstrap(): Promise<void> {
   bootstrapped = true;
   bindMediaSession();
   try {
-    const raw = await Storage.getItem(STATE_KEY);
-    if (raw) applyPersisted(JSON.parse(raw));
+    let raw = await Storage.getItem(STATE_KEY);
+    let fromLegacy = false;
+    if (!raw) {
+      raw = await Storage.getItem(STATE_KEY_V1);
+      fromLegacy = Boolean(raw);
+    }
+    if (raw) {
+      applyPersisted(JSON.parse(raw));
+      if (fromLegacy) persistState();
+    }
   } catch {
     /* ignore corrupt state */
   }

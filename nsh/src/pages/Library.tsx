@@ -1,6 +1,6 @@
 import { Scroll, View } from "nsh";
 import { CATEGORIES } from "../data/content";
-import { RADIO_STATIONS } from "../data/radio";
+import type { RadioStation } from "../data/radio";
 import {
   followed,
   history,
@@ -12,6 +12,7 @@ import {
   playerTab,
   resolvedTheme,
   stationById,
+  stations,
 } from "../store";
 import { Chip, Cover, Icon, StationRow, Txt } from "../ui";
 
@@ -20,9 +21,10 @@ export function LibraryPage() {
     const r = resolvedTheme();
     const p = r.palette;
     const mode = libraryTab();
-    const followedList = followed().map(stationById).filter(Boolean) as typeof RADIO_STATIONS;
-    const historyList = history().map(stationById).filter(Boolean) as typeof RADIO_STATIONS;
-    const rows = mode === "followed" ? followedList : historyList;
+    const followedList = followed().map(stationById).filter((s): s is RadioStation => Boolean(s));
+    const historyList = history().map(stationById).filter((s): s is RadioStation => Boolean(s));
+    const rows = mode === "followed" ? followedList : mode === "recent" ? historyList : [];
+    const catalog = stations();
 
     return (
       <Scroll style={{ flex: 1 }} contentStyle={{ alignItems: "stretch" }}>
@@ -96,7 +98,7 @@ export function LibraryPage() {
             </Txt>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
               {CATEGORIES.map((c) => {
-                const count = RADIO_STATIONS.filter((s) => s.categories.includes(c.id)).length;
+                const count = catalog.filter((s) => s.categories.includes(c.id)).length;
                 return (
                   <View
                     role="button"

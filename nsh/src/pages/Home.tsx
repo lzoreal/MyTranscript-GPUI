@@ -1,6 +1,5 @@
 import { Scroll, View } from "nsh";
 import { Input } from "nsh/base";
-import { RADIO_STATIONS } from "../data/radio";
 import { CATEGORIES, type DeclarativeSlotConfig } from "../data/content";
 import { pickStationsForSlot } from "../plugins";
 import {
@@ -17,6 +16,7 @@ import {
   plugins,
   resolvedTheme,
   stationById,
+  stations,
   track,
   togglePlayback,
 } from "../store";
@@ -35,7 +35,7 @@ function PluginSlot(props: { slot: "home.picks" | "home.headlines" }) {
       <>
         {active.map((pl) => {
           const cfg = pl.manifest.declarative as DeclarativeSlotConfig;
-          const picks = pickStationsForSlot(cfg, RADIO_STATIONS);
+          const picks = pickStationsForSlot(cfg, stations());
           if (picks.length === 0) return <View />;
           return (
             <View testID={`plugin-slot-${pl.manifest.id}`} style={{ gap: 12 }}>
@@ -127,9 +127,13 @@ function HomeContent() {
     const p = r.palette;
     const q = homeQuery();
     const query = q.trim();
-    const results = query ? RADIO_STATIONS.filter((s) => matchesStation(s, query, "all")) : [];
+    const catalog = stations();
+    const results = query ? catalog.filter((s) => matchesStation(s, query, "all")) : [];
     const recentIds = history().slice(0, 4);
-    const recentStations = (recentIds.length > 0 ? recentIds.map(stationById).filter(Boolean) : [RADIO_STATIONS[4], RADIO_STATIONS[60], RADIO_STATIONS[100], RADIO_STATIONS[150]].filter(Boolean)) as typeof RADIO_STATIONS;
+    const fallbackIndexes = [4, 60, 100, 150];
+    const recentStations = (recentIds.length > 0
+      ? recentIds.map(stationById).filter(Boolean)
+      : fallbackIndexes.map((i) => catalog[Math.min(i, Math.max(0, catalog.length - 1))]).filter(Boolean)) as typeof catalog;
 
     if (query) {
       return (

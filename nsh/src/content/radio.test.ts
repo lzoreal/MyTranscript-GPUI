@@ -13,7 +13,9 @@ import {
   parseRadioUpdateDoc,
   parseRadioVersionDoc,
   planRadioDeltaChain,
+  resolveRadioRemoteUrl,
   sortRadioStations,
+  syncRadioCatalogRemote,
 } from "./radio";
 
 const base: RadioStation[] = [
@@ -184,4 +186,88 @@ test("applies enrichment overrides only to empty fields", () => {
   expect(next[1].homepage).toBe("https://b.example");
   expect(next[1].language).toBe("english");
   expect(normalizeStations([{ id: "a", name: "A", url: "https://a" }, { id: "a", name: "dup", url: "https://a" }]).length).toBe(1);
+});
+
+function mockFetch(routes: Record<string, string | Error>) {
+  const calls: string[] = [];
+  const impl = (async (url: any) => {
+    const key = String(url);
+    calls.push(key);
+    const hit = routes[key];
+    if (hit instanceof Error) throw hit;
+    if (hit === undefined) return { ok: false, status: 404, text: async () => "" };
+    return { ok: true, status: 200, text: async () => hit };
+  }) as unknown as typeof fetch;
+  return { impl, calls };
+}
+
+test("remote sync follows delta chain from local version", async () => {
+  const baseUrl = "https://mirror.example/radio/";
+  const version = JSON.stringify({
+    schema: 1,
+    generatedAt: "v3",
+    deltas: [
+      { from: "v1", to: "v2", file: "d12.json" },
+      { from: "v2", to: "v3", file: "d23.json" },
+    ],
+  });
+  const d12 = JSON.stringify({
+    schema: 1,
+    from: "v1",
+    to: "v2",
+    stations: [{ stationuuid: "b", name: "Beta 2", url_resolved: "https://b.example", language: "english", categories: ["news"] }],
+    removed: [],
+  });
+  const d23 = JSON.stringify({
+    schema: 1,
+    from: "v2",
+    to: "v3",
+    stations: [{ stationuuid: "c", name: "Gamma 3", url_resolved: "https://c.example", categories: ["music"] }],
+    removed: ["a"],
+  });
+  const { impl, calls } = mockFetch({
+    [baseUrl + "radio-catalog-full-version.json"]: version,
+    [baseUrl + "d12.json"]: d12,
+    [baseUrl + "d23.json"]: d23,
+  });
+  const outcome = await syncRadioCatalogRemote({ stations: base, localVersion: "v1", baseUrl, fetchImpl: impl });
+  expect(outcome.kind).toBe("updated");
+  expect(outcome.source).toBe("delta");
+  expect(outcome.appliedDeltas).toBe(2);
+  expect(outcome.version).toBe("v3");
+  expect(outcome.stations!.map((s) => s.id)).toEqual(["b", "c"]);
+  expect(calls).toEqual([
+    "https://mirror.example/radio/radio-catalog-full-version.json",
+    "https://mirror.example/radio/d12.json",
+    "https://mirror.example/radio/d23.json",
+  ]);
+  expect(resolveRadioRemoteUrl("https://other.example/x.json", baseUrl)).toBe("https://other.example/x.json");
+});
+
+test("remote sync reports up-to-date and falls back to full on broken delta", async () => {
+  const baseUrl = "https://mirror.example/radio/";
+  const version = JSON.stringify({
+    schema: 1,
+    generatedAt: "v2",
+    deltas: [{ from: "v1", to: "v2", file: "bad.json" }],
+  });
+  const full = JSON.stringify([
+    { stationuuid: "fresh", name: "Fresh FM", url_resolved: "https://fresh.example/live", categories: ["music"] },
+  ]);
+  const same = mockFetch({ [baseUrl + "radio-catalog-full-version.json"]: version });
+  const upToDate = await syncRadioCatalogRemote({ stations: base, localVersion: "v2", baseUrl, fetchImpl: same.impl });
+  expect(upToDate.kind).toBe("up-to-date");
+  expect(upToDate.stations).toBeNull();
+  expect(same.calls.length).toBe(1);
+
+  const fallback = mockFetch({
+    [baseUrl + "radio-catalog-full-version.json"]: version,
+    [baseUrl + "bad.json"]: "{bad json",
+    [baseUrl + "radio-catalog-full.json"]: full,
+  });
+  const outcome = await syncRadioCatalogRemote({ stations: base, localVersion: "v1", baseUrl, fetchImpl: fallback.impl });
+  expect(outcome.source).toBe("full");
+  expect(outcome.appliedDeltas).toBe(0);
+  expect(outcome.stations!.map((s) => s.id)).toEqual(["fresh"]);
+  expect(fallback.calls.length).toBe(3);
 });
