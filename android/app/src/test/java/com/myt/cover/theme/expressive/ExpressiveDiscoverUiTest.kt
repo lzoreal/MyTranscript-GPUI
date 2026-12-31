@@ -115,7 +115,7 @@ class ExpressiveDiscoverUiTest {
         compose.onNodeWithContentDescription("我的").assertExists()
         compose.onNodeWithContentDescription("设置").assertExists()
         compose.onAllNodesWithContentDescription("全部节目").assertCountEquals(0)
-        compose.onNodeWithText("搜索节目、单集、电台、音乐").assertExists()
+        compose.onNodeWithText("搜索音乐、歌手、专辑、节目").assertExists()
         // 八个分类芯片全部在
         EX_DISC_CHIPS.forEach { compose.onAllNodesWithText(it).onFirst().assertExists() }
         // 三块：排行榜 / 精选合集 / 本站目录
@@ -135,7 +135,7 @@ class ExpressiveDiscoverUiTest {
         compose.onAllNodesWithText(countLabel).onFirst().assertExists()
 
         // 搜索入口
-        compose.onNodeWithText("搜索节目、单集、电台、音乐").performClick()
+        compose.onNodeWithText("搜索音乐、歌手、专辑、节目").performClick()
         assertEquals(ExIntent.OpenSearch, intents.last())
         assertEquals(ExView.Search, state.view)
     }

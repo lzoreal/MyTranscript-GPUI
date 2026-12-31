@@ -208,6 +208,8 @@ enum class ExHeroReason { Playing, Resume, New, Latest }
 enum class ExSearchScope(val key: String, val label: String) {
     All("all", "全部"),
     Music("music", "音乐"),
+    Artists("artists", "歌手"),
+    Albums("albums", "专辑"),
     Podcasts("podcasts", "节目"),
     Episodes("episodes", "单集"),
     Radio("radio", "电台"),
@@ -225,6 +227,14 @@ data class ExOnlineHit(
     val busy: Boolean = false,
 )
 
+/** 音乐来源显示名（歌曲 / 歌手 / 专辑共用）。 */
+fun musicProviderLabel(provider: String): String = when (provider) {
+    "netease" -> "网易云"
+    "qq" -> "QQ 音乐"
+    "archive" -> "免费音频"
+    else -> "音乐"
+}
+
 /** 音乐搜索命中一行（来自 music-home 插件的跨来源搜索；key 用于回查可播曲目）。 */
 @Immutable
 data class ExMusicHit(
@@ -236,13 +246,68 @@ data class ExMusicHit(
     val coverUrl: String = "",
     val duration: Int = 0,
 ) {
-    val providerLabel: String
-        get() = when (provider) {
-            "netease" -> "网易云"
-            "qq" -> "QQ 音乐"
-            "archive" -> "免费音频"
-            else -> "音乐"
-        }
+    val providerLabel: String get() = musicProviderLabel(provider)
+}
+
+/** 音乐歌手搜索结果一行：key 用于打开歌手详情并加载热门歌曲。 */
+@Immutable
+data class ExMusicArtist(
+    val provider: String,
+    val id: String,
+    val name: String,
+    val coverUrl: String = "",
+    val alias: String = "",
+    val trackCount: Int = 0,
+    val albumCount: Int = 0,
+) {
+    val key: String get() = "$provider:$id"
+    val providerLabel: String get() = musicProviderLabel(provider)
+    val subtitle: String
+        get() = listOf(
+            "歌手",
+            alias.takeIf { it.isNotBlank() },
+            if (trackCount > 0) "$trackCount 首" else "",
+            if (albumCount > 0) "$albumCount 张专辑" else "",
+        ).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
+}
+
+/** 音乐专辑搜索结果一行：key 用于打开专辑详情并加载曲目。 */
+@Immutable
+data class ExMusicAlbum(
+    val provider: String,
+    val id: String,
+    val name: String,
+    val coverUrl: String = "",
+    val artist: String = "",
+    val trackCount: Int = 0,
+    val publishYear: Int = 0,
+) {
+    val key: String get() = "$provider:$id"
+    val providerLabel: String get() = musicProviderLabel(provider)
+    val subtitle: String
+        get() = listOf(
+            artist.takeIf { it.isNotBlank() },
+            if (publishYear > 0) "$publishYear" else "",
+            if (trackCount > 0) "$trackCount 首" else "",
+            "专辑",
+        ).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
+}
+
+/** 歌手 / 专辑详情页状态：已加载曲目与加载/错误态；tracks 的 key 与歌曲命中一致。 */
+@Immutable
+data class ExMusicCollectionDetail(
+    val kind: String,
+    val provider: String,
+    val id: String,
+    val name: String,
+    val coverUrl: String = "",
+    val subtitle: String = "",
+    val tracks: List<ExMusicHit> = emptyList(),
+    val loading: Boolean = true,
+    val error: String? = null,
+) {
+    val providerLabel: String get() = musicProviderLabel(provider)
+    val kindLabel: String get() = if (kind == "artist") "歌手" else "专辑"
 }
 
 /** 在线目录搜索状态：已发出关键词（用于与当前输入对齐）、命中、加载与错误。 */
@@ -254,13 +319,16 @@ data class ExSearchOnlineState(
     val error: String? = null,
 )
 
-/** 音乐搜索状态：已发出关键词（用于与当前输入对齐）、命中、加载与错误。 */
+/** 音乐搜索状态：已发出关键词（用于与当前输入对齐）、歌曲/歌手/专辑命中、加载与错误，以及详情页状态。 */
 @Immutable
 data class ExSearchMusicState(
     val query: String = "",
     val hits: List<ExMusicHit> = emptyList(),
+    val artists: List<ExMusicArtist> = emptyList(),
+    val albums: List<ExMusicAlbum> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
+    val detail: ExMusicCollectionDetail? = null,
 )
 
 /**
@@ -2065,6 +2133,26 @@ sealed interface ExIntent {
     data class SearchMusic(val query: String) : ExIntent
     /** 点音乐搜索结果：起播该曲目（队列 = 本次音乐搜索结果）。 */
     data class PlayMusicSearchHit(val key: String) : ExIntent
+    /** 打开歌手搜索结果：加载歌手热门歌曲。 */
+    data class OpenMusicArtist(
+        val provider: String,
+        val id: String,
+        val name: String,
+        val coverUrl: String = "",
+        val subtitle: String = "",
+    ) : ExIntent
+    /** 打开专辑搜索结果：加载专辑曲目。 */
+    data class OpenMusicAlbum(
+        val provider: String,
+        val id: String,
+        val name: String,
+        val coverUrl: String = "",
+        val subtitle: String = "",
+    ) : ExIntent
+    /** 关闭歌手 / 专辑详情页，返回搜索结果。 */
+    data object CloseMusicDetail : ExIntent
+    /** 起播详情页内的一首曲目（播放队列为整张详情曲目列表）。 */
+    data class PlayMusicDetailTrack(val key: String) : ExIntent
     /** 点在线目录命中：订阅该播客（已订阅 / 订阅中由桥接忽略）。 */
     data class SubscribeOnline(val feedUrl: String) : ExIntent
     /** 底栏「播客」：从任意页回首页；已在首页则重置筛选并回到顶部。 */

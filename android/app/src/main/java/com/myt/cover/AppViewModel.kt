@@ -250,6 +250,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
+/** 全局搜索点开歌手 / 专辑后的详情曲目状态（由 music-home 插件的 artistTracks / albumTracks 提供）。 */
+data class MusicCollectionDetail(
+    val kind: String,
+    val provider: String,
+    val id: String,
+    val name: String,
+    val coverUrl: String,
+    val subtitle: String,
+    val tracks: List<com.myt.cover.plugin.MusicTrack> = emptyList(),
+    val loading: Boolean = true,
+    val error: String? = null,
+)
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val catalogRepository = CatalogRepository(app)
     private val transcriptRepository = TranscriptRepository(app)
@@ -1089,24 +1102,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var musicSearchHits by mutableStateOf<List<com.myt.cover.plugin.MusicTrack>>(emptyList())
         private set
+    var musicSearchArtists by mutableStateOf<List<com.myt.cover.plugin.MusicArtist>>(emptyList())
+        private set
+    var musicSearchAlbums by mutableStateOf<List<com.myt.cover.plugin.MusicAlbum>>(emptyList())
+        private set
     var musicSearchLoading by mutableStateOf(false)
         private set
     var musicSearchError by mutableStateOf<String?>(null)
         private set
+    var musicDetail by mutableStateOf<MusicCollectionDetail?>(null)
+        private set
     private var musicSearchGen = 0
+    private var musicDetailGen = 0
 
     fun searchMusic(term: String) {
         val q = term.trim()
         val gen = ++musicSearchGen
         musicSearchQuery = q
+        closeMusicDetail()
         if (q.isEmpty()) {
             musicSearchHits = emptyList()
+            musicSearchArtists = emptyList()
+            musicSearchAlbums = emptyList()
             musicSearchLoading = false
             musicSearchError = null
             return
         }
         if (!com.myt.cover.plugin.PluginMusicHome.available()) {
             musicSearchHits = emptyList()
+            musicSearchArtists = emptyList()
+            musicSearchAlbums = emptyList()
             musicSearchLoading = false
             musicSearchError = "音乐插件未启用"
             return
@@ -1119,24 +1144,90 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (gen != musicSearchGen) return@launch
             musicSearchLoading = false
-            res.onSuccess { list ->
-                musicSearchHits = list
+            res.onSuccess { result ->
+                musicSearchHits = result.tracks
+                musicSearchArtists = result.artists
+                musicSearchAlbums = result.albums
                 musicSearchError = null
             }.onFailure { e ->
                 musicSearchHits = emptyList()
+                musicSearchArtists = emptyList()
+                musicSearchAlbums = emptyList()
                 musicSearchError = friendlyMusicSearchError(e.message.orEmpty())
             }
         }
     }
 
     /** 插件透传的底层宿主错误（域名解析/连接失败/堆栈）不直接展示给用户，只保留可行动的一句话。 */
-    private fun friendlyMusicSearchError(raw: String): String {
+    private fun friendlyMusicSearchError(raw: String, fallback: String = "音乐检索失败，请稍后重试"): String {
         val text = raw.lowercase()
         return when {
             text.contains("域名解析") || text.contains("lookup") || text.contains("network") ||
                 text.contains("connect") || text.contains("timeout") || text.contains("offline") -> "网络不可用，请检查网络后重试"
-            else -> "音乐检索失败，请稍后重试"
+            else -> fallback
         }
+    }
+
+    fun openMusicArtist(provider: String, id: String, name: String, coverUrl: String, subtitle: String) {
+        openMusicDetail("artist", provider, id, name, coverUrl, subtitle)
+    }
+
+    fun openMusicAlbum(provider: String, id: String, name: String, coverUrl: String, subtitle: String) {
+        openMusicDetail("album", provider, id, name, coverUrl, subtitle)
+    }
+
+    private fun openMusicDetail(kind: String, provider: String, id: String, name: String, coverUrl: String, subtitle: String) {
+        val gen = ++musicDetailGen
+        musicDetail = MusicCollectionDetail(
+            kind = kind,
+            provider = provider,
+            id = id,
+            name = name,
+            coverUrl = coverUrl,
+            subtitle = subtitle,
+            loading = true,
+        )
+        if (!com.myt.cover.plugin.PluginMusicHome.available()) {
+            musicDetail = musicDetail?.copy(loading = false, error = "音乐插件未启用")
+            return
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (kind == "artist") {
+                        com.myt.cover.plugin.PluginMusicHome.artistTracks(getApplication(), provider, id)
+                    } else {
+                        com.myt.cover.plugin.PluginMusicHome.albumTracks(getApplication(), provider, id)
+                    }
+                }
+            }
+            if (gen != musicDetailGen) return@launch
+            res.onSuccess { tracks ->
+                musicDetail = musicDetail?.copy(tracks = tracks, loading = false, error = null)
+            }.onFailure { e ->
+                musicDetail = musicDetail?.copy(
+                    tracks = emptyList(),
+                    loading = false,
+                    error = friendlyMusicSearchError(e.message.orEmpty(), "加载失败，请稍后重试"),
+                )
+            }
+        }
+    }
+
+    fun closeMusicDetail() {
+        musicDetailGen += 1
+        musicDetail = null
+    }
+
+    fun playMusicDetailTrack(key: String) {
+        val detail = musicDetail ?: return
+        val hits = detail.tracks
+        val index = hits.indexOfFirst { com.myt.cover.plugin.PluginMusicHome.searchKey(it) == key }
+        if (index < 0) {
+            toast("歌曲结果已失效，请重新搜索")
+            return
+        }
+        musicHomeController.playFrom(hits, index)
     }
 
     fun playMusicSearchHit(key: String) {

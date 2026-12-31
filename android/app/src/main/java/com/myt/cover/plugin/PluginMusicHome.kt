@@ -23,6 +23,33 @@ data class MusicPlaylist(
     val creator: String,
 )
 
+data class MusicArtist(
+    val id: String,
+    val provider: String,
+    val name: String,
+    val coverUrl: String = "",
+    val alias: String = "",
+    val trackCount: Int = 0,
+    val albumCount: Int = 0,
+)
+
+data class MusicAlbum(
+    val id: String,
+    val provider: String,
+    val name: String,
+    val coverUrl: String = "",
+    val artist: String = "",
+    val artistId: String = "",
+    val trackCount: Int = 0,
+    val publishYear: Int = 0,
+)
+
+data class MusicSearchAll(
+    val tracks: List<MusicTrack>,
+    val artists: List<MusicArtist>,
+    val albums: List<MusicAlbum>,
+)
+
 data class MusicTrack(
     val id: String,
     val provider: String,
@@ -221,12 +248,47 @@ object PluginMusicHome {
         return parseTracks(v, provider)
     }
 
-    /** 全局搜索：由插件并行检索网易云、QQ 音乐与免费音频并合并结果。 */
-    fun searchAll(context: Context, query: String): List<MusicTrack> =
-        search(context, "all", query)
+    /** 全局搜索：由插件并行检索歌曲（网易云、QQ 音乐、免费音频）以及歌手与专辑。 */
+    fun searchAll(context: Context, query: String): MusicSearchAll {
+        val v = invoke(
+            context,
+            "music.search",
+            JSONObject().put("provider", "all").put("query", query),
+            30_000,
+        ) as? JSONObject ?: return MusicSearchAll(emptyList(), emptyList(), emptyList())
+        return MusicSearchAll(
+            tracks = parseTracks(v, "all"),
+            artists = parseArtists(v),
+            albums = parseAlbums(v),
+        )
+    }
 
     /** 跨来源搜索结果的唯一键（provider 前缀避免不同平台 id 冲突）。 */
     fun searchKey(track: MusicTrack): String = "${track.provider}:${track.id}"
+
+    fun artistKey(artist: MusicArtist): String = "${artist.provider}:${artist.id}"
+
+    fun albumKey(album: MusicAlbum): String = "${album.provider}:${album.id}"
+
+    fun artistTracks(context: Context, provider: String, id: String): List<MusicTrack> {
+        val v = invoke(
+            context,
+            "music.artistTracks",
+            JSONObject().put("provider", provider).put("id", id),
+            25_000,
+        ) as? JSONObject ?: return emptyList()
+        return parseTracks(v, provider)
+    }
+
+    fun albumTracks(context: Context, provider: String, id: String): List<MusicTrack> {
+        val v = invoke(
+            context,
+            "music.albumTracks",
+            JSONObject().put("provider", provider).put("id", id),
+            25_000,
+        ) as? JSONObject ?: return emptyList()
+        return parseTracks(v, provider)
+    }
 
     fun lyrics(context: Context, track: MusicTrack): String {
         val v = invoke(
@@ -327,6 +389,55 @@ object PluginMusicHome {
                     uid = str(item, "uid"),
                     nickname = str(item, "nickname"),
                     avatarUrl = str(item, "avatarUrl"),
+                ),
+            )
+        }
+        return out
+    }
+
+    private fun parseArtists(v: JSONObject): List<MusicArtist> {
+        val items = v.optJSONArray("artists") ?: return emptyList()
+        val out = ArrayList<MusicArtist>()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val id = str(item, "id")
+            val name = first(item, "name", "title")
+            if (id.isEmpty() || name.isEmpty()) continue
+            val provider = str(item, "provider").ifEmpty { "netease" }
+            out.add(
+                MusicArtist(
+                    id = id,
+                    provider = provider,
+                    name = name,
+                    coverUrl = first(item, "coverUrl", "cover", "picUrl"),
+                    alias = first(item, "alias", "alia"),
+                    trackCount = item.optInt("trackCount", item.optInt("musicSize", 0)),
+                    albumCount = item.optInt("albumCount", item.optInt("albumSize", 0)),
+                ),
+            )
+        }
+        return out
+    }
+
+    private fun parseAlbums(v: JSONObject): List<MusicAlbum> {
+        val items = v.optJSONArray("albums") ?: return emptyList()
+        val out = ArrayList<MusicAlbum>()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val id = str(item, "id")
+            val name = first(item, "name", "title")
+            if (id.isEmpty() || name.isEmpty()) continue
+            val provider = str(item, "provider").ifEmpty { "netease" }
+            out.add(
+                MusicAlbum(
+                    id = id,
+                    provider = provider,
+                    name = name,
+                    coverUrl = first(item, "coverUrl", "cover", "picUrl"),
+                    artist = first(item, "artist", "singer"),
+                    artistId = str(item, "artistId"),
+                    trackCount = item.optInt("trackCount", item.optInt("size", 0)),
+                    publishYear = item.optInt("publishYear", 0),
                 ),
             )
         }

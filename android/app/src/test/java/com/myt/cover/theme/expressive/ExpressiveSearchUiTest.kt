@@ -31,8 +31,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * 表现力主题「搜索页」界面验收（对齐经典 SearchOverlay）：
  * - 空词：最近搜索（点按即搜 / 单条删除 / 空态）+ 试试搜索（去重后的推荐词）；
- * - 顶栏：占位「搜索节目、单集、电台、音乐」、清除按钮、「搜索」主色胶囊（空词禁用、有词提交）；
- * - 范围芯片：全部 / 音乐 / 节目 / 单集 / 电台 / 在线，按范围只显示对应分组；
+ * - 顶栏：占位「搜索音乐、歌手、专辑、节目」、清除按钮、「搜索」主色胶囊（空词禁用、有词提交）；
+ * - 范围芯片：全部 / 音乐 / 歌手 / 专辑 / 节目 / 单集 / 电台 / 在线，按范围只显示对应分组；
  * - 本地三类命中（节目 / 单集 / 电台）文案与点击意图；音乐命中起播意图；在线命中「在线节目」+ 订阅态胶囊与订阅意图；
  * - 在线 / 音乐等待 / 失败 / 未命中空态；输入停顿后防抖发起在线与音乐检索。
  */
@@ -62,6 +62,22 @@ class ExpressiveSearchUiTest {
     private val onlineBusy = ExOnlineHit(feedUrl = "feed:c", name = "订阅中节目", artist = "Busy Show", busy = true)
     private val musicA = ExMusicHit(key = "netease:1", provider = "netease", title = "蓝色列车", artist = "林间", album = "夜行", duration = 215)
     private val musicB = ExMusicHit(key = "archive:rain", provider = "archive", title = "Rain Study", artist = "Field Notes")
+    private val artistA = ExMusicArtist(
+        provider = "netease",
+        id = "6452",
+        name = "周杰伦",
+        alias = "Jay Chou",
+        trackCount = 591,
+        albumCount = 46,
+    )
+    private val albumA = ExMusicAlbum(
+        provider = "qq",
+        id = "000I5jJB3blWeN",
+        name = "范特西",
+        artist = "周杰伦",
+        trackCount = 10,
+        publishYear = 2001,
+    )
 
     private fun base(
         query: String = "",
@@ -76,6 +92,9 @@ class ExpressiveSearchUiTest {
         onlineError: String? = null,
         musicQuery: String = query,
         musicHits: List<ExMusicHit> = emptyList(),
+        musicArtists: List<ExMusicArtist> = emptyList(),
+        musicAlbums: List<ExMusicAlbum> = emptyList(),
+        musicDetail: ExMusicCollectionDetail? = null,
         musicLoading: Boolean = false,
         musicError: String? = null,
     ) = ExUiState(
@@ -101,8 +120,11 @@ class ExpressiveSearchUiTest {
         searchMusic = ExSearchMusicState(
             query = musicQuery,
             hits = musicHits,
+            artists = musicArtists,
+            albums = musicAlbums,
             loading = musicLoading,
             error = musicError,
+            detail = musicDetail,
         ),
     )
 
@@ -111,7 +133,8 @@ class ExpressiveSearchUiTest {
         is ExIntent.SetSearchQuery -> s.copy(searchQuery = i.query)
         is ExIntent.SearchScope -> s.copy(searchScope = i.scope)
         is ExIntent.SearchOnline -> s.copy(searchOnline = s.searchOnline.copy(query = i.query.trim()))
-        is ExIntent.SearchMusic -> s.copy(searchMusic = s.searchMusic.copy(query = i.query.trim()))
+        is ExIntent.SearchMusic -> s.copy(searchMusic = s.searchMusic.copy(query = i.query.trim(), detail = null))
+        is ExIntent.CloseMusicDetail -> s.copy(searchMusic = s.searchMusic.copy(detail = null))
         is ExIntent.SubmitSearch -> {
             val q = i.query.trim()
             if (q.isEmpty()) s else s.copy(
@@ -155,7 +178,7 @@ class ExpressiveSearchUiTest {
         compose.onNodeWithText("记忆").assertExists()
         compose.onNodeWithText("算法").assertExists()
         // 占位文案（空输入时的提示）
-        compose.onNodeWithText("搜索节目、单集、电台、音乐").assertExists()
+        compose.onNodeWithText("搜索音乐、歌手、专辑、节目").assertExists()
 
         compose.onNodeWithText("排练").performClick()
         assertEquals(ExIntent.SubmitSearch("排练"), intents.last())
@@ -381,5 +404,94 @@ class ExpressiveSearchUiTest {
 
         state = base(query = "rain", musicQuery = "rain", musicError = "网络不可用，请检查网络后重试", scope = ExSearchScope.Music)
         compose.onNodeWithText("网络不可用，请检查网络后重试").assertExists()
+    }
+
+    @Test
+    fun artists_and_albums_render_sections_filter_and_dispatch_open() {
+        launch(
+            base(
+                query = "周杰伦",
+                musicArtists = listOf(artistA),
+                musicAlbums = listOf(albumA),
+                musicHits = listOf(musicA),
+            ),
+        )
+        compose.onAllNodesWithText("歌手").assertCountEquals(2)
+        compose.onNodeWithTag("ex-music-artist-netease:6452").assertExists()
+        compose.onAllNodesWithText("专辑").assertCountEquals(2)
+        compose.onNodeWithTag("ex-music-album-qq:000I5jJB3blWeN").assertExists()
+        compose.onNodeWithText("周杰伦 · 2001 · 10 首 · 专辑").assertExists()
+
+        compose.onNodeWithTag("ex-music-artist-netease:6452").performClick()
+        assertEquals(
+            ExIntent.OpenMusicArtist(
+                provider = "netease",
+                id = "6452",
+                name = "周杰伦",
+                coverUrl = "",
+                subtitle = "歌手 · Jay Chou · 591 首 · 46 张专辑",
+            ),
+            intents.last(),
+        )
+        compose.onNodeWithTag("ex-music-album-qq:000I5jJB3blWeN").performClick()
+        assertEquals(
+            ExIntent.OpenMusicAlbum(
+                provider = "qq",
+                id = "000I5jJB3blWeN",
+                name = "范特西",
+                coverUrl = "",
+                subtitle = "周杰伦 · 2001 · 10 首 · 专辑",
+            ),
+            intents.last(),
+        )
+
+        // 歌手 / 专辑范围芯片：分别只显示对应结果。
+        compose.onNodeWithTag("ex-search-scope-artists").performClick()
+        assertEquals(ExIntent.SearchScope(ExSearchScope.Artists), intents.last())
+        compose.onNodeWithTag("ex-music-artist-netease:6452").assertExists()
+        compose.onNodeWithTag("ex-music-album-qq:000I5jJB3blWeN").assertDoesNotExist()
+        compose.onNodeWithText("蓝色列车").assertDoesNotExist()
+
+        compose.onNodeWithTag("ex-search-scope-albums").performClick()
+        assertEquals(ExIntent.SearchScope(ExSearchScope.Albums), intents.last())
+        compose.onNodeWithTag("ex-music-album-qq:000I5jJB3blWeN").assertExists()
+        compose.onNodeWithTag("ex-music-artist-netease:6452").assertDoesNotExist()
+    }
+
+    @Test
+    fun collection_detail_renders_tracks_and_back() {
+        val detail = ExMusicCollectionDetail(
+            kind = "artist",
+            provider = "netease",
+            id = "6452",
+            name = "周杰伦",
+            subtitle = "歌手 · Jay Chou · 591 首 · 46 张专辑",
+            tracks = listOf(musicA, musicB),
+            loading = false,
+        )
+        launch(base(query = "周杰伦", musicQuery = "周杰伦", musicDetail = detail))
+        compose.onNodeWithTag("ex-music-detail").assertExists()
+        compose.onNodeWithText("热门歌曲").assertExists()
+        compose.onNodeWithText("蓝色列车").assertExists()
+        compose.onNodeWithText("Rain Study").assertExists()
+
+        compose.onNodeWithText("蓝色列车").performClick()
+        assertEquals(ExIntent.PlayMusicDetailTrack("netease:1"), intents.last())
+
+        compose.onNodeWithContentDescription("返回搜索结果").performClick()
+        assertEquals(ExIntent.CloseMusicDetail, intents.last())
+        compose.onAllNodesWithText("热门歌曲").assertCountEquals(0)
+
+        // 加载 / 失败态
+        state = base(
+            query = "周杰伦",
+            musicDetail = detail.copy(tracks = emptyList(), loading = true),
+        )
+        compose.onNodeWithText("正在加载歌曲…").assertExists()
+        state = base(
+            query = "周杰伦",
+            musicDetail = detail.copy(tracks = emptyList(), loading = false, error = "加载失败，请稍后重试"),
+        )
+        compose.onNodeWithText("加载失败，请稍后重试").assertExists()
     }
 }

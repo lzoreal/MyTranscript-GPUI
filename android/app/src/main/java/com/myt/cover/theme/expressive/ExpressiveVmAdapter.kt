@@ -899,6 +899,59 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
+            val searchMusicArtists = if (musicMatch) {
+                vm.musicSearchArtists.map { a ->
+                    ExMusicArtist(
+                        provider = a.provider,
+                        id = a.id,
+                        name = a.name,
+                        coverUrl = a.coverUrl,
+                        alias = a.alias,
+                        trackCount = a.trackCount,
+                        albumCount = a.albumCount,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            val searchMusicAlbums = if (musicMatch) {
+                vm.musicSearchAlbums.map { a ->
+                    ExMusicAlbum(
+                        provider = a.provider,
+                        id = a.id,
+                        name = a.name,
+                        coverUrl = a.coverUrl,
+                        artist = a.artist,
+                        trackCount = a.trackCount,
+                        publishYear = a.publishYear,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            val searchMusicDetail = vm.musicDetail?.let { d ->
+                ExMusicCollectionDetail(
+                    kind = d.kind,
+                    provider = d.provider,
+                    id = d.id,
+                    name = d.name,
+                    coverUrl = d.coverUrl,
+                    subtitle = d.subtitle,
+                    tracks = d.tracks.map { t ->
+                        ExMusicHit(
+                            key = com.myt.cover.plugin.PluginMusicHome.searchKey(t),
+                            provider = t.provider,
+                            title = t.title,
+                            artist = t.artist,
+                            album = t.album,
+                            coverUrl = t.coverUrl,
+                            duration = t.duration,
+                        )
+                    },
+                    loading = d.loading,
+                    error = d.error,
+                )
+            }
             val searchMusicLoading = musicMatch && vm.musicSearchLoading
             val searchMusicError = if (musicMatch) vm.musicSearchError else null
             // 电台详情浮层（sheet == Station）：按 vm 真实电台条目 / 收藏 / 活动台 / 节目单派生，不保存第二份真值。
@@ -1558,8 +1611,11 @@ class ExpressiveBridge internal constructor(
                 searchMusic = ExSearchMusicState(
                     query = vm.musicSearchQuery,
                     hits = searchMusicHits,
+                    artists = searchMusicArtists,
+                    albums = searchMusicAlbums,
                     loading = searchMusicLoading,
                     error = searchMusicError,
+                    detail = searchMusicDetail,
                 ),
                 moduleNotes = vm.moduleNotes,
                 cardsEnabled = vm.pluginCardsEnabled,
@@ -1943,19 +1999,22 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetFilter -> ui = ui.copy(homeFilter = intent.filter)
             is ExIntent.SetSearchQuery -> ui = ui.copy(searchQuery = intent.query)
             // 已从「全部功能」移出底栏（入口保留在「我的」页）；发现页直接进入。
-            ExIntent.OpenSearch -> if (ui.view == ExView.Search) {
-                // 已在搜索页：不清关键词 / 范围，只请求重新聚焦输入框。
-                ui = ui.copy(searchFocusTick = ui.searchFocusTick + 1)
-            } else {
-                // 打开搜索与经典 SearchOverlay 同口径：每次进入都是空关键词 + 「全部」范围。
-                subReturn = ui.view
-                ui = ui.copy(
-                    view = ExView.Search,
-                    sheet = ExSheet.None,
-                    searchQuery = "",
-                    searchScope = ExSearchScope.All,
-                    searchFocusTick = ui.searchFocusTick + 1,
-                )
+            ExIntent.OpenSearch -> {
+                vm.closeMusicDetail()
+                if (ui.view == ExView.Search) {
+                    // 已在搜索页：不清关键词 / 范围，只请求重新聚焦输入框。
+                    ui = ui.copy(searchFocusTick = ui.searchFocusTick + 1)
+                } else {
+                    // 打开搜索与经典 SearchOverlay 同口径：每次进入都是空关键词 + 「全部」范围。
+                    subReturn = ui.view
+                    ui = ui.copy(
+                        view = ExView.Search,
+                        sheet = ExSheet.None,
+                        searchQuery = "",
+                        searchScope = ExSearchScope.All,
+                        searchFocusTick = ui.searchFocusTick + 1,
+                    )
+                }
             }
             is ExIntent.SearchScope -> ui = ui.copy(searchScope = intent.scope)
             // 提交搜索（点「搜索」/ 键盘搜索键 / 点最近搜索词）：记录最近搜索 + 立即发起在线目录检索。
@@ -1983,6 +2042,22 @@ class ExpressiveBridge internal constructor(
                 if (q.isNotEmpty()) vm.searchMusic(q)
             }
             is ExIntent.PlayMusicSearchHit -> vm.playMusicSearchHit(intent.key)
+            is ExIntent.OpenMusicArtist -> vm.openMusicArtist(
+                intent.provider,
+                intent.id,
+                intent.name,
+                intent.coverUrl,
+                intent.subtitle,
+            )
+            is ExIntent.OpenMusicAlbum -> vm.openMusicAlbum(
+                intent.provider,
+                intent.id,
+                intent.name,
+                intent.coverUrl,
+                intent.subtitle,
+            )
+            ExIntent.CloseMusicDetail -> vm.closeMusicDetail()
+            is ExIntent.PlayMusicDetailTrack -> vm.playMusicDetailTrack(intent.key)
             is ExIntent.SubscribeOnline -> {
                 val q = ui.searchQuery.trim()
                 val hit = vm.onlineHits.firstOrNull { it.feedUrl == intent.feedUrl && vm.onlineQuery.equals(q, ignoreCase = true) }
@@ -3667,6 +3742,11 @@ class ExpressiveBridge internal constructor(
             }
             // 字幕页查找到半：返回键先收起查找栏（保留页面），再退页面。
             s.view == ExView.Transcript && s.trSearchOpen -> ui.copy(trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
+            // 搜索页的歌手 / 专辑详情：返回键先关闭详情回到搜索结果。
+            s.view == ExView.Search && s.searchMusic.detail != null -> {
+                vm.closeMusicDetail()
+                ui
+            }
             s.view == ExView.Transcript -> ui.copy(view = s.trReturn, trRadioLyrics = false, trFocus = false, trLookup = false, trJumpSec = null, trTab = ExTrTab.Text, trSearchOpen = false, trSearchQuery = "", trSearchActive = 0, trSearchHits = emptyList())
             s.view == ExView.AudioSources && vm.audioSourcesController.detailWork != null -> {
                 vm.audioSourcesController.closeDetail()

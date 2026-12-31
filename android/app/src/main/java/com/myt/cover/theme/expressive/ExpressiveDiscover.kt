@@ -117,7 +117,7 @@ fun ExDiscoverView(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 MpIcon(MpIconKind.Search, Modifier.size(18.dp), p.onSurfaceVariant)
-                ExText("搜索节目、单集、电台、音乐", size = 14.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
+                ExText("搜索音乐、歌手、专辑、节目", size = 14.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
             }
         }
         item(key = "chips", contentType = "chips") {

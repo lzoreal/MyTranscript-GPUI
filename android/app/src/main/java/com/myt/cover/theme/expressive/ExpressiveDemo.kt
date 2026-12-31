@@ -1551,7 +1551,7 @@ class ExpressiveDemoController(
             if (q.isEmpty()) s else {
                 recentSearches = (listOf(q) + recentSearches.filter { it != q }).take(8)
                 onlineQuery = q
-                s.copy(searchQuery = q, searchScope = ExSearchScope.All, searchMusic = s.searchMusic.copy(query = q))
+                s.copy(searchQuery = q, searchScope = ExSearchScope.All, searchMusic = s.searchMusic.copy(query = q, detail = null))
             }
         }
         is ExIntent.DeleteRecentSearch -> {
@@ -1568,9 +1568,37 @@ class ExpressiveDemoController(
         }
         is ExIntent.SearchMusic -> {
             val q = intent.query.trim()
-            if (q.isEmpty()) s else s.copy(searchMusic = s.searchMusic.copy(query = q))
+            if (q.isEmpty()) s else s.copy(searchMusic = s.searchMusic.copy(query = q, detail = null))
         }
         is ExIntent.PlayMusicSearchHit -> s
+        is ExIntent.OpenMusicArtist -> s.copy(
+            searchMusic = s.searchMusic.copy(
+                detail = ExMusicCollectionDetail(
+                    kind = "artist",
+                    provider = intent.provider,
+                    id = intent.id,
+                    name = intent.name,
+                    coverUrl = intent.coverUrl,
+                    subtitle = intent.subtitle,
+                    loading = false,
+                ),
+            ),
+        )
+        is ExIntent.OpenMusicAlbum -> s.copy(
+            searchMusic = s.searchMusic.copy(
+                detail = ExMusicCollectionDetail(
+                    kind = "album",
+                    provider = intent.provider,
+                    id = intent.id,
+                    name = intent.name,
+                    coverUrl = intent.coverUrl,
+                    subtitle = intent.subtitle,
+                    loading = false,
+                ),
+            ),
+        )
+        ExIntent.CloseMusicDetail -> s.copy(searchMusic = s.searchMusic.copy(detail = null))
+        is ExIntent.PlayMusicDetailTrack -> s
         is ExIntent.SubscribeOnline -> {
             val q = s.searchQuery.trim()
             if (q.isNotEmpty() && onlineQuery.equals(q, ignoreCase = true) && demoOnlineHits(q).any { it.feedUrl == intent.feedUrl }) {

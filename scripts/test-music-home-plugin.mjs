@@ -887,9 +887,24 @@ async function testGlobalSearch() {
         },
       });
     }
+    if (req.url.includes("music.163.com/api/search/get/web") && req.url.includes("type=100")) {
+      return jsonResponse({ code: 200, result: { artists: [{ id: 6452, name: "周杰伦", picUrl: "http://p2.music.126.net/jay.jpg", alias: ["Jay Chou"], musicSize: 591, albumSize: 46 }] } });
+    }
+    if (req.url.includes("music.163.com/api/search/get/web") && req.url.includes("type=10")) {
+      return jsonResponse({ code: 200, result: { albums: [{ id: 8217, name: "范特西", picUrl: "http://p2.music.126.net/fantasy.jpg", artist: { id: 6452, name: "周杰伦" }, size: 10, publishTime: 1000339200000 }] } });
+    }
     if (req.url.includes("c.y.qq.com/soso/fcgi-bin/search_cp")) {
       return jsonResponse({
-        data: { song: { list: [{ songmid: "qqmid1", songname: "晴天", singer: [{ name: "周杰伦" }], albumname: "叶惠美", interval: 268 }] } },
+        data: { song: { list: [{ songmid: "qqmid1", songname: "晴天", singer: [{ mid: "0025NhlN2yWrP4", name: "周杰伦" }], albummid: "000I5jJB3blWeN", albumname: "叶惠美", interval: 268 }] } },
+      });
+    }
+    if (req.url.includes("c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg")) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          singer: { itemlist: [{ id: "4558", mid: "0025NhlN2yWrP4", name: "周杰伦", pic: "http://y.gtimg.cn/music/photo_new/T001R150x150M0000025NhlN2yWrP4_11.jpg" }] },
+          album: { itemlist: [{ id: "8217", mid: "000I5jJB3blWeN", name: "范特西", singer: "周杰伦", pic: "http://y.gtimg.cn/music/photo_new/T002R180x180M000000I5jJB3blWeN_3.jpg" }] },
+        },
       });
     }
     if (req.url.includes("archive.org/advancedsearch.php")) {
@@ -905,6 +920,17 @@ async function testGlobalSearch() {
   assert.equal(res.items[0].title, "晴天");
   assert.equal(res.items[1].title, "晴天");
   assert.equal(res.items[2].id, "archive:rain-study");
+  assert.deepEqual(res.artists.map((a) => a.provider), ["netease", "qq"]);
+  assert.equal(res.artists[0].id, "6452");
+  assert.equal(res.artists[0].alias, "Jay Chou");
+  assert.equal(res.artists[1].id, "0025NhlN2yWrP4");
+  assert.match(res.artists[1].coverUrl, /T001R800x800M0000025NhlN2yWrP4/);
+  assert.deepEqual(res.albums.map((a) => a.provider), ["netease", "qq"]);
+  assert.equal(res.albums[0].id, "8217");
+  assert.equal(res.albums[0].artist, "周杰伦");
+  assert.equal(res.albums[0].trackCount, 10);
+  assert.equal(res.albums[1].id, "000I5jJB3blWeN");
+  assert.match(res.albums[1].coverUrl, /T002R800x800M000000I5jJB3blWeN/);
 
   // 单个来源失败不拖垮全局搜索：QQ 报错时仍返回网易云与免费音频结果。
   const partialRouter = makeRouter(async (req) => {
@@ -914,7 +940,9 @@ async function testGlobalSearch() {
         result: { songs: [{ id: 1001, name: "晴天", ar: [{ name: "周杰伦" }], al: { name: "叶惠美", picUrl: "http://p4.music.126.net/x.jpg" }, dt: 269000 }] },
       });
     }
+    if (req.url.includes("music.163.com/api/search/get/web")) return jsonResponse({ code: 200, result: {} });
     if (req.url.includes("c.y.qq.com/soso/fcgi-bin/search_cp")) throw new Error("qq down");
+    if (req.url.includes("c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg")) throw new Error("qq down");
     if (req.url.includes("archive.org/advancedsearch.php")) {
       return jsonResponse({ response: { docs: [{ identifier: "rain-study", title: "Rain Study" }] } });
     }
@@ -922,8 +950,10 @@ async function testGlobalSearch() {
   });
   const partial = await loadPlugin(partialRouter.http).register.search({ query: "晴天", provider: "all" });
   assert.deepEqual(partial.items.map((i) => i.provider), ["netease", "archive"]);
+  assert.deepEqual(partial.artists, []);
+  assert.deepEqual(partial.albums, []);
 
-  // 三个来源全部失败时才抛错，让宿主显示失败态。
+  // 五个来源全部失败时才抛错，让宿主显示失败态。
   const failRouter = makeRouter(async () => {
     throw new Error("offline");
   });
@@ -933,12 +963,52 @@ async function testGlobalSearch() {
   );
 }
 
+async function testArtistAlbumDetails() {
+  const router = makeRouter(async (req) => {
+    if (req.url.includes("music.163.com/api/artist/top/song")) {
+      return jsonResponse({ code: 200, songs: [{ id: 186016, name: "晴天", ar: [{ name: "周杰伦" }], al: { name: "叶惠美", picUrl: "http://p4.music.126.net/x.jpg" }, dt: 269000 }] });
+    }
+    if (req.url.includes("music.163.com/api/v1/album/8217")) {
+      return jsonResponse({ code: 200, songs: [{ id: 186001, name: "爱在西元前", ar: [{ name: "周杰伦" }], al: { name: "范特西", picUrl: "http://p4.music.126.net/y.jpg" }, dt: 234000 }] });
+    }
+    if (req.url.includes("c.y.qq.com/soso/fcgi-bin/search_cp")) {
+      return jsonResponse({
+        data: { song: { list: [{ songmid: "qqmid1", songname: "晴天", singer: [{ mid: "0025NhlN2yWrP4", name: "周杰伦" }], albummid: "000I5jJB3blWeN", albumname: "叶惠美", interval: 268 }] } },
+      });
+    }
+    if (req.url.includes("u.y.qq.com/cgi-bin/musicu.fcg")) {
+      const body = JSON.parse(String(req.body || "{}"));
+      const reqNode = body.req || {};
+      if (reqNode.module === "musichall.song_list_server") {
+        return jsonResponse({ code: 0, req: { code: 0, data: { songList: [{ songInfo: { id: 97749, mid: "000F0lmz1cBq4c", name: "对不起", singer: [{ name: "周杰伦" }], album: { mid: "000I5jJB3blWeN", name: "范特西" }, interval: 225 } }] } } });
+      }
+      if (reqNode.module === "music.musichallAlbum.AlbumSongList") {
+        return jsonResponse({ code: 0, req: { code: 0, data: { songList: [{ songInfo: { id: 97749, mid: "000F0lmz1cBq4c", name: "对不起", singer: [{ name: "周杰伦" }], album: { mid: "000I5jJB3blWeN", name: "范特西" }, interval: 225 } }] } } });
+      }
+    }
+    throw new Error("unexpected " + req.url);
+  });
+  const plugin = loadPlugin(router.http);
+  const wyArtist = await plugin.register.artistTracks({ provider: "netease", id: "6452" });
+  assert.equal(wyArtist.items[0].title, "晴天");
+  assert.equal(wyArtist.items[0].provider, "netease");
+  const wyAlbum = await plugin.register.albumTracks({ provider: "netease", id: "8217" });
+  assert.equal(wyAlbum.items[0].title, "爱在西元前");
+  const qqArtist = await plugin.register.artistTracks({ provider: "qq", id: "0025NhlN2yWrP4" });
+  assert.equal(qqArtist.items[0].title, "对不起");
+  assert.equal(qqArtist.items[0].provider, "qq");
+  const qqAlbum = await plugin.register.albumTracks({ provider: "qq", id: "000I5jJB3blWeN" });
+  assert.equal(qqAlbum.items[0].title, "对不起");
+  assert.equal(qqAlbum.items[0].provider, "qq");
+}
+
 async function main() {
   await testNeteaseQr();
   await testQqQr();
   await testDataLayers();
   await testNeteaseAlignment();
   await testGlobalSearch();
+  await testArtistAlbumDetails();
   console.log("music-home plugin tests passed");
 }
 

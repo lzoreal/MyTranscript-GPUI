@@ -2098,52 +2098,314 @@ async function searchNetease(query, auth) {
   const jar = neteaseAuthJar(auth);
   const params = { s: query, type: "1", limit: "30", offset: "0", total: "true" };
   let items = null;
-  // 对齐 NeriPlayer：先走 WEAPI cloudsearch/get/web；网页搜索要求登录或风控时改走 PC 端 EAPI cloudsearch/pc。
-  try {
-    const res = await neteaseWeapiPost("/weapi/cloudsearch/get/web", params, jar, {}, 12000);
-    if (res.status >= 200 && res.status < 300) items = neteaseSongsFromPayload(jsonBody(res));
-  } catch (_) {}
-  if (!items) {
+  // 对齐 NeriPlayer：WEAPI cloudsearch/get/web 与 PC EAPI cloudsearch/pc 并行尝试，谁先返回可用结果就用谁；
+  // 两者都不可用时再走明文接口兜底（避免弱网下串行等两次超时拖垮全局搜索）。
+  const tryWeapi = (async () => {
+    try {
+      const res = await neteaseWeapiPost("/weapi/cloudsearch/get/web", params, jar, {}, 8000);
+      if (res.status >= 200 && res.status < 300) return neteaseSongsFromPayload(jsonBody(res));
+    } catch (_) {}
+    return null;
+  })();
+  const tryEapi = (async () => {
     try {
       const eapJar = cleanJar(jar);
       const deviceId = eapJar.deviceId || randomDeviceId();
       const payload = Object.assign({}, params, { header: neteaseEapiHeader(eapJar, deviceId) });
-      const res = await neteaseEapiPost("/eapi/cloudsearch/pc", payload, eapJar, 12000);
-      if (res.status >= 200 && res.status < 300) items = neteaseSongsFromPayload(jsonBody(res));
+      const res = await neteaseEapiPost("/eapi/cloudsearch/pc", payload, eapJar, 8000);
+      if (res.status >= 200 && res.status < 300) return neteaseSongsFromPayload(jsonBody(res));
     } catch (_) {}
-  }
+    return null;
+  })();
+  const [weapiItems, eapiItems] = await Promise.all([tryWeapi, tryEapi]);
+  items = weapiItems || eapiItems;
   if (!items) {
     // 明文 PC 搜索兜底：返回结构与 EAPI 一致，歌曲自带 al.picUrl。
     try {
-      const res = await neteaseApiGet("/api/cloudsearch/pc?s=" + encodeURIComponent(query) + "&type=1&limit=30&offset=0", jar);
+      const res = await req("GET", "https://music.163.com/api/cloudsearch/pc?s=" + encodeURIComponent(query) + "&type=1&limit=30&offset=0", {
+        headers: { Referer: "https://music.163.com/", Cookie: neteaseCookieHeader(jar, { os: "pc" }) },
+        timeoutMs: 8000,
+      });
       if (res.status >= 200 && res.status < 300) items = neteaseSongsFromPayload(jsonBody(res));
     } catch (_) {}
   }
   if (!items) {
     const res = await req("GET", "https://music.163.com/api/search/get/web?type=1&limit=30&offset=0&s=" + encodeURIComponent(query), {
       headers: { Referer: "https://music.163.com/", Cookie: neteaseCookieForJar(jar) },
+      timeoutMs: 8000,
     });
     if (res.status < 200 || res.status >= 300) throw new Error("网易云搜索返回 " + res.status);
     const data = jsonBody(res);
     if (!neteaseIsOkCode(data)) throw new Error("网易云搜索返回 " + data.code);
     items = neteaseSongsFromPayload(data) || [];
   }
-  if (items.some((t) => !t.coverUrl)) {
+  if (items && items.some((t) => !t.coverUrl)) {
     try { items = await neteaseEnrichTrackCovers(items, jar); } catch (_) {}
   }
-  return items;
+  return items || [];
 }
 
-async function searchQq(query, auth) {
+function neteaseArtistItem(a) {
+  if (!a || typeof a !== "object") return null;
+  const id = String(a.id || "");
+  const name = String(a.name || "").trim();
+  if (!id || !name) return null;
+  const aliasList = Array.isArray(a.alias) ? a.alias : (Array.isArray(a.alia) ? a.alia : []);
+  return {
+    id,
+    provider: "netease",
+    name,
+    coverUrl: neteaseCover(a.picUrl || a.img1v1Url || a.coverUrl || "", 400),
+    alias: aliasList.filter(Boolean).join(" / "),
+    trackCount: Number(a.musicSize || a.songSize || 0) || 0,
+    albumCount: Number(a.albumSize || 0) || 0,
+  };
+}
+
+function neteaseAlbumItem(a) {
+  if (!a || typeof a !== "object") return null;
+  const id = String(a.id || a.idStr || "");
+  const name = String(a.name || "").trim();
+  if (!id || !name) return null;
+  const artistList = Array.isArray(a.artists) && a.artists.length ? a.artists : (a.artist ? [a.artist] : []);
+  const artist = artistList.map((x) => (x && x.name) || "").filter(Boolean).join(" / ");
+  let year = 0;
+  if (a.publishTime) {
+    const d = new Date(Number(a.publishTime));
+    if (!isNaN(d.getTime())) year = d.getFullYear();
+  }
+  return {
+    id,
+    provider: "netease",
+    name,
+    coverUrl: neteaseCover(a.picUrl || a.blurPicUrl || a.coverUrl || "", 800),
+    artist,
+    artistId: String((a.artist && a.artist.id) || (artistList[0] && artistList[0].id) || ""),
+    trackCount: Number(a.size || a.songCount || 0) || 0,
+    publishYear: year,
+  };
+}
+
+async function neteaseSearchByType(query, type, limit, auth) {
+  const jar = neteaseAuthJar(auth);
+  const url = "https://music.163.com/api/search/get/web?type=" + encodeURIComponent(String(type)) +
+    "&limit=" + encodeURIComponent(String(limit || 15)) + "&offset=0&s=" + encodeURIComponent(query);
+  const res = await req("GET", url, {
+    headers: {
+      Referer: "https://music.163.com/",
+      Cookie: neteaseCookieHeader(jar, { os: "pc" }),
+    },
+    timeoutMs: 8000,
+  });
+  if (res.status < 200 || res.status >= 300) throw new Error("网易云搜索返回 " + res.status);
+  const data = jsonBody(res);
+  if (!neteaseIsOkCode(data)) throw new Error("网易云搜索返回 " + data.code);
+  return (data && data.result && typeof data.result === "object") ? data.result : {};
+}
+
+async function searchNeteaseArtists(query, auth) {
+  const result = await neteaseSearchByType(query, 100, 15, auth);
+  return (Array.isArray(result.artists) ? result.artists : []).map(neteaseArtistItem).filter(Boolean);
+}
+
+async function searchNeteaseAlbums(query, auth) {
+  const result = await neteaseSearchByType(query, 10, 15, auth);
+  return (Array.isArray(result.albums) ? result.albums : []).map(neteaseAlbumItem).filter(Boolean);
+}
+
+function qqArtistItem(id, mid, name, cover, extra) {
+  const m = String(mid || "").trim();
+  const n = String(name || "").trim();
+  if (!n || (!m && !id)) return null;
+  const rawCover = String(cover || "").trim() ||
+    (m ? "https://y.gtimg.cn/music/photo_new/T001R300x300M000" + m + ".jpg?max_age=2592000" : "");
+  return Object.assign({
+    id: m || String(id || ""),
+    provider: "qq",
+    name: n,
+    coverUrl: qqSizedCover(rawCover, 400),
+    alias: "",
+    trackCount: 0,
+    albumCount: 0,
+  }, extra || {});
+}
+
+function qqAlbumItem(id, mid, name, artist, cover, extra) {
+  const m = String(mid || "").trim();
+  const n = String(name || "").trim();
+  if (!n || (!m && !id)) return null;
+  const rawCover = String(cover || "").trim() || (m ? "https://y.gtimg.cn/music/photo_new/T002R300x300M000" + m + ".jpg?max_age=2592000" : "");
+  return Object.assign({
+    id: m || String(id || ""),
+    provider: "qq",
+    name: n,
+    coverUrl: qqSizedCover(rawCover, 800),
+    artist: String(artist || "").trim(),
+    artistId: "",
+    trackCount: 0,
+    publishYear: 0,
+  }, extra || {});
+}
+
+async function fetchQqSearchList(query, auth) {
   const url = "https://c.y.qq.com/soso/fcgi-bin/search_cp?ct=24&qqmusic_ver=1298&remoteplace=txt.yqq.song&t=0&aggr=1&cr=1&lossless=0&flag_qc=0&p=1&n=30&w=" +
     encodeURIComponent(query) + "&g_tk=5381&loginUin=0&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0";
   const headers = { Referer: "https://y.qq.com/" };
   if (auth) headers.Cookie = auth.cookie;
-  const res = await req("GET", url, { headers });
+  const res = await req("GET", url, { headers, timeoutMs: 8000 });
   if (res.status < 200 || res.status >= 300) throw new Error("QQ 音乐搜索返回 " + res.status);
   const data = jsonBody(res);
-  const list = (data.data && data.data.song && Array.isArray(data.data.song.list)) ? data.data.song.list : [];
+  return (data.data && data.data.song && Array.isArray(data.data.song.list)) ? data.data.song.list : [];
+}
+
+async function searchQq(query, auth) {
+  const list = await fetchQqSearchList(query, auth);
   return list.map(qqTrack).filter(Boolean);
+}
+
+async function fetchQqSmartbox(query, auth) {
+  const url = "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0&uin=0&key=" +
+    encodeURIComponent(query);
+  const headers = { Referer: "https://y.qq.com/" };
+  if (auth) headers.Cookie = auth.cookie;
+  const res = await req("GET", url, { headers, timeoutMs: 8000 });
+  if (res.status < 200 || res.status >= 300) throw new Error("QQ 音乐搜索联想返回 " + res.status);
+  const data = jsonBody(res);
+  if (Number(data.code || 0) !== 0) throw new Error("QQ 音乐搜索联想返回 " + data.code);
+  return (data && data.data && typeof data.data === "object") ? data.data : {};
+}
+
+function mergeQqArtists(smart, list) {
+  const seen = new Set();
+  const out = [];
+  const push = (item) => {
+    if (!item || seen.has(item.id)) return;
+    seen.add(item.id);
+    out.push(item);
+  };
+  const singers = smart && smart.singer && Array.isArray(smart.singer.itemlist) ? smart.singer.itemlist : [];
+  singers.forEach((s) => push(qqArtistItem(s.id, s.mid, s.name || s.singer, s.pic)));
+  (Array.isArray(list) ? list : []).forEach((song) => {
+    const arr = Array.isArray(song.singer) ? song.singer : [];
+    arr.forEach((s) => push(qqArtistItem(s.id, s.mid, s.name, "")));
+  });
+  return out;
+}
+
+function mergeQqAlbums(smart, list) {
+  const seen = new Set();
+  const out = [];
+  const push = (item) => {
+    if (!item || seen.has(item.id)) return;
+    seen.add(item.id);
+    out.push(item);
+  };
+  const albums = smart && smart.album && Array.isArray(smart.album.itemlist) ? smart.album.itemlist : [];
+  albums.forEach((a) => push(qqAlbumItem(a.id, a.mid, a.name, a.singer, a.pic)));
+  (Array.isArray(list) ? list : []).forEach((song) => {
+    const mid = String(song.albummid || "");
+    if (!mid) return;
+    const artist = (Array.isArray(song.singer) ? song.singer : []).map((s) => (s && s.name) || "").filter(Boolean).join(" / ");
+    push(qqAlbumItem(song.albumid, mid, song.albumname, artist, ""));
+  });
+  return out;
+}
+
+async function searchQqBundle(query, auth) {
+  const [songsRes, smartRes] = await Promise.allSettled([
+    fetchQqSearchList(query, auth),
+    fetchQqSmartbox(query, auth),
+  ]);
+  const list = songsRes.status === "fulfilled" ? songsRes.value : [];
+  const smart = smartRes.status === "fulfilled" ? smartRes.value : {};
+  if (songsRes.status === "rejected" && smartRes.status === "rejected") throw songsRes.reason || smartRes.reason;
+  return {
+    tracks: list.map(qqTrack).filter(Boolean),
+    artists: mergeQqArtists(smart, list).slice(0, 30),
+    albums: mergeQqAlbums(smart, list).slice(0, 30),
+  };
+}
+
+async function neteaseArtistTracks(auth, id) {
+  const jar = neteaseAuthJar(auth);
+  const url = "https://music.163.com/api/artist/top/song?id=" + encodeURIComponent(String(id));
+  const res = await req("GET", url, {
+    headers: {
+      Referer: "https://music.163.com/",
+      Cookie: neteaseCookieHeader(jar, { os: "pc" }),
+    },
+    timeoutMs: 8000,
+  });
+  if (res.status < 200 || res.status >= 300) throw new Error("网易云歌手歌曲返回 " + res.status);
+  const data = jsonBody(res);
+  if (!neteaseIsOkCode(data)) throw new Error("网易云歌手歌曲返回 " + data.code);
+  let tracks = (Array.isArray(data.songs) ? data.songs : []).map(neteaseTrack).filter(Boolean);
+  if (!tracks.length) {
+    try {
+      const alt = await neteaseApiGet("/api/v1/artist/" + encodeURIComponent(String(id)), jar);
+      if (alt.status >= 200 && alt.status < 300) {
+        const altData = jsonBody(alt);
+        const hot = Array.isArray(altData.hotSongs) ? altData.hotSongs : [];
+        tracks = hot.map(neteaseTrack).filter(Boolean);
+      }
+    } catch (_) {}
+  }
+  if (tracks.some((t) => !t.coverUrl)) {
+    try { tracks = await neteaseEnrichTrackCovers(tracks, jar); } catch (_) {}
+  }
+  return tracks;
+}
+
+async function neteaseAlbumTracks(auth, id) {
+  const jar = neteaseAuthJar(auth);
+  const res = await neteaseApiGet("/api/v1/album/" + encodeURIComponent(String(id)), jar);
+  if (res.status < 200 || res.status >= 300) throw new Error("网易云专辑歌曲返回 " + res.status);
+  const data = jsonBody(res);
+  const tracks = (Array.isArray(data.songs) ? data.songs : []).map(neteaseTrack).filter(Boolean);
+  if (!tracks.length && data.code !== undefined && Number(data.code) !== 200 && Number(data.code) !== 0) {
+    throw new Error("网易云专辑歌曲返回 " + data.code);
+  }
+  return tracks;
+}
+
+function qqMusicuNode(parsed) {
+  const data = parsed && typeof parsed === "object" ? parsed : {};
+  const node = data.req || data.req_0 || data.singerSongList || data.albumSongList || data;
+  if (!node || typeof node !== "object") return { node: {}, code: -1, msg: "" };
+  const code = node.code !== undefined ? Number(node.code) : (data.code !== undefined ? Number(data.code) : 0);
+  return { node, code, msg: node.msg || node.message || "" };
+}
+
+async function qqArtistTracks(auth, id) {
+  const mid = String(id || "").trim();
+  if (!mid) throw new Error("缺少歌手 mid");
+  const result = await qqMusicuPost(auth || null, "musichall.song_list_server", "GetSingerSongList", {
+    order: 1,
+    singerMid: mid,
+    begin: 0,
+    num: 30,
+  });
+  const top = result.data && result.data.code !== undefined ? Number(result.data.code) : 0;
+  const node = result.data && result.data.req ? result.data.req : null;
+  const code = node && node.code !== undefined ? Number(node.code) : top;
+  if (top !== 0 || code !== 0) throw new Error("QQ 音乐歌手歌曲返回 " + (code || top || "未知"));
+  const list = node && node.data && Array.isArray(node.data.songList) ? node.data.songList : [];
+  return list.map((item) => qqTrack(item && item.songInfo ? item.songInfo : item)).filter(Boolean);
+}
+
+async function qqAlbumTracks(auth, id) {
+  const mid = String(id || "").trim();
+  if (!mid) throw new Error("缺少专辑 mid");
+  const result = await qqMusicuPost(auth || null, "music.musichallAlbum.AlbumSongList", "GetAlbumSongList", {
+    albumMid: mid,
+    begin: 0,
+    num: 30,
+    order: 0,
+  });
+  const u = qqMusicuNode(result.data);
+  if (u.code !== 0) throw new Error("QQ 音乐专辑歌曲返回 " + (u.code || "未知"));
+  const list = u.node && u.node.data && Array.isArray(u.node.data.songList) ? u.node.data.songList : [];
+  return list.map((item) => qqTrack(item && item.songInfo ? item.songInfo : item)).filter(Boolean);
 }
 
 
@@ -2417,31 +2679,60 @@ music.register({
   async search(payload) {
     const query = String((payload && payload.query) || "").trim();
     const provider = String((payload && payload.provider) || "netease").toLowerCase();
-    if (!query) return { provider, items: [] };
+    if (!query) return { provider, items: [], artists: [], albums: [] };
     if (provider === "all") {
-      // 全局搜索：并行检索网易云、QQ 音乐与免费音频，任一来源失败不影响其他来源结果。
-      const [wy, qq, archive] = await Promise.allSettled([
+      // 全局搜索：并行检索歌曲（网易云 / QQ 音乐 / 免费音频）、歌手与专辑（网易云 / QQ 音乐），任一来源失败不影响其他来源结果。
+      const [wySongs, qqBundle, archive, wyArtists, wyAlbums] = await Promise.allSettled([
         searchNetease(query, getAuth("netease")),
-        searchQq(query, getAuth("qq")),
+        searchQqBundle(query, getAuth("qq")),
         archiveSearchDocs(query, "", 12).then((docs) => docs.map(archiveMusicTrack)),
+        searchNeteaseArtists(query, getAuth("netease")),
+        searchNeteaseAlbums(query, getAuth("netease")),
       ]);
       const items = [];
-      const append = (res, limit) => {
+      const appendTracks = (res, limit) => {
         if (res.status === "fulfilled" && Array.isArray(res.value)) {
           for (let i = 0; i < res.value.length && i < limit; i++) items.push(res.value[i]);
         }
       };
-      append(wy, 12);
-      append(qq, 12);
-      append(archive, 8);
-      if (!items.length) {
-        const errors = [wy, qq, archive].filter((r) => r.status === "rejected");
-        if (errors.length === 3) {
+      appendTracks(wySongs, 12);
+      if (qqBundle.status === "fulfilled" && qqBundle.value && Array.isArray(qqBundle.value.tracks)) {
+        for (let i = 0; i < qqBundle.value.tracks.length && i < 12; i++) items.push(qqBundle.value.tracks[i]);
+      }
+      appendTracks(archive, 8);
+
+      const artists = [];
+      const appendArtists = (list, limit) => {
+        if (!Array.isArray(list)) return;
+        for (let i = 0; i < list.length && i < limit; i++) {
+          const item = list[i];
+          if (!item || artists.some((x) => x.provider === item.provider && x.id === item.id)) continue;
+          artists.push(item);
+        }
+      };
+      if (wyArtists.status === "fulfilled") appendArtists(wyArtists.value, 12);
+      if (qqBundle.status === "fulfilled" && qqBundle.value) appendArtists(qqBundle.value.artists, 12);
+
+      const albums = [];
+      const appendAlbums = (list, limit) => {
+        if (!Array.isArray(list)) return;
+        for (let i = 0; i < list.length && i < limit; i++) {
+          const item = list[i];
+          if (!item || albums.some((x) => x.provider === item.provider && x.id === item.id)) continue;
+          albums.push(item);
+        }
+      };
+      if (wyAlbums.status === "fulfilled") appendAlbums(wyAlbums.value, 12);
+      if (qqBundle.status === "fulfilled" && qqBundle.value) appendAlbums(qqBundle.value.albums, 12);
+
+      if (!items.length && !artists.length && !albums.length) {
+        const errors = [wySongs, qqBundle, archive, wyArtists, wyAlbums].filter((r) => r.status === "rejected");
+        if (errors.length === 5) {
           const reason = errors[0].reason;
           throw new Error((reason && reason.message) || "音乐搜索失败");
         }
       }
-      return { provider: "all", items };
+      return { provider: "all", items, artists, albums };
     }
     if (provider === "archive") {
       const docs = await archiveSearchDocs(query, "", 20);
@@ -2451,6 +2742,26 @@ music.register({
     if (provider === "netease") return { provider, items: await searchNetease(query, auth) };
     if (provider === "qq") return { provider, items: await searchQq(query, auth) };
     throw new Error("不支持的搜索平台：" + provider);
+  },
+
+  async artistTracks(payload) {
+    const provider = String((payload && payload.provider) || "").toLowerCase();
+    const id = String((payload && payload.id) || "").trim();
+    if (!id) throw new Error("缺少歌手 ID");
+    const auth = getAuth(provider);
+    if (provider === "netease") return { provider, items: await neteaseArtistTracks(auth, id) };
+    if (provider === "qq") return { provider, items: await qqArtistTracks(auth, id) };
+    throw new Error("不支持的歌手平台：" + provider);
+  },
+
+  async albumTracks(payload) {
+    const provider = String((payload && payload.provider) || "").toLowerCase();
+    const id = String((payload && payload.id) || "").trim();
+    if (!id) throw new Error("缺少专辑 ID");
+    const auth = getAuth(provider);
+    if (provider === "netease") return { provider, items: await neteaseAlbumTracks(auth, id) };
+    if (provider === "qq") return { provider, items: await qqAlbumTracks(auth, id) };
+    throw new Error("不支持的专辑平台：" + provider);
   },
 });
 

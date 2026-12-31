@@ -549,7 +549,7 @@ class ExpressiveUiTest {
         launch()
         compose.onNodeWithTag("ex-dock-search").performClick()
         assertEquals(ExIntent.OpenSearch, intents.last())
-        compose.onNodeWithText("搜索节目、单集、电台、音乐").assertExists()
+        compose.onNodeWithText("搜索音乐、歌手、专辑、节目").assertExists()
 
         compose.onNode(hasSetTextAction()).performTextInput("Light Brigade")
         assertEquals(ExIntent.SetSearchQuery("Light Brigade"), intents.last())
