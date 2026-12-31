@@ -124,7 +124,7 @@ fun ExpressiveApp(
     // 激活自定义主题时，主题颜色令牌优先于封面动态取色；解析失败回退内置表现力配色。
     // 节目详情页优先使用节目绑定主题；支持混搭与亮暗定时/每日随机（每 30 秒复检时间）。
     val ctx = LocalContext.current
-    remember(ctx) { RemoteGalleryStore.ensureLoaded(ctx.applicationContext) }
+    LaunchedEffect(ctx) { RemoteGalleryStore.ensureLoaded(ctx.applicationContext) }
     val remotePlayerStyle = RemoteGalleryStore.state.playerPreset
     val remoteLyricStyle = RemoteGalleryStore.state.lyricPreset
     val storeState = ThemeStore.state

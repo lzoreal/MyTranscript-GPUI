@@ -139,6 +139,7 @@ fn unavailable_error() -> String {
     "媒体插件未启用".to_string()
 }
 
+// state-ok: 媒体提供者进程级注册表，由组合根写入、各线程读取；与 AppState 分离以便提前在后台请求线程访问。
 static PROVIDER: OnceLock<Mutex<Option<Arc<dyn MediaProvider>>>> = OnceLock::new();
 static UNAVAILABLE: LazyLock<Arc<dyn MediaProvider>> =
     LazyLock::new(|| Arc::new(UnavailableMediaProvider));

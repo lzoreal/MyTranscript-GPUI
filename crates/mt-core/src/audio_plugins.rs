@@ -751,5 +751,4 @@ mod tests {
         });
         assert!(validate_spec(&s3, &[CAP_AUDIOBOOK.to_string()]).is_err());
     }
-
 }
