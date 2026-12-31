@@ -26,6 +26,7 @@ import { AppearancePage } from "./src/pages/Appearance";
 import { ThemesPage } from "./src/pages/Themes";
 import { PluginsPage } from "./src/pages/Plugins";
 import { AboutPage } from "./src/pages/About";
+import { DesktopHost } from "./src/desktop";
 
 const TABS: Array<{ id: TabId; label: string; icon: IconName }> = [
   { id: "home", label: "首页", icon: "home" },
@@ -304,6 +305,7 @@ function App() {
         }}
       >
         {wide ? <Sidebar /> : null}
+        <DesktopHost />
         <View style={{ flex: 1, position: "relative", overflow: "hidden" }}>
           <View style={{ flex: 1 }}>
             <MainScreen />

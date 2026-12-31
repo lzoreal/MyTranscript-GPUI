@@ -2,6 +2,7 @@ import { Scroll, View } from "nsh";
 import { appVersionLabel, resolvedTheme } from "../store";
 import { ScreenHeader, Txt } from "../ui";
 import { platform } from "nsh";
+import { DESKTOP_SHORTCUTS, desktopAvailable, formatShortcut, shortcutStatus } from "../desktop";
 
 function InfoRow(props: { label: string; value: string; testID?: string }) {
   return () => {
@@ -44,6 +45,23 @@ export function AboutPage() {
               <InfoRow label="电台目录" value="Radio Browser 精选子集" />
               <InfoRow label="广播数据" value="本地电台目录" />
             </View>
+
+            {desktopAvailable ? (
+              <View>
+                <InfoRow label="桌面集成" value="应用菜单 · 托盘 · 全局快捷键" testID="about-desktop" />
+                {DESKTOP_SHORTCUTS.map((s) => {
+                  const status = shortcutStatus()[s.id];
+                  const statusText = status === true ? "已生效" : status === false ? "被占用" : "未注册";
+                  return (
+                    <InfoRow
+                      label={s.label}
+                      value={`${formatShortcut(s.accelerator)} · ${statusText}`}
+                      testID={`about-shortcut-${s.id}`}
+                    />
+                  );
+                })}
+              </View>
+            ) : null}
 
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, justifyContent: "center" }}>
               <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p.accent }} />
