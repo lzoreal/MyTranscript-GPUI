@@ -9,7 +9,11 @@ import androidx.compose.runtime.setValue
 import com.myt.cover.data.BoundedHttp
 import com.myt.cover.data.RepoUrls
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -33,10 +37,16 @@ data class PluginRepoItem(
     val preview: String = "",
     val size: Long = 0L,
     val sha256: String = "",
+    /** 该条目来自哪个仓库根地址；空串兼容旧数据，按首个仓库处理。 */
+    val repoUrl: String = "",
 )
 
 data class PluginRepoState(
     val catalog: List<PluginRepoItem> = emptyList(),
+    /** 当前配置的插件仓库（按配置顺序，先配置的仓库在同名插件冲突时优先）。 */
+    val repos: List<String> = emptyList(),
+    /** 最近一次刷新中未能连上、沿用了本地缓存的仓库。 */
+    val failedRepos: List<String> = emptyList(),
     val refreshing: Boolean = false,
     val installingId: String? = null,
     val catalogError: String? = null,
@@ -116,7 +126,7 @@ private fun isSafePluginPath(path: String): Boolean =
         !path.contains("://") && path.length <= 240
 
 /** 解析插件仓库目录；非法条目跳过，重复 id 只保留第一条。 */
-internal fun parsePluginCatalog(text: String): List<PluginRepoItem> {
+internal fun parsePluginCatalog(text: String, repoUrl: String = ""): List<PluginRepoItem> {
     val root = JSONObject(text)
     if (root.optInt("schema", 0) != 1) throw IOException("目录不兼容")
     val arr = root.optJSONArray("items") ?: throw IOException("目录不兼容")
@@ -146,7 +156,20 @@ internal fun parsePluginCatalog(text: String): List<PluginRepoItem> {
             preview = preview,
             size = size,
             sha256 = sha,
+            repoUrl = repoUrl,
         )
+    }
+    return out
+}
+
+/** 多仓库目录合并：按配置顺序拼接，同名插件只保留先配置仓库里的条目。 */
+internal fun mergePluginCatalogs(perRepo: List<Pair<String, List<PluginRepoItem>>>): List<PluginRepoItem> {
+    val seen = HashSet<String>()
+    val out = ArrayList<PluginRepoItem>()
+    for ((repo, items) in perRepo) {
+        for (item in items) {
+            if (seen.add(item.id)) out += item.copy(repoUrl = repo)
+        }
     }
     return out
 }
@@ -158,14 +181,25 @@ private fun isRobolectricRuntime(): Boolean =
     Build.FINGERPRINT?.contains("robolectric", ignoreCase = true) == true ||
         Build.PRODUCT?.contains("robolectric", ignoreCase = true) == true
 
+private data class PluginRepoFetchResult(
+    val repo: String,
+    val bytes: ByteArray?,
+    val items: List<PluginRepoItem>?,
+    val error: Throwable?,
+)
+
 /**
- * 插件仓库状态与本地缓存：默认 GitHub 仓库可在设置页修改；目录缓存 6 小时，
- * 点击安装后再下载插件包，校验大小与 SHA-256 后交给宿主插件管理器安装。
+ * 插件仓库状态与本地缓存：支持配置多个 GitHub/HTTPS 仓库；各仓库目录独立落盘（按 URL 哈希），
+ * 6 小时内复用；某仓库失败时回退该仓库自己的缓存，全部失败且无缓存才报错。
+ * 点击安装后再从条目所属仓库下载插件包，校验大小与 SHA-256 后交给宿主插件管理器安装。
  */
 object PluginRepoStore {
     private const val PREFS = "myt_plugin_repo"
+    /** 旧版单仓库键：仍保留写入并支持读取迁移。 */
     private const val K_REPO = "plugin_repo_url"
+    private const val K_REPOS = "plugin_repo_urls"
     private const val K_CATALOG_REPO = "catalog_repo"
+    private const val K_CATALOG_REPO_PREFIX = "catalog_repo_"
     private const val CATALOG_PATH = "catalog.json"
     private const val MAX_CATALOG_BYTES = 2L * 1024 * 1024
     private const val MAX_ZIP_BYTES = 16L * 1024 * 1024
@@ -174,8 +208,10 @@ object PluginRepoStore {
     var state by mutableStateOf(PluginRepoState())
         private set
 
-    /** 测试可注入；为空时真机按当前仓库镜像创建 HttpPluginRepoFetcher。 */
+    /** 测试可注入；为空时真机按仓库镜像创建 HttpPluginRepoFetcher。 */
     internal var fetcher: PluginRepoFetcher? = null
+    /** 按仓库地址注入不同取数实现（多仓库测试用）；返回 null 时回退 [fetcher]。 */
+    internal var fetcherForRepo: ((String) -> PluginRepoFetcher?)? = null
     internal var installer: PluginPackageInstaller = HostPluginPackageInstaller
 
     private fun prefs(ctx: Context): SharedPreferences =
@@ -183,99 +219,223 @@ object PluginRepoStore {
 
     private fun repoRoot(ctx: Context): File = File(ctx.applicationContext.filesDir, "plugin-repo")
     private fun catalogFile(ctx: Context): File = File(repoRoot(ctx), CATALOG_PATH)
+    private fun reposCacheDir(ctx: Context): File = File(repoRoot(ctx), "repos")
+    private fun repoHash(repo: String): String = sha256Hex(repo.toByteArray(Charsets.UTF_8)).take(16)
+    private fun repoCatalogFile(ctx: Context, repo: String): File =
+        File(reposCacheDir(ctx), "${repoHash(repo)}.json")
+    private fun repoCacheKey(repo: String): String = K_CATALOG_REPO_PREFIX + repoHash(repo)
     private fun tempZipFile(ctx: Context, id: String): File = File(repoRoot(ctx), "install-$id.zip")
 
-    fun pluginRepo(ctx: Context): String {
-        val stored = prefs(ctx).getString(K_REPO, null)
-        return stored?.let { RepoUrls.normalizeRepoUrl(it) } ?: RepoUrls.DEFAULT_PLUGIN_REPO
+    /** 当前全部插件仓库（按配置顺序）；未配置或配置失效时回落默认 GitHub 仓库。 */
+    fun pluginRepos(ctx: Context): List<String> {
+        val sp = prefs(ctx)
+        val raw = sp.getString(K_REPOS, null)
+        if (raw != null) {
+            val parsed = runCatching {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).mapNotNull { i ->
+                    arr.optString(i, "").takeIf { it.isNotBlank() }?.let { RepoUrls.normalizeRepoUrl(it) }
+                }.distinct()
+            }.getOrNull().orEmpty()
+            if (parsed.isNotEmpty()) return parsed
+        }
+        val legacy = sp.getString(K_REPO, null)?.let { RepoUrls.normalizeRepoUrl(it) }
+        return listOf(legacy ?: RepoUrls.DEFAULT_PLUGIN_REPO)
     }
 
-    /** 保存仓库地址：空输入还原默认仓库；非法地址返回 false 且不改动已存配置。 */
+    /** 首个插件仓库（旧单仓库入口的兼容值）。 */
+    fun pluginRepo(ctx: Context): String = pluginRepos(ctx).firstOrNull() ?: RepoUrls.DEFAULT_PLUGIN_REPO
+
+    private fun writeRepos(ctx: Context, repos: List<String>) {
+        val arr = JSONArray()
+        repos.forEach { arr.put(it) }
+        prefs(ctx).edit()
+            .putString(K_REPOS, arr.toString())
+            .putString(K_REPO, repos.firstOrNull() ?: RepoUrls.DEFAULT_PLUGIN_REPO)
+            .apply()
+    }
+
+    /** 保存仓库地址（旧单仓库语义）：空输入还原默认仓库并替换为单仓库；非法地址返回 false 且不改动已存配置。 */
     fun savePluginRepo(ctx: Context, raw: String): Boolean {
         val ctx = ctx.applicationContext
         val normalized = RepoUrls.normalizeInput(raw, RepoUrls.DEFAULT_PLUGIN_REPO) ?: return false
-        val old = pluginRepo(ctx)
-        prefs(ctx).edit().putString(K_REPO, normalized).apply()
-        if (normalized != old) resetCatalog(ctx)
+        val next = listOf(normalized)
+        val old = pluginRepos(ctx)
+        if (next != old) {
+            writeRepos(ctx, next)
+            resetCatalog(ctx)
+        }
+        return true
+    }
+
+    /** 追加一个仓库；重复地址不重复添加。空输入或非法地址返回 false。 */
+    fun addPluginRepo(ctx: Context, raw: String): Boolean {
+        val ctx = ctx.applicationContext
+        val text = raw.trim()
+        if (text.isEmpty()) return false
+        val normalized = RepoUrls.normalizeRepoUrl(text) ?: return false
+        val old = pluginRepos(ctx)
+        if (normalized in old) return true
+        writeRepos(ctx, old + normalized)
+        resetCatalog(ctx)
+        return true
+    }
+
+    /** 移除一个仓库；全部移除后回落默认仓库。地址不在列表中返回 false。 */
+    fun removePluginRepo(ctx: Context, raw: String): Boolean {
+        val ctx = ctx.applicationContext
+        val normalized = RepoUrls.normalizeRepoUrl(raw) ?: return false
+        val old = pluginRepos(ctx)
+        if (normalized !in old) return false
+        val next = old.filter { it != normalized }.ifEmpty { listOf(RepoUrls.DEFAULT_PLUGIN_REPO) }
+        writeRepos(ctx, next)
+        resetCatalog(ctx)
         return true
     }
 
     private fun resetCatalog(ctx: Context) {
         runCatching { catalogFile(ctx).delete() }
+        runCatching { reposCacheDir(ctx).deleteRecursively() }
         state = state.copy(
             catalog = emptyList(),
+            repos = pluginRepos(ctx),
+            failedRepos = emptyList(),
             refreshing = false,
             installingId = null,
             catalogError = null,
             actionMessage = null,
             actionError = null,
+            lastUpdatedAt = 0L,
         )
     }
 
-    private fun activeFetcher(ctx: Context): PluginRepoFetcher? {
+    private fun activeFetcher(ctx: Context, repo: String): PluginRepoFetcher? {
+        fetcherForRepo?.invoke(repo)?.let { return it }
         fetcher?.let { return it }
         if (isRobolectricRuntime()) return null
-        return HttpPluginRepoFetcher(RepoUrls.mirrors(pluginRepo(ctx)))
+        return HttpPluginRepoFetcher(RepoUrls.mirrors(repo))
     }
 
-    /** 拉取插件目录：优先展示匹配当前仓库的磁盘缓存；过期或强制刷新时联网。 */
+    private fun readCachedCatalog(ctx: Context, repo: String): Pair<List<PluginRepoItem>, Long>? {
+        val sp = prefs(ctx)
+        val hashed = repoCatalogFile(ctx, repo)
+        val file = when {
+            sp.getString(repoCacheKey(repo), null) == repo && hashed.isFile -> hashed
+            sp.getString(K_CATALOG_REPO, null) == repo && catalogFile(ctx).isFile -> catalogFile(ctx)
+            else -> return null
+        }
+        return runCatching {
+            parsePluginCatalog(file.readText(Charsets.UTF_8), repo) to file.lastModified()
+        }.getOrNull()
+    }
+
+    private fun loadCached(ctx: Context, repos: List<String>): Pair<List<PluginRepoItem>, Long> {
+        val perRepo = ArrayList<Pair<String, List<PluginRepoItem>>>()
+        var newest = 0L
+        for (repo in repos) {
+            val hit = readCachedCatalog(ctx, repo) ?: continue
+            if (hit.first.isNotEmpty()) {
+                perRepo += repo to hit.first
+                if (hit.second > newest) newest = hit.second
+            }
+        }
+        return mergePluginCatalogs(perRepo) to newest
+    }
+
+    /** 拉取全部仓库目录：优先展示各仓库本地缓存；过期或强制刷新时联网，单个仓库失败不影响其它仓库。 */
     suspend fun refresh(context: Context, force: Boolean = false) {
         val ctx = context.applicationContext
-        val repo = pluginRepo(ctx)
-        val sp = prefs(ctx)
+        val repos = pluginRepos(ctx)
+        if (state.repos != repos) state = state.copy(repos = repos)
         if (state.catalog.isEmpty()) {
-            val cached = withContext(Dispatchers.IO) {
-                if (sp.getString(K_CATALOG_REPO, null) != repo) return@withContext null
-                val f = catalogFile(ctx)
-                if (!f.isFile) null else runCatching {
-                    parsePluginCatalog(f.readText(Charsets.UTF_8)) to f.lastModified()
-                }.getOrNull()
-            }
-            if (cached != null && state.catalog.isEmpty()) {
+            val cached = withContext(Dispatchers.IO) { loadCached(ctx, repos) }
+            if (cached.first.isNotEmpty() && state.catalog.isEmpty()) {
                 state = state.copy(catalog = cached.first, lastUpdatedAt = cached.second, catalogError = null)
             }
         }
         val now = System.currentTimeMillis()
-        if (!force && state.catalog.isNotEmpty() && now - state.lastUpdatedAt in 0 until CATALOG_TTL_MS) return
+        val freshEnough = state.catalog.isNotEmpty() && state.failedRepos.isEmpty() && state.repos == repos &&
+            now - state.lastUpdatedAt in 0 until CATALOG_TTL_MS
+        if (!force && freshEnough && withContext(Dispatchers.IO) { repos.all { readCachedCatalog(ctx, it) != null } }) return
         if (state.refreshing) return
-        val active = activeFetcher(ctx) ?: return
-        state = state.copy(refreshing = true, catalogError = null)
-        try {
-            val bytes = active.fetch(CATALOG_PATH, MAX_CATALOG_BYTES)
-            val items = parsePluginCatalog(bytes.toString(Charsets.UTF_8))
-            if (items.isEmpty()) throw IOException("目录为空")
-            if (pluginRepo(ctx) != repo) {
-                state = state.copy(refreshing = false)
-                return
+        val fetchers = repos.associateWith { activeFetcher(ctx, it) }
+        if (fetchers.values.all { it == null }) return
+        state = state.copy(repos = repos, refreshing = true, catalogError = null)
+        val results = withContext(Dispatchers.IO) {
+            coroutineScope {
+                repos.map { repo ->
+                    async {
+                        val active = fetchers[repo]
+                            ?: return@async PluginRepoFetchResult(repo, null, null, IOException("无法连接插件仓库"))
+                        try {
+                            val bytes = active.fetch(CATALOG_PATH, MAX_CATALOG_BYTES)
+                            val items = parsePluginCatalog(bytes.toString(Charsets.UTF_8), repo)
+                            PluginRepoFetchResult(repo, bytes, items, null)
+                        } catch (t: Throwable) {
+                            PluginRepoFetchResult(repo, null, null, t)
+                        }
+                    }
+                }.awaitAll()
             }
+        }
+        if (pluginRepos(ctx) != repos) {
+            state = state.copy(refreshing = false)
+            return
+        }
+        val fetchedAt = System.currentTimeMillis()
+        val perRepo = ArrayList<Pair<String, List<PluginRepoItem>>>()
+        val failed = ArrayList<String>()
+        var anySuccess = false
+        for (r in results) {
+            val items = r.items
+            if (items != null && items.isNotEmpty()) {
+                anySuccess = true
+                perRepo += r.repo to items
+            } else {
+                failed += r.repo
+                // 该仓库本次不可用：回退它自己的旧缓存，不拖累其它仓库。
+                val cached = withContext(Dispatchers.IO) { readCachedCatalog(ctx, r.repo) }
+                if (cached != null && cached.first.isNotEmpty()) perRepo += r.repo to cached.first
+            }
+        }
+        val merged = mergePluginCatalogs(perRepo)
+        val successes = results.filter { it.bytes != null && !it.items.isNullOrEmpty() }
+        if (successes.isNotEmpty()) {
             withContext(Dispatchers.IO) {
-                runCatching {
-                    val f = catalogFile(ctx)
-                    f.parentFile?.mkdirs()
-                    f.writeBytes(bytes)
-                    sp.edit().putString(K_CATALOG_REPO, repo).apply()
+                for (r in successes) {
+                    val bytes = r.bytes ?: continue
+                    runCatching {
+                        val f = repoCatalogFile(ctx, r.repo)
+                        f.parentFile?.mkdirs()
+                        f.writeBytes(bytes)
+                        prefs(ctx).edit().putString(repoCacheKey(r.repo), r.repo).apply()
+                        // 兼容旧缓存位置：首个仓库同时写 legacy catalog.json。
+                        if (r.repo == repos.first()) {
+                            val legacy = catalogFile(ctx)
+                            legacy.parentFile?.mkdirs()
+                            legacy.writeBytes(bytes)
+                            prefs(ctx).edit().putString(K_CATALOG_REPO, r.repo).apply()
+                        }
+                    }
                 }
             }
-            state = state.copy(
-                catalog = items,
-                refreshing = false,
-                lastUpdatedAt = System.currentTimeMillis(),
-                catalogError = null,
-            )
-        } catch (t: Throwable) {
-            state = state.copy(
-                refreshing = false,
-                catalogError = if (state.catalog.isEmpty()) "无法连接插件仓库" else null,
-            )
         }
+        state = state.copy(
+            repos = repos,
+            catalog = merged,
+            refreshing = false,
+            failedRepos = failed,
+            lastUpdatedAt = if (anySuccess) fetchedAt else state.lastUpdatedAt,
+            catalogError = if (merged.isEmpty()) "无法连接插件仓库" else null,
+        )
     }
 
-    /** 下载并安装目录项；成功后刷新宿主列表并返回 true。 */
+    /** 下载并安装目录项（从条目所属仓库取包）；成功后刷新宿主列表并返回 true。 */
     suspend fun install(context: Context, item: PluginRepoItem): Boolean {
         val ctx = context.applicationContext
         if (state.installingId != null || item.id in state.installedIds) return false
-        val repo = pluginRepo(ctx)
-        val active = activeFetcher(ctx) ?: return false
+        val repo = item.repoUrl.ifBlank { pluginRepo(ctx) }
+        val active = activeFetcher(ctx, repo) ?: return false
         state = state.copy(installingId = item.id, actionMessage = null, actionError = null)
         val tmp = tempZipFile(ctx, item.id)
         try {
@@ -324,13 +484,20 @@ object PluginRepoStore {
         installedIds: Set<String> = emptySet(),
     ) {
         resetForTest(context)
-        state = PluginRepoState(catalog = catalog, installedIds = installedIds, lastUpdatedAt = System.currentTimeMillis())
+        val ctx = context.applicationContext
+        state = PluginRepoState(
+            catalog = catalog,
+            repos = pluginRepos(ctx),
+            installedIds = installedIds,
+            lastUpdatedAt = System.currentTimeMillis(),
+        )
     }
 
     internal fun resetForTest(context: Context) {
         val ctx = context.applicationContext
         state = PluginRepoState()
         fetcher = null
+        fetcherForRepo = null
         installer = HostPluginPackageInstaller
         runCatching { prefs(ctx).edit().clear().apply() }
         runCatching { repoRoot(ctx).deleteRecursively() }

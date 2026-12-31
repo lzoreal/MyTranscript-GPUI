@@ -177,4 +177,77 @@ class PluginRepoTest {
         assertTrue(PluginRepoStore.savePluginRepo(app, "  "))
         assertEquals("https://github.com/lzoreal/MyTranscript-Plugins", PluginRepoStore.pluginRepo(app))
     }
+
+    @Test
+    fun multiRepo_mergesCatalogsDedupesByPriorityAndInstallsFromOwningRepo() = runBlocking {
+        val repoA = "https://github.com/owner/plugins-a"
+        val repoB = "https://mirror.example.com/plugins-b"
+        val zipA = "PK\u0003\u0004demo-a".toByteArray()
+        val zipB = "PK\u0003\u0004extra-b".toByteArray()
+        val zipSharedB = "PK\u0003\u0004shared-b".toByteArray()
+        val fetcherA = FakeFetcher(
+            mutableMapOf(
+                "catalog.json" to catalogJson(
+                    itemJson("demo", "A 示例", "packages/demo.zip", zipA.size, sha256(zipA)),
+                    itemJson("shared", "A 优先", "packages/shared-a.zip", zipA.size, sha256(zipA)),
+                ).toByteArray(),
+                "packages/demo.zip" to zipA,
+            )
+        )
+        val fetcherB = FakeFetcher(
+            mutableMapOf(
+                "catalog.json" to catalogJson(
+                    itemJson("shared", "B 被覆盖", "packages/shared.zip", zipSharedB.size, sha256(zipSharedB)),
+                    itemJson("extra", "B 独有", "packages/extra.zip", zipB.size, sha256(zipB)),
+                ).toByteArray(),
+                "packages/extra.zip" to zipB,
+            )
+        )
+        assertTrue(PluginRepoStore.savePluginRepo(app, repoA))
+        assertTrue(PluginRepoStore.addPluginRepo(app, repoB))
+        assertEquals(listOf(repoA, repoB), PluginRepoStore.pluginRepos(app))
+        // 非法 / 重复添加不改配置
+        assertFalse(PluginRepoStore.addPluginRepo(app, "http://example.com/plugins"))
+        assertFalse(PluginRepoStore.addPluginRepo(app, "   "))
+        assertTrue(PluginRepoStore.addPluginRepo(app, repoB))
+        assertEquals(listOf(repoA, repoB), PluginRepoStore.pluginRepos(app))
+
+        PluginRepoStore.fetcherForRepo = { repo -> if (repo == repoA) fetcherA else fetcherB }
+        PluginRepoStore.installer = FakeInstaller()
+        PluginRepoStore.refresh(app, force = true)
+        assertNull(PluginRepoStore.state.catalogError)
+        assertEquals(listOf("demo", "shared", "extra"), PluginRepoStore.state.catalog.map { it.id })
+        val shared = PluginRepoStore.state.catalog.first { it.id == "shared" }
+        assertEquals("A 优先", shared.name)
+        assertEquals(repoA, shared.repoUrl)
+        val extra = PluginRepoStore.state.catalog.first { it.id == "extra" }
+        assertEquals(repoB, extra.repoUrl)
+        assertEquals(2, File(app.filesDir, "plugin-repo/repos").listFiles()?.size)
+
+        // 安装第二个仓库的插件：必须从它所属的仓库取包
+        assertTrue(PluginRepoStore.install(app, extra))
+        assertTrue(fetcherB.requests.contains("packages/extra.zip"))
+        assertFalse(fetcherA.requests.contains("packages/extra.zip"))
+
+        // 第二个仓库断网：保留它自己的目录缓存，只标记失败仓库，不拖累第一个仓库
+        PluginRepoStore.fetcherForRepo = { repo ->
+            if (repo == repoA) fetcherA else object : PluginRepoFetcher {
+                override suspend fun fetch(path: String, maxBytes: Long): ByteArray = throw IOException("offline")
+            }
+        }
+        PluginRepoStore.refresh(app, force = true)
+        assertEquals(listOf("demo", "shared", "extra"), PluginRepoStore.state.catalog.map { it.id })
+        assertEquals(listOf(repoB), PluginRepoStore.state.failedRepos)
+        assertNull(PluginRepoStore.state.catalogError)
+
+        // 移除仓库：目录清空，配置只剩另一个；全部移除后回落默认仓库
+        assertTrue(PluginRepoStore.removePluginRepo(app, repoB))
+        assertEquals(listOf(repoA), PluginRepoStore.pluginRepos(app))
+        assertTrue(PluginRepoStore.state.catalog.isEmpty())
+        PluginRepoStore.fetcherForRepo = { repo -> if (repo == repoA) fetcherA else fetcherB }
+        PluginRepoStore.refresh(app, force = true)
+        assertEquals(listOf("demo", "shared"), PluginRepoStore.state.catalog.map { it.id })
+        assertTrue(PluginRepoStore.removePluginRepo(app, repoA))
+        assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Plugins"), PluginRepoStore.pluginRepos(app))
+    }
 }

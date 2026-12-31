@@ -16,6 +16,9 @@ import com.myt.cover.theme.schema.LyricStyleSpec
 import com.myt.cover.theme.schema.PlayerStyleSpec
 import com.myt.cover.theme.store.ThemeStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -55,6 +58,8 @@ data class GalleryItem(
     val download: String,
     val size: Long = 0L,
     val sha256: String = "",
+    /** 该条目来自哪个仓库根地址；空串兼容旧数据，按首个仓库处理。 */
+    val repoUrl: String = "",
 ) {
     val key: String get() = "${kind.key}:$id"
     val previewKey: String get() = "${kind.key}:$id:v$version"
@@ -79,6 +84,10 @@ data class RemoteLyricStyle(
 
 data class RemoteGalleryState(
     val catalog: List<GalleryItem> = emptyList(),
+    /** 当前配置的主题/样式仓库（按配置顺序，先配置的仓库在同名条目冲突时优先）。 */
+    val repos: List<String> = emptyList(),
+    /** 最近一次刷新中未能连上、沿用了本地缓存的仓库。 */
+    val failedRepos: List<String> = emptyList(),
     val refreshing: Boolean = false,
     val catalogError: String? = null,
     val lastUpdated: Long = 0L,
@@ -139,7 +148,7 @@ internal class HttpGalleryFetcher(
 }
 
 /** 解析仓库清单；非法条目跳过，单条脏数据不影响整个目录。 */
-internal fun parseGalleryCatalog(text: String): List<GalleryItem> {
+internal fun parseGalleryCatalog(text: String, repoUrl: String = ""): List<GalleryItem> {
     val root = JSONObject(text)
     val schema = root.optInt("schema", 0)
     if (schema != 1) throw IOException("目录版本不兼容")
@@ -170,7 +179,20 @@ internal fun parseGalleryCatalog(text: String): List<GalleryItem> {
             download = download,
             size = o.optLong("size", 0L).coerceAtLeast(0L),
             sha256 = o.optString("sha256").trim(),
+            repoUrl = repoUrl,
         )
+    }
+    return out
+}
+
+/** 多仓库目录合并：按配置顺序拼接，同 kind:id 只保留先配置仓库里的条目。 */
+internal fun mergeGalleryCatalogs(perRepo: List<Pair<String, List<GalleryItem>>>): List<GalleryItem> {
+    val seen = HashSet<String>()
+    val out = ArrayList<GalleryItem>()
+    for ((repo, items) in perRepo) {
+        for (item in items) {
+            if (seen.add(item.key)) out += item.copy(repoUrl = repo)
+        }
     }
     return out
 }
@@ -260,16 +282,27 @@ private fun isSafeGalleryPath(path: String): Boolean =
 private fun sha256Hex(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
+private data class GalleryRepoFetchResult(
+    val repo: String,
+    val bytes: ByteArray?,
+    val items: List<GalleryItem>?,
+    val error: Throwable?,
+)
+
 /**
  * 在线仓库状态与本地落盘：Compose 单例状态，播放页/歌词页/设置页共同读取。
+ * 支持配置多个主题/样式仓库；各仓库目录独立落盘（按 URL 哈希），单个仓库失败时回退自己的缓存。
  * `ensureLoaded` 只读取已下载预设与偏好（冷启动恢复），`refresh` / `useXxx` 在网络线程执行 I/O。
  */
 object RemoteGalleryStore {
     private const val PREFS = "myt_remote_gallery"
     private const val K_PLAYER = "player_id"
     private const val K_LYRIC = "lyric_id"
+    /** 旧版单仓库键：仍保留写入并支持读取迁移。 */
     private const val K_THEME_REPO = "theme_repo_url"
+    private const val K_THEME_REPOS = "theme_repo_urls"
     private const val K_CATALOG_REPO = "catalog_repo"
+    private const val K_CATALOG_REPO_PREFIX = "catalog_repo_"
     private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L
     private const val CATALOG_PATH = "catalog.json"
     private const val MAX_CATALOG_BYTES = 2L * 1024 * 1024
@@ -281,8 +314,10 @@ object RemoteGalleryStore {
     var state by mutableStateOf(RemoteGalleryState())
         private set
 
-    /** 测试可注入的取数实现；为空时真机按当前主题仓库镜像创建 HttpGalleryFetcher。 */
+    /** 测试可注入的取数实现；为空时真机按仓库镜像创建 HttpGalleryFetcher。 */
     internal var fetcher: GalleryFetcher? = null
+    /** 按仓库地址注入不同取数实现（多仓库测试用）；返回 null 时回退 [fetcher]。 */
+    internal var fetcherForRepo: ((String) -> GalleryFetcher?)? = null
 
     private var initialized = false
     private val previewSemaphore = Semaphore(4)
@@ -293,44 +328,109 @@ object RemoteGalleryStore {
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** 当前主题/样式仓地址；未配置或配置失效时回落默认 GitHub 仓库。 */
-    fun themeRepo(ctx: Context): String {
-        val stored = prefs(ctx).getString(K_THEME_REPO, null)
-        return stored?.let { RepoUrls.normalizeRepoUrl(it) } ?: RepoUrls.DEFAULT_THEME_REPO
+    /** 当前全部主题/样式仓库（按配置顺序）；未配置或配置失效时回落默认 GitHub 仓库。 */
+    fun themeRepos(ctx: Context): List<String> {
+        val sp = prefs(ctx)
+        val raw = sp.getString(K_THEME_REPOS, null)
+        if (raw != null) {
+            val parsed = runCatching {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).mapNotNull { i ->
+                    arr.optString(i, "").takeIf { it.isNotBlank() }?.let { RepoUrls.normalizeRepoUrl(it) }
+                }.distinct()
+            }.getOrNull().orEmpty()
+            if (parsed.isNotEmpty()) return parsed
+        }
+        val legacy = sp.getString(K_THEME_REPO, null)?.let { RepoUrls.normalizeRepoUrl(it) }
+        return listOf(legacy ?: RepoUrls.DEFAULT_THEME_REPO)
     }
 
-    /** 保存主题仓库地址：空输入还原默认仓库；非法地址返回 false 且不改动已存配置。 */
+    /** 首个主题/样式仓库（旧单仓库入口的兼容值）。 */
+    fun themeRepo(ctx: Context): String = themeRepos(ctx).firstOrNull() ?: RepoUrls.DEFAULT_THEME_REPO
+
+    private fun writeRepos(ctx: Context, repos: List<String>) {
+        val arr = JSONArray()
+        repos.forEach { arr.put(it) }
+        prefs(ctx).edit()
+            .putString(K_THEME_REPOS, arr.toString())
+            .putString(K_THEME_REPO, repos.firstOrNull() ?: RepoUrls.DEFAULT_THEME_REPO)
+            .apply()
+    }
+
+    private fun clearForRepoChange(ctx: Context) {
+        runCatching { catalogFile(ctx).delete() }
+        runCatching { reposCacheDir(ctx).deleteRecursively() }
+        runCatching { previewDir(ctx).deleteRecursively() }
+        previewCache.evictAll()
+        state = state.copy(
+            catalog = emptyList(),
+            repos = themeRepos(ctx),
+            failedRepos = emptyList(),
+            refreshing = false,
+            lastUpdated = 0L,
+            catalogError = null,
+            previews = emptyMap(),
+            actionError = null,
+            actionErrorKind = null,
+        )
+    }
+
+    /** 保存主题仓库地址（旧单仓库语义）：空输入还原默认仓库并替换为单仓库；非法地址返回 false 且不改动已存配置。 */
     fun saveThemeRepo(ctx: Context, raw: String): Boolean {
         val ctx = ctx.applicationContext
         val normalized = RepoUrls.normalizeInput(raw, RepoUrls.DEFAULT_THEME_REPO) ?: return false
-        val old = themeRepo(ctx)
-        prefs(ctx).edit().putString(K_THEME_REPO, normalized).apply()
-        if (normalized != old) {
-            runCatching { catalogFile(ctx).delete() }
-            runCatching { previewDir(ctx).deleteRecursively() }
-            previewCache.evictAll()
-            state = state.copy(
-                catalog = emptyList(),
-                refreshing = false,
-                lastUpdated = 0L,
-                catalogError = null,
-                previews = emptyMap(),
-                actionError = null,
-                actionErrorKind = null,
-            )
+        val next = listOf(normalized)
+        if (next != themeRepos(ctx)) {
+            writeRepos(ctx, next)
+            clearForRepoChange(ctx)
         }
         return true
     }
 
-    private fun activeFetcher(ctx: Context): GalleryFetcher? {
+    /** 追加一个主题/样式仓库；重复地址不重复添加。空输入或非法地址返回 false。 */
+    fun addThemeRepo(ctx: Context, raw: String): Boolean {
+        val ctx = ctx.applicationContext
+        val text = raw.trim()
+        if (text.isEmpty()) return false
+        val normalized = RepoUrls.normalizeRepoUrl(text) ?: return false
+        val old = themeRepos(ctx)
+        if (normalized in old) return true
+        writeRepos(ctx, old + normalized)
+        clearForRepoChange(ctx)
+        return true
+    }
+
+    /** 移除一个主题/样式仓库；全部移除后回落默认仓库。地址不在列表中返回 false。 */
+    fun removeThemeRepo(ctx: Context, raw: String): Boolean {
+        val ctx = ctx.applicationContext
+        val normalized = RepoUrls.normalizeRepoUrl(raw) ?: return false
+        val old = themeRepos(ctx)
+        if (normalized !in old) return false
+        val next = old.filter { it != normalized }.ifEmpty { listOf(RepoUrls.DEFAULT_THEME_REPO) }
+        writeRepos(ctx, next)
+        clearForRepoChange(ctx)
+        return true
+    }
+
+    private fun activeFetcher(ctx: Context, repo: String): GalleryFetcher? {
+        fetcherForRepo?.invoke(repo)?.let { return it }
         fetcher?.let { return it }
         if (isRobolectricRuntime()) return null
-        return HttpGalleryFetcher(RepoUrls.mirrors(themeRepo(ctx)))
+        return HttpGalleryFetcher(RepoUrls.mirrors(repo))
     }
 
     private fun galleryRoot(ctx: Context): File = File(ctx.applicationContext.filesDir, "gallery")
 
     private fun catalogFile(ctx: Context): File = File(galleryRoot(ctx), CATALOG_PATH)
+
+    private fun reposCacheDir(ctx: Context): File = File(galleryRoot(ctx), "repos")
+
+    private fun repoHash(repo: String): String = sha256Hex(repo.toByteArray(Charsets.UTF_8)).take(16)
+
+    private fun repoCatalogFile(ctx: Context, repo: String): File =
+        File(reposCacheDir(ctx), "${repoHash(repo)}.json")
+
+    private fun repoCacheKey(repo: String): String = K_CATALOG_REPO_PREFIX + repoHash(repo)
 
     private fun styleDir(ctx: Context, kind: GalleryKind): File =
         File(galleryRoot(ctx), "styles/" + kind.key)
@@ -376,6 +476,7 @@ object RemoteGalleryStore {
             }
         }
         state = state.copy(
+            repos = themeRepos(ctx),
             installedStyleKeys = installed,
             selectedPlayerId = playerId,
             selectedLyricId = lyricId,
@@ -399,57 +500,120 @@ object RemoteGalleryStore {
         return out
     }
 
-    /** 拉取在线目录：首次进入先用磁盘缓存立即展示，过期或强制刷新时联网；失败保留已有目录。 */
+    private fun readCachedCatalog(ctx: Context, repo: String): Pair<List<GalleryItem>, Long>? {
+        val sp = prefs(ctx)
+        val hashed = repoCatalogFile(ctx, repo)
+        val file = when {
+            sp.getString(repoCacheKey(repo), null) == repo && hashed.isFile -> hashed
+            sp.getString(K_CATALOG_REPO, null) == repo && catalogFile(ctx).isFile -> catalogFile(ctx)
+            else -> return null
+        }
+        return runCatching {
+            parseGalleryCatalog(file.readText(Charsets.UTF_8), repo) to file.lastModified()
+        }.getOrNull()
+    }
+
+    private fun loadCached(ctx: Context, repos: List<String>): Pair<List<GalleryItem>, Long> {
+        val perRepo = ArrayList<Pair<String, List<GalleryItem>>>()
+        var newest = 0L
+        for (repo in repos) {
+            val hit = readCachedCatalog(ctx, repo) ?: continue
+            if (hit.first.isNotEmpty()) {
+                perRepo += repo to hit.first
+                if (hit.second > newest) newest = hit.second
+            }
+        }
+        return mergeGalleryCatalogs(perRepo) to newest
+    }
+
+    /** 拉取全部仓库目录：首次进入先用各仓库磁盘缓存立即展示，过期或强制刷新时联网；单个仓库失败保留其缓存。 */
     suspend fun refresh(context: Context, force: Boolean = false) {
         ensureLoaded(context)
         val ctx = context.applicationContext
-        val repo = themeRepo(ctx)
-        val sp = prefs(ctx)
+        val repos = themeRepos(ctx)
+        if (state.repos != repos) state = state.copy(repos = repos)
         if (state.catalog.isEmpty()) {
-            val cached = withContext(Dispatchers.IO) {
-                if (sp.getString(K_CATALOG_REPO, null) != repo) return@withContext null
-                val f = catalogFile(ctx)
-                if (!f.isFile) null else runCatching { parseGalleryCatalog(f.readText(Charsets.UTF_8)) to f.lastModified() }.getOrNull()
-            }
-            if (cached != null && state.catalog.isEmpty()) {
+            val cached = withContext(Dispatchers.IO) { loadCached(ctx, repos) }
+            if (cached.first.isNotEmpty() && state.catalog.isEmpty()) {
                 state = state.copy(catalog = cached.first, lastUpdated = cached.second, catalogError = null)
             }
         }
         val now = System.currentTimeMillis()
-        if (!force && state.catalog.isNotEmpty() && now - state.lastUpdated in 0 until CATALOG_TTL_MS) return
+        val freshEnough = state.catalog.isNotEmpty() && state.failedRepos.isEmpty() && state.repos == repos &&
+            now - state.lastUpdated in 0 until CATALOG_TTL_MS
+        if (!force && freshEnough && withContext(Dispatchers.IO) { repos.all { readCachedCatalog(ctx, it) != null } }) return
         if (state.refreshing || state.downloadingKey != null) return
         // Robolectric 测试默认不联网；测试通过注入 fetcher 再显式 refresh。
-        val active = activeFetcher(ctx) ?: return
-        state = state.copy(refreshing = true, catalogError = null)
-        try {
-            val bytes = active.fetch(CATALOG_PATH, MAX_CATALOG_BYTES)
-            val items = parseGalleryCatalog(bytes.toString(Charsets.UTF_8))
-            if (items.isEmpty()) throw IOException("目录为空")
-            if (themeRepo(ctx) != repo) {
-                state = state.copy(refreshing = false)
-                return
+        val fetchers = repos.associateWith { activeFetcher(ctx, it) }
+        if (fetchers.values.all { it == null }) return
+        state = state.copy(repos = repos, refreshing = true, catalogError = null)
+        val results = withContext(Dispatchers.IO) {
+            coroutineScope {
+                repos.map { repo ->
+                    async {
+                        val active = fetchers[repo]
+                            ?: return@async GalleryRepoFetchResult(repo, null, null, IOException("无法连接主题仓库"))
+                        try {
+                            val bytes = active.fetch(CATALOG_PATH, MAX_CATALOG_BYTES)
+                            val items = parseGalleryCatalog(bytes.toString(Charsets.UTF_8), repo)
+                            GalleryRepoFetchResult(repo, bytes, items, null)
+                        } catch (t: Throwable) {
+                            GalleryRepoFetchResult(repo, null, null, t)
+                        }
+                    }
+                }.awaitAll()
             }
-            val fetchedAt = System.currentTimeMillis()
+        }
+        if (themeRepos(ctx) != repos) {
+            state = state.copy(refreshing = false)
+            return
+        }
+        val fetchedAt = System.currentTimeMillis()
+        val perRepo = ArrayList<Pair<String, List<GalleryItem>>>()
+        val failed = ArrayList<String>()
+        var anySuccess = false
+        for (r in results) {
+            val items = r.items
+            if (items != null && items.isNotEmpty()) {
+                anySuccess = true
+                perRepo += r.repo to items
+            } else {
+                failed += r.repo
+                // 本次不可用的仓库回退自己的旧缓存，不拖累其它仓库。
+                val cached = withContext(Dispatchers.IO) { readCachedCatalog(ctx, r.repo) }
+                if (cached != null && cached.first.isNotEmpty()) perRepo += r.repo to cached.first
+            }
+        }
+        val merged = mergeGalleryCatalogs(perRepo)
+        val successes = results.filter { it.bytes != null && !it.items.isNullOrEmpty() }
+        if (successes.isNotEmpty()) {
             withContext(Dispatchers.IO) {
-                runCatching {
-                    val f = catalogFile(ctx)
-                    f.parentFile?.mkdirs()
-                    f.writeBytes(bytes)
-                    sp.edit().putString(K_CATALOG_REPO, repo).apply()
+                for (r in successes) {
+                    val bytes = r.bytes ?: continue
+                    runCatching {
+                        val f = repoCatalogFile(ctx, r.repo)
+                        f.parentFile?.mkdirs()
+                        f.writeBytes(bytes)
+                        prefs(ctx).edit().putString(repoCacheKey(r.repo), r.repo).apply()
+                        // 兼容旧缓存位置：首个仓库同时写 legacy catalog.json。
+                        if (r.repo == repos.first()) {
+                            val legacy = catalogFile(ctx)
+                            legacy.parentFile?.mkdirs()
+                            legacy.writeBytes(bytes)
+                            prefs(ctx).edit().putString(K_CATALOG_REPO, r.repo).apply()
+                        }
+                    }
                 }
             }
-            state = state.copy(
-                catalog = items,
-                refreshing = false,
-                lastUpdated = fetchedAt,
-                catalogError = null,
-            )
-        } catch (t: Throwable) {
-            state = state.copy(
-                refreshing = false,
-                catalogError = if (state.catalog.isEmpty()) "无法连接主题仓库" else null,
-            )
         }
+        state = state.copy(
+            repos = repos,
+            catalog = merged,
+            refreshing = false,
+            failedRepos = failed,
+            lastUpdated = if (anySuccess) fetchedAt else state.lastUpdated,
+            catalogError = if (merged.isEmpty()) "无法连接主题仓库" else null,
+        )
     }
 
     suspend fun usePlayer(context: Context, item: GalleryItem) {
@@ -589,7 +753,8 @@ object RemoteGalleryStore {
     }
 
     private suspend fun downloadVerified(ctx: Context, item: GalleryItem, maxBytes: Long): ByteArray {
-        val active = activeFetcher(ctx) ?: throw IOException("无法连接主题仓库")
+        val repo = item.repoUrl.ifBlank { themeRepo(ctx) }
+        val active = activeFetcher(ctx, repo) ?: throw IOException("无法连接主题仓库")
         val limit = if (item.size in 1..maxBytes) (item.size + 4096L).coerceAtMost(maxBytes) else maxBytes
         val bytes = active.fetch(item.download, limit)
         if (bytes.isEmpty()) throw IOException("内容校验失败")
@@ -626,7 +791,8 @@ object RemoteGalleryStore {
             }
             runCatching { file.delete() }
         }
-        val active = activeFetcher(ctx) ?: return null
+        val repo = item.repoUrl.ifBlank { themeRepo(ctx) }
+        val active = activeFetcher(ctx, repo) ?: return null
         val imageBytes = try {
             val payload = previewSemaphore.withPermit { active.fetch(item.preview, MAX_PREVIEW_BYTES) }
             extractPreviewImageBytes(payload)
@@ -691,9 +857,11 @@ object RemoteGalleryStore {
         previews: Map<String, ImageBitmap> = emptyMap(),
     ) {
         resetForTest(context)
+        val ctx = context.applicationContext
         initialized = true
         state = RemoteGalleryState(
             catalog = items,
+            repos = themeRepos(ctx),
             previews = previews,
             lastUpdated = System.currentTimeMillis(),
         )
@@ -705,6 +873,7 @@ object RemoteGalleryStore {
         previewCache.evictAll()
         state = RemoteGalleryState()
         fetcher = null
+        fetcherForRepo = null
         runCatching { prefs(ctx).edit().clear().apply() }
         runCatching { galleryRoot(ctx).deleteRecursively() }
     }

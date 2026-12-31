@@ -20,10 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.myt.cover.data.RepoUrls
 import com.myt.cover.plugin.PluginHostClient
 import com.myt.cover.plugin.PluginRepoStore
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +91,7 @@ internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Un
     val scope = rememberCoroutineScope()
     val repoState = PluginRepoStore.state
 
-    var repoInput by remember { mutableStateOf(PluginRepoStore.pluginRepo(ctx)) }
+    var repoInput by remember { mutableStateOf("") }
     var repoError by remember { mutableStateOf<String?>(null) }
     var platformPlugins by remember { mutableStateOf<List<ExPlatformPlugin>>(emptyList()) }
     var platformLoaded by remember { mutableStateOf(false) }
@@ -161,50 +159,41 @@ internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Un
             send(ExIntent.RefreshAudioSources)
         }
     }
-    LaunchedEffect(ctx) { repoInput = PluginRepoStore.pluginRepo(ctx) }
-
-    ExSetSection("插件仓库") {
-        ExGlassInput(
-            value = repoInput,
-            placeholder = RepoUrls.DEFAULT_PLUGIN_REPO,
-            contentDesc = "插件仓库地址",
-            keyboardType = KeyboardType.Uri,
-            onChange = { repoInput = it; repoError = null },
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ExPillButton("保存") {
-                if (PluginRepoStore.savePluginRepo(ctx, repoInput)) {
-                    repoInput = PluginRepoStore.pluginRepo(ctx)
-                    repoError = null
-                    scope.launch { PluginRepoStore.refresh(ctx, force = true) }
-                } else {
-                    repoError = "仓库地址无效"
-                }
+    ExRepoUrlEditor(
+        title = "插件仓库",
+        contentDesc = "插件仓库地址",
+        placeholder = "添加插件仓库地址",
+        repos = repoState.repos.ifEmpty { PluginRepoStore.pluginRepos(ctx) },
+        input = repoInput,
+        onInputChange = { repoInput = it; repoError = null },
+        error = repoError ?: repoState.catalogError,
+        errorTag = "ex-plugin-repo-error",
+        rowTagPrefix = "ex-plugin-repo-row",
+        refreshing = repoState.refreshing,
+        onAdd = {
+            if (PluginRepoStore.addPluginRepo(ctx, repoInput)) {
+                repoInput = ""
+                repoError = null
+                scope.launch { PluginRepoStore.refresh(ctx, force = true) }
+            } else {
+                repoError = "仓库地址无效"
             }
-            ExPillButton("刷新", enabled = !repoState.refreshing) {
+        },
+        onRemove = { repo ->
+            if (PluginRepoStore.removePluginRepo(ctx, repo)) {
+                repoError = null
                 scope.launch { PluginRepoStore.refresh(ctx, force = true) }
             }
-            ExPillButton("恢复默认") {
-                if (PluginRepoStore.savePluginRepo(ctx, "")) {
-                    repoInput = PluginRepoStore.pluginRepo(ctx)
-                    repoError = null
-                    scope.launch { PluginRepoStore.refresh(ctx, force = true) }
-                }
+        },
+        onRefresh = { scope.launch { PluginRepoStore.refresh(ctx, force = true) } },
+        onRestore = {
+            if (PluginRepoStore.savePluginRepo(ctx, "")) {
+                repoInput = ""
+                repoError = null
+                scope.launch { PluginRepoStore.refresh(ctx, force = true) }
             }
-        }
-        (repoError ?: repoState.catalogError)?.let {
-            ExText(
-                text = it,
-                size = 12.sp,
-                weight = FontWeight.Medium,
-                color = p.primary,
-                modifier = Modifier.padding(start = 2.dp, bottom = 8.dp).testTag("ex-plugin-repo-error"),
-            )
-        }
+        },
+    ) {
         if (repoState.catalog.isEmpty() && !repoState.refreshing && repoState.catalogError == null) {
             ExText(
                 text = "暂无插件",

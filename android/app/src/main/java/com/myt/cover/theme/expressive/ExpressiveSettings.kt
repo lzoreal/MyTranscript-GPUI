@@ -1987,52 +1987,46 @@ private fun ExStyleSlotPicker(
 
 @Composable
 private fun ExThemeRepoSection() {
-    val p = exPalette()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var input by remember { mutableStateOf(RemoteGalleryStore.themeRepo(ctx)) }
+    val gallery = RemoteGalleryStore.state
+    var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(ctx) { input = RemoteGalleryStore.themeRepo(ctx) }
-    ExSetSection("主题仓库") {
-        ExGlassInput(
-            value = input,
-            placeholder = com.myt.cover.data.RepoUrls.DEFAULT_THEME_REPO,
-            contentDesc = "主题仓库地址",
-            keyboardType = KeyboardType.Uri,
-            onChange = { input = it; error = null },
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ExPillButton("保存") {
-                if (RemoteGalleryStore.saveThemeRepo(ctx, input)) {
-                    input = RemoteGalleryStore.themeRepo(ctx)
-                    error = null
-                    scope.launch { RemoteGalleryStore.refresh(ctx, force = true) }
-                } else {
-                    error = "仓库地址无效"
-                }
+    ExRepoUrlEditor(
+        title = "主题仓库",
+        contentDesc = "主题仓库地址",
+        placeholder = "添加主题仓库地址",
+        repos = gallery.repos.ifEmpty { RemoteGalleryStore.themeRepos(ctx) },
+        input = input,
+        onInputChange = { input = it; error = null },
+        error = error,
+        errorTag = "ex-theme-repo-error",
+        rowTagPrefix = "ex-theme-repo-row",
+        refreshing = gallery.refreshing,
+        onAdd = {
+            if (RemoteGalleryStore.addThemeRepo(ctx, input)) {
+                input = ""
+                error = null
+                scope.launch { RemoteGalleryStore.refresh(ctx, force = true) }
+            } else {
+                error = "仓库地址无效"
             }
-            ExPillButton("恢复默认") {
-                if (RemoteGalleryStore.saveThemeRepo(ctx, "")) {
-                    input = RemoteGalleryStore.themeRepo(ctx)
-                    error = null
-                    scope.launch { RemoteGalleryStore.refresh(ctx, force = true) }
-                }
+        },
+        onRemove = { repo ->
+            if (RemoteGalleryStore.removeThemeRepo(ctx, repo)) {
+                error = null
+                scope.launch { RemoteGalleryStore.refresh(ctx, force = true) }
             }
-        }
-        error?.let {
-            ExText(
-                text = it,
-                size = 12.sp,
-                weight = FontWeight.Medium,
-                color = p.primary,
-                modifier = Modifier.padding(start = 2.dp, bottom = 8.dp).testTag("ex-theme-repo-error"),
-            )
-        }
-    }
+        },
+        onRefresh = { scope.launch { RemoteGalleryStore.refresh(ctx, force = true) } },
+        onRestore = {
+            if (RemoteGalleryStore.saveThemeRepo(ctx, "")) {
+                input = ""
+                error = null
+                scope.launch { RemoteGalleryStore.refresh(ctx, force = true) }
+            }
+        },
+    )
 }
 
 @Composable

@@ -334,4 +334,103 @@ class RemoteGalleryTest {
         assertTrue(RemoteGalleryStore.saveThemeRepo(app, "   "))
         assertEquals("https://github.com/lzoreal/MyTranscript-Themes", RemoteGalleryStore.themeRepo(app))
     }
+
+    @Test
+    fun multiRepo_mergesDedupesDownloadsFromOwningRepoAndKeepsOwnCacheOffline() = runBlocking {
+        val repoA = "https://github.com/owner/themes-a"
+        val repoB = "https://mirror.example.com/themes-b"
+        val playerA = """{"schema":1,"kind":"player","id":"circle","name":"A 圆封面","style":"circle"}""".toByteArray()
+        val playerB = """{"schema":1,"kind":"player","id":"circle","name":"B 圆封面","style":"apple"}""".toByteArray()
+        val lyricB = """{"schema":1,"kind":"lyric","id":"classic","name":"B 经典","style":"classic"}""".toByteArray()
+        val themeB = """
+            {"schema":2,"id":"sky","name":"天空",
+             "light":{"bg":"#f4f1e8","panel":"#ebe6d8","ink":"#2b2a26","accent":"#375a8a"},
+             "dark":{"bg":"#15141a","panel":"#1d1c24","ink":"#ece9e2","accent":"#7aa2d8"}}
+        """.trimIndent().toByteArray()
+        val png = Base64.decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+            Base64.DEFAULT,
+        )
+        val previewB = """{"schema":1,"mime":"image/png","data":"${Base64.encodeToString(png, Base64.NO_WRAP)}"}"""
+            .toByteArray()
+        val fetcherA = FakeFetcher(
+            mutableMapOf(
+                "catalog.json" to catalogJson(
+                    catalogItem("player", "circle", "A 圆封面", "packages/player/circle.json", playerA.size, sha256(playerA)),
+                    catalogItem("player", "tampered", "共享 ID 由 A 优先", "packages/player/tampered.json", playerA.size, "deadbeef"),
+                ).toByteArray(),
+            )
+        )
+        val fetcherB = FakeFetcher(
+            mutableMapOf(
+                "catalog.json" to catalogJson(
+                    catalogItem("player", "circle", "B 圆封面", "packages/player/circle-b.json", playerB.size, sha256(playerB)),
+                    catalogItem("player", "tampered", "B 被覆盖", "packages/player/tampered.json", playerB.size, sha256(playerB)),
+                    catalogItem("lyric", "classic", "B 经典", "packages/lyric/classic.json", lyricB.size, sha256(lyricB)),
+                    catalogItem(
+                        "theme", "sky", "天空", "packages/theme/sky.json", themeB.size, sha256(themeB),
+                        preview = "previews/theme/sky.webp.json",
+                    ),
+                ).toByteArray(),
+                "packages/lyric/classic.json" to lyricB,
+                "packages/theme/sky.json" to themeB,
+                "previews/theme/sky.webp.json" to previewB,
+            )
+        )
+        assertTrue(RemoteGalleryStore.saveThemeRepo(app, repoA))
+        assertTrue(RemoteGalleryStore.addThemeRepo(app, repoB))
+        assertEquals(listOf(repoA, repoB), RemoteGalleryStore.themeRepos(app))
+        assertTrue(!RemoteGalleryStore.addThemeRepo(app, "http://github.com/a/b"))
+        assertTrue(!RemoteGalleryStore.addThemeRepo(app, "  "))
+        assertTrue(RemoteGalleryStore.addThemeRepo(app, repoB))
+        assertEquals(listOf(repoA, repoB), RemoteGalleryStore.themeRepos(app))
+
+        RemoteGalleryStore.fetcherForRepo = { repo -> if (repo == repoA) fetcherA else fetcherB }
+        RemoteGalleryStore.refresh(app, force = true)
+        assertNull(RemoteGalleryStore.state.catalogError)
+        assertEquals(
+            listOf("player:circle", "player:tampered", "lyric:classic", "theme:sky"),
+            RemoteGalleryStore.state.catalog.map { it.key },
+        )
+        val circle = RemoteGalleryStore.state.items(GalleryKind.Player).first { it.id == "circle" }
+        assertEquals("A 圆封面", circle.name)
+        assertEquals(repoA, circle.repoUrl)
+        val sky = RemoteGalleryStore.state.items(GalleryKind.Theme).first { it.id == "sky" }
+        assertEquals(repoB, sky.repoUrl)
+        assertEquals(2, File(app.filesDir, "gallery/repos").listFiles()?.size)
+
+        // 主题包与预览都从条目所属的第二个仓库下载
+        RemoteGalleryStore.useTheme(app, sky)
+        assertNull(RemoteGalleryStore.state.actionError)
+        assertEquals("sky", ThemeStore.state.activeId)
+        assertTrue(fetcherB.requests.contains("packages/theme/sky.json"))
+        assertTrue(!fetcherA.requests.contains("packages/theme/sky.json"))
+        assertNotNull(RemoteGalleryStore.loadPreview(app, sky))
+        assertTrue(fetcherB.requests.contains("previews/theme/sky.webp.json"))
+        assertTrue(File(app.filesDir, "gallery/previews/theme_sky_v1.img").isFile)
+
+        // 第二个仓库断网：仍展示它自己的缓存，第一个仓库不受影响
+        RemoteGalleryStore.fetcherForRepo = { repo ->
+            if (repo == repoA) fetcherA else object : GalleryFetcher {
+                override suspend fun fetch(path: String, maxBytes: Long): ByteArray = throw IOException("offline")
+            }
+        }
+        RemoteGalleryStore.refresh(app, force = true)
+        assertEquals(4, RemoteGalleryStore.state.catalog.size)
+        assertEquals(listOf(repoB), RemoteGalleryStore.state.failedRepos)
+        assertNull(RemoteGalleryStore.state.catalogError)
+        assertNotNull(RemoteGalleryStore.state.catalog.firstOrNull { it.key == "theme:sky" })
+
+        // 移除仓库：清空合并目录、仓库缓存与预览缓存；全部移除后回落默认仓库
+        RemoteGalleryStore.fetcherForRepo = { repo -> if (repo == repoA) fetcherA else fetcherB }
+        assertTrue(RemoteGalleryStore.removeThemeRepo(app, repoB))
+        assertEquals(listOf(repoA), RemoteGalleryStore.themeRepos(app))
+        assertTrue(RemoteGalleryStore.state.catalog.isEmpty())
+        assertTrue(!File(app.filesDir, "gallery/previews").exists())
+        assertTrue(!File(app.filesDir, "gallery/repos").exists())
+        RemoteGalleryStore.refresh(app, force = true)
+        assertEquals(listOf("player:circle", "player:tampered"), RemoteGalleryStore.state.catalog.map { it.key })
+        assertTrue(RemoteGalleryStore.removeThemeRepo(app, repoA))
+        assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Themes"), RemoteGalleryStore.themeRepos(app))
+    }
 }

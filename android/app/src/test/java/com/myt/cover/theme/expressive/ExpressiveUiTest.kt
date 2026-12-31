@@ -1263,6 +1263,51 @@ class ExpressiveUiTest {
     }
 
     @Test
+    fun settings_plugin_repo_lists_adds_and_removes_extra_repository() {
+        val app = RuntimeEnvironment.getApplication()
+        launch(baseState().copy(view = ExView.Settings, cardsEnabled = true, extras = ExUiExtras()))
+        openSettingsPage("插件")
+        val custom = "https://github.com/owner/extra-plugins"
+        compose.onNodeWithTag("ex-plugin-repo-row-0").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithContentDescription("插件仓库地址").scrollIntoSafeZone()
+            .performTextInput(custom)
+        compose.onNodeWithText("添加").scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Plugins", custom), com.myt.cover.plugin.PluginRepoStore.pluginRepos(app))
+        compose.onNodeWithTag("ex-plugin-repo-row-1").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText(custom).assertExists()
+        // 移除追加的仓库，列表恢复默认单仓库
+        compose.onNode(hasText("删除") and hasAnyAncestor(hasTestTag("ex-plugin-repo-row-1")))
+            .scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Plugins"), com.myt.cover.plugin.PluginRepoStore.pluginRepos(app))
+        compose.onNodeWithTag("ex-plugin-repo-row-1").assertDoesNotExist()
+    }
+
+    @Test
+    fun settings_theme_repo_lists_adds_and_removes_extra_repository() {
+        val app = RuntimeEnvironment.getApplication()
+        launch(baseState().copy(view = ExView.Settings))
+        openSettingsPage("外观与主题")
+        compose.onNodeWithText("我的主题").scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        val custom = "https://github.com/owner/extra-themes"
+        compose.onNodeWithTag("ex-theme-repo-row-0").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithContentDescription("主题仓库地址").scrollIntoSafeZone()
+            .performTextInput(custom)
+        compose.onNodeWithText("添加").scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Themes", custom), RemoteGalleryStore.themeRepos(app))
+        compose.onNodeWithTag("ex-theme-repo-row-1").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText(custom).assertExists()
+        compose.onNode(hasText("删除") and hasAnyAncestor(hasTestTag("ex-theme-repo-row-1")))
+            .scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Themes"), RemoteGalleryStore.themeRepos(app))
+        compose.onNodeWithTag("ex-theme-repo-row-1").assertDoesNotExist()
+    }
+
+    @Test
     fun settings_plugin_card_repo_and_installed_plugin_controls() {
         launch(
             baseState().copy(
