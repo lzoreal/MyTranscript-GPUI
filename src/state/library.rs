@@ -161,49 +161,15 @@ impl Default for Library {
 }
 
 impl Library {
-    /// 首启装配：目录 → 单集 → 队列（优先有音频且有词级文字稿）→ 演示进度/收藏/订阅。
+    /// 首启装配：只装入目录与单集索引，不预置队列、订阅、收藏、进度。
     ///
-    /// 这些「首启种子」是真壳对齐用的：队列一打开就能真播真读，首页两条继续收听、
-    /// 播客库全部订阅。用户存档存在时，`AppState::restore()` 会覆盖它们。
+    /// 全新用户从空内容库起步：首页/播客库给出「还没有订阅」的空态与导入入口，
+    /// 订阅、加入队列、收听进度都由用户自己产生；有存档时 `AppState::restore()` 会整体覆盖。
     pub fn bootstrap(catalog: Catalog) -> Self {
         let episodes = catalog.episodes.clone();
-        let mut queue: Vec<Episode> = episodes
-            .iter()
-            .filter(|e| !e.audio_url.is_empty() && !e.transcript_url.is_empty())
-            .take(6)
-            .cloned()
-            .collect();
-        for e in episodes.iter() {
-            if queue.len() >= 6 {
-                break;
-            }
-            if !queue.iter().any(|q| q.id == e.id) {
-                queue.push(e.clone());
-            }
-        }
-
-        let mut favorites = HashSet::new();
-        if let Some(e) = episodes.get(2) {
-            favorites.insert(e.id.clone());
-        }
-
-        let continued: Vec<(String, f32)> = episodes
-            .iter()
-            .take(2)
-            .enumerate()
-            .map(|(i, e)| (e.id.clone(), if i == 0 { 0.62 } else { 0.28 }))
-            .collect();
-
-        let subscribed: HashSet<String> = catalog.shows.iter().map(|s| s.slug.clone()).collect();
-
         Self {
             catalog,
             episodes,
-            queue,
-            favorites,
-            progress_seed: continued.clone(),
-            continued,
-            subscribed,
             ..Self::default()
         }
     }
@@ -463,8 +429,14 @@ impl Library {
     pub fn progress_seed(&self) -> &Vec<(String, f32)> {
         &self.progress_seed
     }
+    pub fn progress_seed_mut(&mut self) -> &mut Vec<(String, f32)> {
+        &mut self.progress_seed
+    }
     pub fn continued(&self) -> &Vec<(String, f32)> {
         &self.continued
+    }
+    pub fn continued_mut(&mut self) -> &mut Vec<(String, f32)> {
+        &mut self.continued
     }
     pub fn custom(&self) -> &Vec<CustomShow> {
         &self.custom
@@ -546,19 +518,26 @@ mod tests {
     use mt_core::catalog::demo;
 
     #[test]
-    fn bootstrap_seeds_queue_and_subscriptions() {
+    fn bootstrap_starts_with_empty_user_state() {
         let lib = Library::bootstrap(demo());
-        assert!(!lib.queue.is_empty());
-        assert_eq!(lib.subscribed.len(), lib.catalog.shows.len());
-        assert_eq!(lib.progress_seed.len(), 2);
+        assert!(lib.queue.is_empty());
+        assert!(lib.subscribed.is_empty());
+        assert!(lib.favorites.is_empty());
+        assert!(lib.progress_seed.is_empty());
+        assert!(lib.continued.is_empty());
         assert_eq!(lib.radio_tag, "pop");
     }
 
     #[test]
     fn ratio_reads_current_or_seed() {
-        let lib = Library::bootstrap(demo());
-        let ep = lib.queue[0].clone();
-        assert!(lib.ratio(&ep) >= 0.);
-        assert!(lib.ratio(&ep) <= 1.);
+        let mut lib = Library::bootstrap(demo());
+        // 队列与收听进度都由用户产生：先放一条进度种子，验证非当前集读进度表。
+        let ep = lib.episodes[0].clone();
+        lib.progress_seed.push((ep.id.clone(), 0.5));
+        assert!((lib.ratio(&ep) - 0.5).abs() < 1e-3);
+        // 当前集读的是实时 elapsed，压过进度种子
+        lib.queue.push(ep.clone());
+        lib.elapsed = ep.seconds as f32 * 0.25;
+        assert!((lib.ratio(&ep) - 0.25).abs() < 1e-2);
     }
 }

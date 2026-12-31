@@ -25,7 +25,7 @@ impl AppState {
         for c in self.library.custom() {
             shows.push(c.as_show());
         }
-        let episodes = self.library.episodes().clone();
+        let episodes = self.visible_episodes();
         let now_ep = self.current_episode().cloned();
         let elapsed: f32 = self.library.elapsed();
 

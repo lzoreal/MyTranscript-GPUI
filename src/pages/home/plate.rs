@@ -15,7 +15,7 @@ impl AppState {
         cx: &mut gpui::Context<Self>,
     ) -> Div {
         let shows = self.library.catalog().shows.clone();
-        let episodes = self.library.episodes().clone();
+        let episodes = self.visible_episodes();
         let _subscribed = self.library.subscribed().clone();
 
         let mast = div()

@@ -15,7 +15,7 @@ impl AppState {
         cx: &mut gpui::Context<Self>,
     ) -> Div {
         let light = !p.dark;
-        let episodes = self.library.episodes().clone();
+        let episodes = self.visible_episodes();
         let subscribed = self.library.subscribed().clone();
         let n_subs = subscribed.len();
         let first = episodes.first().cloned();
@@ -117,7 +117,7 @@ impl AppState {
                     .text_color(p.accent)
                     .child(ui::tracked(&self.region_text(
                         "home.kicker",
-                        "PERSONAL PODCAST LEDGER · 12月12日星期六",
+                        &format!("PERSONAL PODCAST LEDGER · {}", crate::pages::cn_today()),
                     ))),
             )
             .child(

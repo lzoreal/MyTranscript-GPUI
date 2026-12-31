@@ -21,13 +21,26 @@ impl AppState {
         *self.library.videos_mut() = saved.videos.clone();
         // 收藏的句子：以前只写不读，重启后「收藏的句子」列表是空的（存了但看不见）。
         *self.library.cue_favs_mut() = saved.cue_favs.clone();
-        // `saved.progress`（每集秒数）仍然不回灌 `progress_seed`：真壳首屏的「继续收听」
-        // 两条进度在 1:1 验收里是固定的基线，灌真实进度会让叠图对不上真壳参考帧。
-        // 这一条记在 `docs/ARCHITECTURE.md §10` 的待决清单里。
+        // 收听进度：把存档里的每集进度回灌「继续收听」用的进度表（只收听过、未播完的）。
+        // 以前不回灌是因为首启种子要维持固定演示进度；现在首启是空库，真实进度就该显示出来。
+        let mut progress_seed: Vec<(String, f32)> = Vec::new();
+        for p in saved.progress.iter() {
+            let Some(ep) = self.library.episodes().iter().find(|e| e.id == p.id) else {
+                continue;
+            };
+            if ep.seconds == 0 {
+                continue;
+            }
+            let frac = (p.pos / ep.seconds as f32).clamp(0., 1.);
+            if frac > 0.001 && frac < 0.995 {
+                progress_seed.push((ep.id.clone(), frac));
+            }
+        }
+        *self.library.progress_seed_mut() = progress_seed.clone();
+        *self.library.continued_mut() = progress_seed;
         *self.library.downloaded_mut() = saved.downloaded.iter().cloned().collect();
-        // 订阅集合按存档恢复：空集合若是用户主动退订（新档 explicit=true），重启后
-        // 不能又被 `AppState::new` 的内置全订阅种子覆盖；老档没有该标志且为空时
-        // 仍按历史语义保留首启种子（Library::bootstrap）。
+        // 订阅集合按存档恢复：空集合也是用户明确状态（退订光了），
+        // 不能再拿任何首启种子去覆盖。
         if saved.subscribed_explicit || !saved.subscribed.is_empty() {
             *self.library.subscribed_mut() = saved.subscribed.iter().cloned().collect();
         }

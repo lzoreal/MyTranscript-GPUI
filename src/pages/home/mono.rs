@@ -10,7 +10,7 @@ use gpui::{Div, div, px, relative};
 impl AppState {
     pub(in crate::pages) fn home_mono(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
         let cur = self.current_episode().cloned();
-        let episodes = self.library.episodes().clone();
+        let episodes = self.visible_episodes();
         let shows = self.library.catalog().shows.clone();
         let ep = cur.clone().or_else(|| episodes.first().cloned());
         let title = ep

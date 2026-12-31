@@ -41,6 +41,20 @@ impl AppState {
         *self.library.queue_mut() = synced;
     }
 
+    /// 属于用户已订阅节目的单集（内置订阅 + 自建 RSS）：首页等对外展示用它，
+    /// 未订阅的内置目录单集不进「最近更新 / 继续收听」。
+    pub fn visible_episodes(&self) -> Vec<crate::data::Episode> {
+        let subscribed = self.library.subscribed();
+        let custom: std::collections::HashSet<String> =
+            self.library.custom().iter().map(|c| c.slug()).collect();
+        self.library
+            .episodes()
+            .iter()
+            .filter(|e| subscribed.contains(&e.slug) || custom.contains(&e.slug))
+            .cloned()
+            .collect()
+    }
+
     /// 发现页「在线搜索」：取输入框关键词，走 Apple 目录检索并给一条进度提示。
     /// 按钮点击与输入框回车共用这一条路径。
     pub fn disc_online_search(&mut self, cx: &mut Context<Self>) {

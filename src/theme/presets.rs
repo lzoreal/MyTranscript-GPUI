@@ -53,7 +53,7 @@ const PRESET_SPECS: [&str; 12] = [
     r##"{
   "schema": 1,
   "id": "builtin-prototype",
-  "name": "原型",
+  "name": "纸感",
   "author": "MyTranscript",
   "light": {
     "bg": "#f5f6fb",

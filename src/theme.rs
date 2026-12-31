@@ -85,7 +85,7 @@ impl Kind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Prototype => "原型",
+            Kind::Prototype => "纸感",
             Kind::Apple => "苹果播客",
             Kind::Spotify => "Spotify",
             Kind::News => "报纸",

@@ -49,7 +49,7 @@ impl AppState {
             _ => {}
         }
         let shows = self.library.catalog().shows.clone();
-        let episodes = self.library.episodes().clone();
+        let episodes = self.visible_episodes();
         let subscribed = self.library.subscribed().clone();
 
         let mast = div()
@@ -65,8 +65,10 @@ impl AppState {
                     .items_start()
                     .child(ui::eyebrow(
                         p,
-                        &self
-                            .region_text("home.kicker", "PERSONAL PODCAST LEDGER · 12月12日星期六"),
+                        &self.region_text(
+                            "home.kicker",
+                            &format!("PERSONAL PODCAST LEDGER · {}", crate::pages::cn_today()),
+                        ),
                     ))
                     .child(
                         div()
@@ -169,11 +171,38 @@ impl AppState {
         let section_head =
             |title: &str, tail: &str, accent: bool| ui::section_head(p, title, tail, accent);
 
+        // 「继续收听」只收真正听过、还没听完的单集（进度来自存档；当前在听的集也算）
+        let progress_ids: std::collections::HashSet<String> = self
+            .library
+            .continued()
+            .iter()
+            .map(|(id, _)| id.clone())
+            .collect();
+        let mut cont_eps: Vec<crate::data::Episode> = episodes
+            .iter()
+            .filter(|e| progress_ids.contains(&e.id))
+            .cloned()
+            .collect();
+        if let Some(cur) = self.current_episode()
+            && self.library.elapsed() > 1.
+            && cont_eps.iter().all(|e| e.id != cur.id)
+            && subscribed.contains(&cur.slug)
+        {
+            cont_eps.insert(0, cur.clone());
+        }
+        cont_eps.truncate(2);
+        let recent_eps: Vec<crate::data::Episode> = episodes
+            .iter()
+            .filter(|e| cont_eps.iter().all(|c| c.id != e.id))
+            .take(5)
+            .cloned()
+            .collect();
+
         let mut continue_col = div().flex().flex_col();
-        if episodes.is_empty() {
+        if cont_eps.is_empty() {
             continue_col = continue_col.child(empty_card(p, "还没有收听记录。"));
         }
-        for ep in episodes.iter().take(2) {
+        for ep in cont_eps.iter() {
             let ratio = self.ratio(ep);
             let left = ((1.0 - ratio) * ep.seconds as f32 / 60.).max(1.) as u32;
             let ep_id = ep.id.clone();
@@ -272,7 +301,17 @@ impl AppState {
             .flex_shrink_1()
             .overflow_hidden()
             .child(section_head("最近更新", "", false));
-        for ep in episodes.iter().skip(2).take(5) {
+        if recent_eps.is_empty() {
+            recent_col = recent_col.child(empty_card(
+                p,
+                if subscribed.is_empty() {
+                    "订阅节目后，新单集会出现在这里。"
+                } else {
+                    "最近没有新单集。"
+                },
+            ));
+        }
+        for ep in recent_eps.iter() {
             let ep_id = ep.id.clone();
             let click_id = ep_id.clone();
             recent_col = recent_col.child(
@@ -410,13 +449,16 @@ impl AppState {
     /// 框线台账 mast（右上 REC、双行 LISTEN./READ.、说明与通栏搜索）、
     /// 整宽继续收听卡、整宽最近更新台账、推荐播客方卡。全部直角 + 等宽小标签。
     pub(in crate::pages) fn home_surv(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
-        let episodes = self.library.episodes().clone();
+        let episodes = self.visible_episodes();
         let subscribed = self.library.subscribed().clone();
         let shows = self.library.catalog().shows.clone();
         let raw = self.region_text("home.title", "Listen. Read.");
         let words: Vec<String> = raw.split_whitespace().map(|w| w.to_uppercase()).collect();
         let kicker = self
-            .region_text("home.kicker", "PERSONAL PODCAST LEDGER · 12月12日星期六")
+            .region_text(
+                "home.kicker",
+                &format!("PERSONAL PODCAST LEDGER · {}", crate::pages::cn_today()),
+            )
             .to_uppercase();
         let edge = crate::theme::tokens::fixed_rgba_334039ff();
 

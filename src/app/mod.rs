@@ -215,8 +215,8 @@ impl AppState {
                 this.load_doc_for(&e);
             }
         }
-        // 首次启动的「全部内置节目已订阅」由 `Library::bootstrap` 负责；这里不能再
-        // 无条件补种，否则用户退订过的节目每次重启都会被重新订阅回来。
+        // 首启是空内容库（`Library::bootstrap` 不再补种订阅）；这里不能再无条件补种，
+        // 否则用户退订过的节目每次重启都会被重新订阅回来。
         this.start_clock(cx);
         this.apply_env_defaults();
         // 年度榜单：内置快照按需解析（年度榜单页 / 后台同步线程里第一次用到才 parse，1.2MB JSON

@@ -11,7 +11,7 @@ use gpui::{Div, div, px};
 impl AppState {
     pub(in crate::pages) fn home_news(&mut self, p: &Palette, cx: &mut gpui::Context<Self>) -> Div {
         let shows = self.library.catalog().shows.clone();
-        let episodes = self.library.episodes().clone();
+        let episodes = self.visible_episodes();
         let subscribed = self.library.subscribed().clone();
 
         let mast =
@@ -27,7 +27,10 @@ impl AppState {
                         .flex()
                         .flex_col()
                         .items_start()
-                        .child(ui::eyebrow(p, "PERSONAL PODCAST LEDGER · 12月12日星期六"))
+                        .child(ui::eyebrow(
+                            p,
+                            &format!("PERSONAL PODCAST LEDGER · {}", crate::pages::cn_today()),
+                        ))
                         .child(
                             div()
                                 .mt(px(2.))
