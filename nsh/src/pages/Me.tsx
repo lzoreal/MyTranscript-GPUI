@@ -11,6 +11,7 @@ import {
 import type { ScreenId } from "../store";
 import { Icon, Txt, pressMotion } from "../ui";
 import type { IconName } from "../ui";
+import { excerptStore, studyStore } from "../ai/state";
 
 interface RowProps {
   icon: IconName;
@@ -128,6 +129,37 @@ export function MePage() {
               value={`${enabledPlugins} / ${plugins().length}`}
               testID="row-plugins"
               onPress={() => openScreen("plugins")}
+            />
+            <SettingsRow
+              icon="search"
+              label="AI 助手"
+              testID="row-ai"
+              onPress={() => openScreen("ai")}
+            />
+            <SettingsRow
+              icon="queue"
+              label="转写与字幕"
+              testID="row-transcript"
+              onPress={() => openScreen("transcript")}
+            />
+            <SettingsRow
+              icon="library"
+              label="学习与摘录"
+              value={`${studyStore().vocab.length} 词 · ${excerptStore().items.length} 摘录`}
+              testID="row-study"
+              onPress={() => openScreen("study")}
+            />
+            <SettingsRow
+              icon="disc"
+              label="年度回顾"
+              testID="row-year-end"
+              onPress={() => openScreen("year-end")}
+            />
+            <SettingsRow
+              icon="settings"
+              label="AI 设置"
+              testID="row-ai-settings"
+              onPress={() => openScreen("ai-settings")}
             />
             <SettingsRow
               icon="info"

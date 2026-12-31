@@ -44,7 +44,7 @@ import { validatePluginManifest } from "./plugins";
 // ---------- Navigation ----------
 
 export type TabId = "home" | "radio" | "library" | "me";
-export type ScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about";
+export type ScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about" | "ai" | "transcript" | "study" | "year-end" | "share" | "ai-settings";
 export type Appearance = "system" | "light" | "dark";
 
 export const tab = signal<TabId>("home");
