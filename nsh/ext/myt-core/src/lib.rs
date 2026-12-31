@@ -6,12 +6,14 @@ use nsh_core::prelude::*;
 
 mod color;
 mod plugin;
+mod quickjs;
 mod radio;
 mod radio_edit;
 mod theme;
 
 use color::Color;
 use plugin::Plugin;
+use quickjs::QuickJs;
 use radio::Radio;
 use radio_edit::RadioEdit;
 use theme::Theme;
@@ -28,7 +30,8 @@ fn native(registry: &mut Registry) {
         .module::<Radio>()
         .module::<RadioEdit>()
         .module::<Theme>()
-        .module::<Plugin>();
+        .module::<Plugin>()
+        .module::<QuickJs>();
 }
 
 /// 稳定哈希与文件名工具（FNV-1a 64 位）。
