@@ -1,4 +1,4 @@
-import { Image, Scroll, View, signal, windowSize, type ViewStyle } from "nsh";
+import { Image, Scroll, View, computed, signal, windowSize, type ViewStyle } from "nsh";
 import {
   clearQueue,
   clearSleepTimer,
@@ -9,6 +9,10 @@ import {
   nextTrack,
   openScreen,
   playback,
+  playbackActive,
+  playbackBuffering,
+  playbackError,
+  playbackStatus,
   playbackRate,
   playDemo,
   playFromQueue,
@@ -32,6 +36,7 @@ import {
 } from "../store";
 import type { Track } from "../store";
 import { activeLyricIndex } from "../content/lrc";
+import type { LyricLine } from "../data/content";
 import { alpha } from "../theme/color";
 import { recipeTokens } from "../theme/runtime";
 import type { ResolvedTheme } from "../theme/types";
@@ -170,9 +175,8 @@ function Controls(props: { r: ResolvedTheme; t: Track }) {
   return () => {
     const r = props.r;
     const p = r.palette;
-    const st = playback();
     const t = props.t;
-    const playing = st.status === "playing" || st.status === "loading";
+    const playing = playbackActive();
     const isFav = t.stationId ? favorites().includes(t.stationId) : false;
     const repeatMode = repeat();
 
@@ -418,31 +422,40 @@ function LyricsPanel(props: { r: ResolvedTheme; t: Track }) {
   };
 }
 
+/** One lyric row: subscribes to the active-line index only, so a progress tick that stays on the same line redraws nothing. */
+function LyricRow(props: { r: ResolvedTheme; line: LyricLine; index: number; active: () => number }) {
+  return () => {
+    const isActive = props.active() === props.index;
+    return (
+      <View role="button" accessibilityLabel={`跳到歌词 ${props.index + 1}`} testID={`lyric-line-${props.index}`} onPress={() => seekTo(props.line.time)} style={{ width: "100%" }}>
+        <Txt testID={isActive ? "lyric-active" : undefined} style={lyricLineStyle(props.r, isActive)}>
+          {props.line.text}
+        </Txt>
+      </View>
+    );
+  };
+}
+
 function LyricsView(props: { r: ResolvedTheme; t: Track }) {
+  // Only the active line index is derived from the high-frequency playback signal: the binary
+  // search runs per tick, but rows (and this view) re-render only when the index changes.
+  const active = computed(() => activeLyricIndex(props.t.lyrics ?? [], playback().current));
   return () => {
     const r = props.r;
     const lines = props.t.lyrics ?? [];
     const ls = r.lyricStyle;
-    const current = playback().current;
-    const active = activeLyricIndex(lines, current);
     if (lines.length === 0) return null;
 
     if (ls.layout === "focus") {
-      const from = active < 0 ? 0 : Math.max(0, active - 1);
-      const to = active < 0 ? Math.min(lines.length - 1, 2) : Math.min(lines.length - 1, active + 1);
+      const current = active();
+      const from = current < 0 ? 0 : Math.max(0, current - 1);
+      const to = current < 0 ? Math.min(lines.length - 1, 2) : Math.min(lines.length - 1, current + 1);
       const visible: number[] = [];
       for (let i = from; i <= to; i++) visible.push(i);
       return (
         <View style={{ gap: 14, alignItems: ls.align === "center" ? "center" : "flex-start", paddingVertical: 8 }}>
           {visible.map((i) => (
-            <View role="button" accessibilityLabel={`跳到歌词 ${i + 1}`} testID={`lyric-line-${i}`} onPress={() => seekTo(lines[i].time)} style={{ width: "100%" }}>
-              <Txt
-                testID={i === active ? "lyric-active" : undefined}
-                style={lyricLineStyle(r, i === active)}
-              >
-                {lines[i].text}
-              </Txt>
-            </View>
+            <LyricRow r={r} line={lines[i]} index={i} active={active} />
           ))}
         </View>
       );
@@ -451,11 +464,7 @@ function LyricsView(props: { r: ResolvedTheme; t: Track }) {
     return (
       <View style={{ gap: 12, paddingVertical: 4 }}>
         {lines.map((line, i) => (
-          <View role="button" accessibilityLabel={`跳到歌词 ${i + 1}`} testID={`lyric-line-${i}`} onPress={() => seekTo(line.time)} style={{ width: "100%" }}>
-            <Txt testID={i === active ? "lyric-active" : undefined} style={lyricLineStyle(r, i === active)}>
-              {line.text}
-            </Txt>
-          </View>
+          <LyricRow r={r} line={line} index={i} active={active} />
         ))}
       </View>
     );
@@ -591,13 +600,13 @@ function LiveStatus() {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const st = playback();
+    const status = playbackStatus();
     return (
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: st.status === "error" ? "#d64541" : st.status === "playing" || st.status === "loading" ? p.accent : p.dim }} />
-          <Txt size={13.5} weight={600} tone={st.status === "error" ? "danger" : "soft"} testID="player-live-status">
-            {statusLabel(st.status, true)}
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: status === "error" ? "#d64541" : status === "playing" || status === "loading" ? p.accent : p.dim }} />
+          <Txt size={13.5} weight={600} tone={status === "error" ? "danger" : "soft"} testID="player-live-status">
+            {statusLabel(status, true)}
           </Txt>
         </View>
       </View>
@@ -609,12 +618,13 @@ function ErrorBlock() {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const st = playback();
-    if (st.status !== "error") return null;
+    const status = playbackStatus();
+    const message = playbackError();
+    if (status !== "error") return null;
     return (
       <View testID="player-error" style={{ borderRadius: 14, backgroundColor: alpha("#d64541", 0.14), paddingHorizontal: 14, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Txt size={13.5} tone="danger" style={{ flex: 1 }} numberOfLines={2}>
-          {st.error || "无法连接该电台"}
+          {message || "无法连接该电台"}
         </Txt>
         <View role="button" accessibilityLabel="重试" testID="player-retry" onPress={() => togglePlayback()} style={{ paddingHorizontal: 12, height: 30, borderRadius: 999, backgroundColor: p.accent, alignItems: "center", justifyContent: "center" }}>
           <Txt size={13} weight={600} color={p.on_accent}>重试</Txt>
@@ -668,7 +678,7 @@ export function PlayerScreen() {
           size={ps.archetype === "minimal" ? 76 : ps.archetype === "poster" ? (wide ? 360 : coverSize) : coverSize}
           shape={ps.archetype === "vinyl" ? (coverShape === "disc" || coverShape === "circle" ? coverShape : "disc") : coverShape}
           radius={ps.archetype === "poster" ? r.cardRadius : undefined}
-          spinning={ps.archetype === "vinyl" && !r.reduceMotion && !r.eink && (playback().status === "playing" || playback().status === "loading")}
+          spinning={ps.archetype === "vinyl" && !r.reduceMotion && !r.eink && playbackActive()}
           glyphSize={ps.archetype === "minimal" ? 30 : 84}
           testID={`player-cover-${ps.archetype === "vinyl" ? "disc" : coverShape}`}
         />
@@ -692,7 +702,7 @@ export function PlayerScreen() {
               {[t.codec, t.bitrate && t.bitrate > 0 ? `${t.bitrate} kbps` : ""].filter(Boolean).join(" · ")}
             </Txt>
           ) : null}
-          {playback().buffering ? <Txt size={12.5} tone="accent">缓冲中</Txt> : null}
+          {playbackBuffering() ? <Txt size={12.5} tone="accent">缓冲中</Txt> : null}
         </View>
       </View>
     );

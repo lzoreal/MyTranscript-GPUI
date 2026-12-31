@@ -9,7 +9,8 @@ import {
   matchesStation,
   navigateTab,
   openScreen,
-  playback,
+  playbackActive,
+  playbackStatus,
   playDemo,
   playStation,
   playerTab,
@@ -77,8 +78,9 @@ function ContinueCard() {
     const p = r.palette;
     const t = track();
     if (!t) return null;
-    const st = playback();
-    const statusText = st.status === "playing" ? "播放中" : st.status === "loading" ? "缓冲中" : st.status === "paused" ? "已暂停" : st.status === "error" ? "连接失败" : st.status === "ended" ? "已播完" : "";
+    const st = playbackStatus();
+    const playing = playbackActive();
+    const statusText = st === "playing" ? "播放中" : st === "loading" ? "缓冲中" : st === "paused" ? "已暂停" : st === "error" ? "连接失败" : st === "ended" ? "已播完" : "";
     return (
       <View style={{ gap: 12 }}>
         <Txt font="title" size={20} weight={700}>
@@ -101,8 +103,8 @@ function ContinueCard() {
             </Txt>
           </View>
           <IconButton
-            icon={st.status === "playing" || st.status === "loading" ? "pause" : "play"}
-            label={st.status === "playing" || st.status === "loading" ? "暂停" : "播放"}
+            icon={playing ? "pause" : "play"}
+            label={playing ? "暂停" : "播放"}
             testID="continue-toggle"
             size={42}
             iconSize={20}

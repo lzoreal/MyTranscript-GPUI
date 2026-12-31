@@ -1004,6 +1004,16 @@ export interface PlaybackState {
 
 export const track = signal<Track | null>(null);
 export const playback = signal<PlaybackState>({ status: "idle", current: 0, duration: 0, buffering: false, error: null });
+
+// Narrow selectors for chrome that only cares about playback state, not the progress tick.
+// Reading these keeps components from re-rendering on every `current` update.
+export const playbackStatus = computed<PlaybackStatus>(() => playback().status);
+export const playbackActive = computed<boolean>(() => {
+  const s = playbackStatus();
+  return s === "playing" || s === "loading";
+});
+export const playbackBuffering = computed<boolean>(() => playback().buffering);
+export const playbackError = computed<string | null>(() => playback().error);
 export const queue = signal<Track[]>([]);
 export const queueIndex = signal<number>(-1);
 export const shuffle = signal<boolean>(false);
@@ -1815,5 +1825,5 @@ export function appVersionLabel(): string {
 }
 
 export function trackIsPlaying(): boolean {
-  return playback().status === "playing" || playback().status === "loading";
+  return playbackActive();
 }

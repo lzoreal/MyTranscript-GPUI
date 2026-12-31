@@ -6,6 +6,8 @@ import {
   nextTrack,
   openScreen,
   playback,
+  playbackActive,
+  playbackStatus,
   playStation,
   prevTrack,
   queue,
@@ -205,20 +207,20 @@ function MiniPlayer(props: { wide: boolean }) {
     const r = resolvedTheme();
     const p = r.palette;
     const t = track();
-    const st = playback();
+    const st = playbackStatus();
     const ws = windowSize().width;
     if (!t) return null;
-    const playing = st.status === "playing" || st.status === "loading";
+    const playing = playbackActive();
     const status =
-      st.status === "playing"
+      st === "playing"
         ? t.isLive ? "直播中" : "播放中"
-        : st.status === "loading"
+        : st === "loading"
           ? "缓冲中"
-          : st.status === "paused"
+          : st === "paused"
             ? "已暂停"
-            : st.status === "error"
+            : st === "error"
               ? "连接失败"
-              : st.status === "ended"
+              : st === "ended"
                 ? "已播完"
                 : "";
     const width = props.wide ? 320 : Math.min(320, Math.max(220, (ws > 0 ? ws : 400) - 28));
@@ -253,7 +255,7 @@ function MiniPlayer(props: { wide: boolean }) {
             <Txt size={14} weight={600} numberOfLines={1} testID="mini-title">
               {t.title}
             </Txt>
-            <Txt size={11.5} tone={st.status === "error" ? "danger" : "muted"} numberOfLines={1} testID="mini-status">
+            <Txt size={11.5} tone={st === "error" ? "danger" : "muted"} numberOfLines={1} testID="mini-status">
               {status}
             </Txt>
           </View>

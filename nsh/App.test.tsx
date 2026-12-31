@@ -124,6 +124,29 @@ test("demo track: lyrics seek, transcript tab, style slots", async () => {
   expect(app.viewStyle("id:mini-player")).not.toBeNull();
 });
 
+test("lyric highlighting only re-renders rows when the active line index changes", async () => {
+  const app = await open("./App.tsx");
+  await app.press("id:hero-play");
+  await app.waitFor("id:lyric-active");
+  await app.wait(100);
+
+  // Seeking inside the line that is already active must not rebuild the lyric rows.
+  const beforeSame = app.workCounts();
+  await app.press("id:lyric-line-0");
+  const same = app.workCounts();
+  expect(app.texts("id:lyric-active")[0]).toBe("夜色缓缓合上城市的窗");
+  expect(same.textMeasures - beforeSame.textMeasures).toBe(0);
+  const sameMounts = same.mountItems - beforeSame.mountItems;
+
+  // Moving to another line updates the highlight and only then remeasures/re-mounts rows.
+  await app.press("id:lyric-line-4");
+  await app.waitFor("text:夜航的人不问终点");
+  const changed = app.workCounts();
+  expect(app.texts("id:lyric-active")[0]).toBe("夜航的人不问终点");
+  expect(changed.textMeasures - same.textMeasures).toBeGreaterThan(0);
+  expect(changed.mountItems - same.mountItems).toBeGreaterThan(sameMounts);
+});
+
 test("themes: built-in switching updates player style preview and slots", async () => {
   const app = await open("./App.tsx");
   await app.press("id:nav-me");
