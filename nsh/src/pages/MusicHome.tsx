@@ -1,8 +1,7 @@
-import { Scroll, View, effect, signal } from "nsh";
+import { Scroll, View, computed, effect, signal } from "nsh";
 import { Input } from "nsh/base";
 import {
   activeMediaProvider,
-  currentMediaProvider,
   unavailableMediaProvider,
   type MediaAccount,
   type MediaAlbum,
@@ -79,7 +78,8 @@ function MusicTrackList(props: { list: () => MediaTrack[]; onPlay: (list: MediaT
 }
 
 export function MusicHomePage() {
-  const providerSlot = signal<MediaProvider>(currentMediaProvider());
+  // Derived, not written from an effect: follows the composition root's installed provider.
+  const providerSlot = computed<MediaProvider>(() => activeMediaProvider() ?? unavailableMediaProvider);
   const loading = signal(false);
   const error = signal<string | null>(null);
   const accounts = signal<MediaAccount[]>([]);
@@ -238,11 +238,15 @@ export function MusicHomePage() {
   }
 
   effect(() => {
-    const installed = activeMediaProvider();
-    const provider = installed ?? unavailableMediaProvider;
-    providerSlot.set(provider);
-    void loadHome(provider);
+    const provider = providerSlot();
+    let cancelled = false;
+    // loadHome resets the page signals synchronously; schedule it outside the effect run so
+    // the reactive graph is not written from inside a run (nsh debug warning).
+    queueMicrotask(() => {
+      if (!cancelled) void loadHome(provider);
+    });
     return () => {
+      cancelled = true;
       requestSeq++;
     };
   });
