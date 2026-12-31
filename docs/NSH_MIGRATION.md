@@ -143,23 +143,34 @@ nsh test                 # 全量 headless 测试
 
 ## 7. 全端打包
 
-前置：nsh CLI 0.12.0；Windows 额外需要 Inno Setup 6 才生成安装器；Android 需要 JDK 21、Android SDK（platform/build-tools 36）、NDK 28.2、Rust 目标 `aarch64-linux-android` / `armv7-linux-androideabi` / `x86_64-linux-android`、libclang。
+完整前置依赖、环境变量、签名/公证、产物清单与校验、以及平台适配 API 缺口见 **`docs/nsh-rewrite/packaging.md`**（工作流 6 维护）。统一入口是跨平台脚本 `scripts/nsh-package.ps1`（pwsh 7，Windows/Linux/macOS 通用），CI 为 `.github/workflows/nsh-check.yml` 与 `.github/workflows/nsh-package.yml`。
+
+前置摘要：nsh CLI 0.12.0；Rust 1.100.1；Windows 安装器由 nsh 0.12.0 生成 `.iss` 后编译（缺失时脚本查找 Inno Setup 6 的 `ISCC.exe`，都没有则明确跳过安装器）；Android 需要 JDK 21、Android SDK（platform/build-tools 36）、NDK 28.2.13676358、Rust 目标 `aarch64-linux-android` / `armv7-linux-androideabi` / `x86_64-linux-android`、`libclang`；Web 需要 `wasm32-unknown-unknown` + `clang`/`wasm-ld`（`CC_wasm32_unknown_unknown`/`AR_wasm32_unknown_unknown`）；Linux 需要 GTK 4.14+ 开发库（`libgtk-4-dev` 等）；macOS/iOS 需要 macOS + Xcode + Rust。
 
 ```powershell
-# Windows：目录 + zip + Inno Setup 安装器
-nsh package --target windows --icon assets/icon.svg --out dist\windows
+cd D:\gpui-worktrees\platforms
+$env:Path = "$env:LOCALAPPDATA\nsh\bin;$env:Path"
+$env:CARGO_TARGET_DIR = 'D:\gpui-target-platforms'
 
-# Web：静态站点（wasm 运行时）
-nsh package --target web --icon assets/icon.svg --out dist\web
+# 统一入口（推荐；自动校验产物、写 package-info.json 与 SHA256SUMS.txt、记录跳过的签名）
+pwsh -NoProfile -File scripts/nsh-package.ps1 -Target windows
+pwsh -NoProfile -File scripts/nsh-package.ps1 -Target android   # ubuntu runner（推荐）或本机按下方 ASCII RUSTC 环境
+pwsh -NoProfile -File scripts/nsh-package.ps1 -Target web
+pwsh -NoProfile -File scripts/nsh-package.ps1 -Target linux     # 仅 Linux 宿主
+pwsh -NoProfile -File scripts/nsh-package.ps1 -Target macos     # 仅 macOS 宿主
+pwsh -NoProfile -File scripts/nsh-package.ps1 -Target ios,ios-simulator   # 仅 macOS 宿主
+```
 
-# Android：APK（本机示例环境，见下方说明）
+签名 secrets 全部可选（Android keystore、Apple 证书/描述文件/公证、Windows 证书）；缺失时脚本明确写 `[skip]` 与 `package-info.json.skipped` 并只降级构建（Android debug key、macOS ad-hoc、iOS 真机 unsigned `.app`、Windows 未签名），不会失败或伪造签名包。
+
+本机 Windows Android 交叉编译历史环境（脚本在同一 shell 下可直接复用；CI 用 ubuntu-latest 避开第 4 条问题）：
+
+```powershell
 $env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-21.0.12.8-hotspot'
 $env:ANDROID_HOME='D:\Android\Sdk'; $env:ANDROID_SDK_ROOT='D:\Android\Sdk'
 $env:ANDROID_NDK_HOME='D:\JDK\ndk\28.2.13676358'; $env:ANDROID_NDK_ROOT=$env:ANDROID_NDK_HOME
 $env:LIBCLANG_PATH='<libclang.dll 所在目录>'
 $env:RUSTC='D:\rusttc\1.100.1-x86_64-pc-windows-msvc\bin\rustc.exe'   # 本机用户名含中文，NDK lld 无法打开非 ASCII sysroot 路径
-$env:Path="$env:USERPROFILE\.cargo\bin;$env:JAVA_HOME\bin;$env:LOCALAPPDATA\nsh\bin;$env:Path"
-nsh package --target android --abi arm64-v8a,armeabi-v7a,x86_64 --out dist\android
 ```
 
 本机 Android 打包额外踩坑记录：
@@ -170,25 +181,30 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a,x86_64 --out dist\andro
 4. 用户名含中文导致 `ld.lld` 无法打开 `C:\Users\游梦\.rustup\...` 下的 std rlib；把工具链复制到纯 ASCII 路径 `D:\rusttc\...` 并用 `RUSTC` 指向该 `rustc.exe`。
 5. 首次构建会编译 nsh Android runner 与 mt-core（含 quickjs），耗时较长；`dist/` 已 gitignore。
 
-产物位置（集成构建）：
+产物位置（集成构建；本轮工作流 6 重新实测 Windows，其余为上一轮集成结果）：
 
 | 平台 | 路径 | 说明 |
 | --- | --- | --- |
-| Windows | `nsh/dist/windows/MyTranscript-setup.exe`（约 12.0 MB）、`MyTranscript.zip`（约 14.8 MB）、`MyTranscript/MyTranscript.exe` | Inno Setup 安装器 + 免安装便携版 |
-| Android | `nsh/dist/android/MyTranscript.apk`（约 42.0 MB） | arm64-v8a + armeabi-v7a + x86_64；当前 debug key 签名 |
+| Windows | `nsh/dist/windows/MyTranscript-setup.exe`（11.47 MB，2027-01-01 重实测）、`MyTranscript.zip`（14.08 MB）、`MyTranscript/MyTranscript.exe`（31.62 MB）、`MyTranscript.iss`、`package-info.json`、`SHA256SUMS.txt` | Inno Setup 安装器 + 免安装便携版；本机无证书 secrets → 未签名（`signing=unsigned`），nsh 0.12.0 自动编译安装器 |
+| Android | `nsh/dist/android/MyTranscript.apk`（约 42.0 MB） | arm64-v8a + armeabi-v7a + x86_64；无 keystore secrets 时 debug key 签名（`signing=debug-key`） |
 | Web | `nsh/dist/web/MyTranscript/`（约 6.8 MB）与 `MyTranscript-web.zip`（约 8.6 MB） | 已构建；静态服务器/CDN 部署。含 Rust 扩展时 wasm 侧 C 代码需 PATH 中有 clang 与 `wasm-ld`，并设 `CC_wasm32_unknown_unknown`/`AR_wasm32_unknown_unknown`；CSP 需允许 `script-src 'self' 'wasm-unsafe-eval'`、`img-src 'self' blob: data:` |
+| Linux | `nsh/dist/linux/MyTranscript/` + `MyTranscript-linux-x86_64.tar.gz` | **本机未产出**：需 Linux runner（GTK 4.14+），由 `nsh-package.yml` 的 `linux` job 构建 |
+| macOS | `nsh/dist/macos/MyTranscript.app`（+ 更新归档） | **本机未产出**：需 macOS runner；无 Developer ID secrets 时 `--sign -` ad-hoc 且不公证 |
+| iOS | `nsh/dist/ios/MyTranscript.ipa`（签名）或 unsigned `.app`；`nsh/dist/ios-simulator/*.app` | **本机未产出**：需 macOS runner；真机签名需 Apple 证书 + `com.myt.cover.nsh` 的 Provisioning Profile，缺少时只产出 unsigned `.app` 并记录 skip |
 | Android 宿主库 | `nsh/android-host/prebuilt/nsh-android-host.aar`、`kotlin-stdlib.jar` | 改动 Kotlin 后用 `pwsh -File nsh/android-host/build.ps1 -Tests` 重新导出 |
+
+平台适配层（工作流 6）：`nsh/src/platform/adaptation.ts` 集中各 OS 能力矩阵（菜单/托盘/文件对话框/媒体会话/后台播放/通知/深链/安全区）、OS 字体栈与通知权限计划；`runtime.ts` 排版按 OS 选 CJK 回退栈；`App.tsx` 在所有平台（不再只限 Android 宿主）经 `useAppLinkBridge()` 路由 `myt://`，并按平台请求通知权限；`nsh.json` 声明 `schemes:["myt"]` 与 `ios.infoPlist.UIBackgroundModes:["audio"]`。API 缺口与未验证项见 `docs/nsh-rewrite/packaging.md` 第 8 节（Linux 应用菜单栏不可见、移动端/Web 无保存对话框、iOS 后台播放与 AVAudioSession 需真机验收等）。
 
 ## 8. 已知限制与后续路线
 
 1. **QuickJS 脚本执行**：TS 侧 `QuickJsFallbackRuntime` 不可用；洛雪/QuickJS 插件可导入、校验、授权、管理，但真正执行脚本需通过 `registerQuickJsRuntime` 接入原生 QuickJS 运行时（`mt-core` 已带 rquickjs，可做 nshm 桥）。声明式插件与宿主桥注册的 provider/source 已可用。
 2. **AI/网络外部依赖**：LLM/翻译/词典/问答需要运行时网络与用户 Key，测试只注入假传输；真实网络在 nsh 各平台的可用性需真机验证。
 3. **ASR 与音视频解码**：原 `src/asr.rs`、`audiograph.rs`、`video.rs` 等本地解码/语音识别路径未迁；转写目前通过剪贴板字幕与示例数据工作。
-4. **桌面高级特性**：原浮窗字幕、桌面壁纸 WorkerW、SMTC、Ctrl+Alt+M/E/H 等依赖未全部接入；Windows 自动更新沿用旧 GitHub Release 流程，尚未接 nsh updater 签名清单。
+4. **桌面高级特性**：原浮窗字幕、桌面壁纸 WorkerW、Ctrl+Alt+M/E/H 等依赖未全部接入（系统媒体控件已走 `MediaSession`：Windows SMTC / macOS Now Playing / Linux MPRIS）；Windows 自动更新沿用旧 GitHub Release 流程，尚未接 nsh updater 签名清单。
 5. **分享卡片**：仅 SVG/文本与文件保存，未做 PNG 光栅化；年度回顾当前显示明确标注的示例数据，真实收听历史需接入主流程聚合。
 6. **AI 纯逻辑未接 UI**：跨集问答资料库、智能规则、广告自动跳过、说话人重命名、知识库导出规则已实现并有单测，但缺对应真实数据源/界面。
-7. **宿主验证**：Android 真机（HyperOS 焦点通知/AOD 歌词、后台保活、小组件、返回手势、边到边）、Windows 安装器安装后运行、Web 真实浏览器 wasm 音频需回归验收；本轮以 headless 测试、桌面短启动与打包成功为准。
-8. **Linux/macOS/iOS**：nsh CLI 支持对应 target，但本机无各宿主工具链，未产出安装包。
+7. **宿主验证**：Android 真机（HyperOS 焦点通知/AOD 歌词、后台保活、小组件、返回手势、边到边）、Windows 安装器安装后运行、Web 真实浏览器 wasm 音频、iOS 真机 `myt://` 深链/后台音频/通知权限需回归验收；本轮以 headless 测试、桌面短启动与 Windows 打包成功为准。各平台适配能力与 nsh 0.12 API 缺口见 `docs/nsh-rewrite/packaging.md` 第 8 节。
+8. **Linux/macOS/iOS**：nsh CLI 支持对应 target，`scripts/nsh-package.ps1` 与 `.github/workflows/nsh-package.yml` 已提供各 target 的构建/签名/校验路径；本机为 Windows，尚未在这些平台实际产出安装包，需对应 GitHub runner 执行并验收。已知缺口：Linux GTK 不显示 nsh 应用菜单栏、移动端/Web 无保存对话框、iOS 后台播放依赖 `UIBackgroundModes=audio` 并需真机验证。
 9. **性能/警告**：`syncRuntimeTheme` 与 `MusicHome.loadHome` 在 effect 内写信号会在 debug 构建产生 nsh 警告，建议后续改为 `computed`/事件写入；`LyricsView` 仍随 250ms tick 重算当前行。
 
 ## 9. 迁移经验
