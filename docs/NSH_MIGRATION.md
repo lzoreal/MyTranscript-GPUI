@@ -121,9 +121,9 @@ nsh 0.12 的组件函数只运行一次，信号读取需要绑定在 JSX/effect
 1. 页面组件写成 `export function Page() { return () => { ... }; }`；组件体内读取的信号不会自动追踪。
 2. 输入框/滑杆不要放进会随输入重建的组件体：搜索页把 `Input` 留在稳定外层，把结果区下沉到只读查询信号的子组件，避免失焦丢字；外观字号滑杆只在 JSX 绑定里读值。
 3. 列表使用 JSX `.map` 而非 `Each`（`Each` 会缓存行闭包）；`key` 属性当前不受支持。
-4. 高频播放进度只让叶子组件（`SeekBar`、`LyricsView`、`Controls` 等）订阅，`PlayerScreen` 本身不读 `playback()`，避免整页重建复位 Scroll/封面动画。
+4. 高频播放进度只让叶子组件（`SeekBar`）读 `playback().current`；整页/行列表通过派生信号订阅：`PlayerScreen` 只读 `playbackActive()`/`playbackBuffering()`，`Controls`/`MiniPlayer`/`ContinueCard`/`StationRow` 只读 `playbackActive()` 或 `playbackStatus()`/`playbackError()`；`LyricsView` 用 `computed` 只派生当前行索引，`LyricRow` 逐行订阅（歌词结构/文案不再随 tick 重建）；`TranscriptView` 同理用 `activeCue` computed + `TranscriptRow`。新增组件需要播放状态时优先从这些窄选择器取值，不要整段读取 `playback()`。
 5. `nsh/base` 的 `Switch`/`Slider` 无默认尺寸，必须显式给宽高并验证无障碍树与点击区域。
-6. 在 effect 里写信号会产生 debug 警告（如 `syncRuntimeTheme`、`MusicHome.loadHome`），新增代码优先用 `computed` 或在事件回调中写入。
+6. **effect 内不要写信号**（nsh debug 构建会报 "a signal was written in an effect" 并重入响应图）。主题同步已改为事件写入：`syncRuntimeTheme` 仅由 `applyRuntimeTheme` 调用，后者挂在 `setActiveTheme`/`installThemeSpec`/`removeCustomTheme`/`setAppearance`/`updateA11y`/`resetAppearance` 与 `bootstrap`（异步恢复状态之后）里；新增会改 `activeThemeId`/`themeSpecs`/`appearance`/`a11y` 的入口时必须同时调用 `applyRuntimeTheme()`。异步页面加载（如 `MusicHome.loadHome`）不要直接在 effect 中调用会在开始时同步写加载态的函数，应把触发放进 `queueMicrotask` 并用取消标志/请求序号丢弃过期结果；渲染期间也不得写信号（`AiSettings` 草稿改为渲染只读回退快照，用户编辑或重置时才写 `draft`）。
 
 ## 6. 测试与验证
 
@@ -132,9 +132,17 @@ $env:Path = "$env:LOCALAPPDATA\nsh\bin;$env:Path"
 Set-Location D:\gpui-probe\nsh
 nsh check
 nsh test                 # 全量 headless 测试
+
+# 并行 worktree：独立 target 目录，避免与主工作区争用编译锁
+$env:CARGO_TARGET_DIR='D:\gpui-target-qa'
+Set-Location D:\gpui-worktrees\qa\nsh
+nsh check
+nsh test
 ```
 
-2027-01-01 集成工程执行 `nsh test`：**126 项全部通过（0 失败，约 1m13s）**。覆盖：
+2027-01-01 集成工程执行 `nsh test`：**126 项全部通过（0 失败，约 1m13s）**。
+
+2027-01-01 第二轮 QA（工作流 5，`D:\gpui-worktrees\qa`，`CARGO_TARGET_DIR=D:\gpui-target-qa`）：**129 项全部通过（0 失败），全量连续 5 次运行均为 129/129、0 条 nsh debug 告警**，单次约 8–16s（不含首次构建 headless runner）；`nsh check` 通过；新增 3 项回归测试（外观切换重绘调色板、AI 设置页回显持久化配置、歌词当前行派生只在行索引变化时重建行）。基线（修复前）全量 126 项通过但刷出 109 条"effect/render 写信号"告警（`syncRuntimeTheme` 84、`MusicHome.loadHome`/effect 24、`AiSettings` 渲染写 1）。详见 `docs/nsh-rewrite/qa-report.md`。覆盖：
 
 - 页面/流程：`App.test.tsx`、`Themes.test.tsx`、`Content.test.tsx`、`AiFlow.test.tsx`、`PluginsPage.test.tsx`（启动/导航/播放器/主题/插件/外观/宽屏布局、主题仓库与导入导出、内容与音乐宿主、AI/转写/学习流程、插件页迁移）。
 - 领域逻辑：`Theme.test.ts`、`src/ai/ai.test.ts`、`src/study/study.test.ts`、`src/transcript/transcript.test.ts`、`src/content/radio.test.ts`、`src/content/podcast.test.ts`、`src/plugins/core.test.ts`、`packaging.test.ts`、`platform.test.ts`、`src/platform/android.test.ts`。
@@ -189,7 +197,7 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a,x86_64 --out dist\andro
 6. **AI 纯逻辑未接 UI**：跨集问答资料库、智能规则、广告自动跳过、说话人重命名、知识库导出规则已实现并有单测，但缺对应真实数据源/界面。
 7. **宿主验证**：Android 真机（HyperOS 焦点通知/AOD 歌词、后台保活、小组件、返回手势、边到边）、Windows 安装器安装后运行、Web 真实浏览器 wasm 音频需回归验收；本轮以 headless 测试、桌面短启动与打包成功为准。
 8. **Linux/macOS/iOS**：nsh CLI 支持对应 target，但本机无各宿主工具链，未产出安装包。
-9. **性能/警告**：`syncRuntimeTheme` 与 `MusicHome.loadHome` 在 effect 内写信号会在 debug 构建产生 nsh 警告，建议后续改为 `computed`/事件写入；`LyricsView` 仍随 250ms tick 重算当前行。
+9. **性能/警告（第二轮 QA 已处理）**：`syncRuntimeTheme` 不再由 App effect 调用，改由状态变更入口/启动恢复后事件写入；`MusicHome.providerSlot` 改为 `computed`，`loadHome` 通过 `queueMicrotask` 在 effect 之外调度并带取消保护；`AiSettings` 不再在渲染中写草稿信号；`LyricsView` 只派生当前行索引并下沉到 `LyricRow` 逐行订阅，`TranscriptView` 同理；`PlayerScreen`/`Controls`/`MiniPlayer`/`ContinueCard`/`StationRow`/`LiveStatus`/`ErrorBlock` 改读 `playbackActive/playbackStatus/playbackBuffering/playbackError` 窄选择器，不再随进度 tick 整页/整列表重建。全量测试 0 告警。仍保留的每 tick 订阅：`SeekBar`（需要进度）、桌面 `DesktopHost` 任务栏进度 effect、`ShareCard` 页面渲染读取当前时间、原生 Android 宿主桥的位置同步（均属预期）。headless 假播放器不产生周期 progress 事件，`workCounts` 回归只能用同句/跨句 seek 模拟 tick，真机高刷下的帧率/耗电仍需真机冒烟复核。
 
 ## 9. 迁移经验
 
