@@ -30,6 +30,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.myt.cover.AppViewModel
+import com.myt.cover.BuildConfig
+import com.myt.cover.feature.update.AppUpdatePhase
+import com.myt.cover.feature.update.AppUpdateRules
+import com.myt.cover.feature.update.AppUpdateUiState
 import com.myt.cover.subscribeYearEndFeed
 import com.myt.cover.data.ExternalFeedMapper
 import com.myt.cover.data.AudioTrack
@@ -1603,7 +1607,7 @@ class ExpressiveBridge internal constructor(
                 builtInShows = vm.shows.filterNot { it.external }.map { ExpressiveMapping.settingsShow(it, vm.isSubscribed(it.id)) },
                 builtInShowsExpanded = ui.builtInShowsExpanded,
                 installedPlugins = vm.installedPlugins.map { ExpressiveMapping.pluginRow(it) },
-                appVersion = ExpressiveMapping.ABOUT_VERSION,
+                appVersion = BuildConfig.VERSION_NAME,
                 licensesExpanded = ui.licensesExpanded,
                 asrModelReady = vm.asrModelReady,
                 asrModelDownloading = !vm.asrModelReady && vm.asrModelFraction != null,
@@ -1750,6 +1754,7 @@ class ExpressiveBridge internal constructor(
                     activeCustomThemeAssetsDir = ThemeStore.state.activeId?.let { ThemeStore.assetDir(app, it).absolutePath },
                     customThemeError = ThemeStore.lastError,
                     moduleAodLyrics = vm.moduleAodLyrics,
+                    appUpdate = exAppUpdateUi(vm.appUpdateUi),
                 ),
                 liked = nowId != null && nowId in favorites,
                 inQueue = nowId != null && nowId in vm.queueIds,
@@ -2951,6 +2956,12 @@ class ExpressiveBridge internal constructor(
                 if (!opened) vm.toast("无法打开浏览器：未找到可用的浏览器")
             }
             ExIntent.ToggleLicenses -> ui = ui.copy(licensesExpanded = !ui.licensesExpanded)
+            // ---- 设置：关于 · 应用更新（GitHub Releases 检查 / 下载 / 安装）----
+            ExIntent.CheckAppUpdate -> vm.checkAppUpdate()
+            ExIntent.DownloadAppUpdate -> vm.downloadAppUpdate()
+            ExIntent.CancelAppUpdateDownload -> vm.cancelAppUpdateDownload()
+            ExIntent.InstallAppUpdate -> vm.installAppUpdate()
+            is ExIntent.SetAppUpdateAutoCheck -> vm.setAppUpdateAutoCheck(intent.on)
             // ---- 设置：离线语音转写（下载 / 取消下载已在上方面板意图映射；这里补模型删除）----
             ExIntent.DeleteAsrModel -> vm.deleteAsrModel()
             is ExIntent.PlayCard -> {
@@ -3653,6 +3664,16 @@ fun ExpressiveThemeHost(
     val sysDark = isSystemInDarkTheme()
     val state = bridge.state.copy(systemDark = sysDark)
 
+    // 应用更新：从「安装未知应用」授权页回到前台时自动继续安装，并按 24h 节流补一次自动检查。
+    val updateLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(updateLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) vm.onAppForegroundForUpdate()
+        }
+        updateLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { updateLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // 通知 / 快捷方式 / 小组件直达：ViewModel 记一次 tick 与目标页，宿主消费一次。
     LaunchedEffect(vm.deepLinkTick) {
         vm.deepLinkTarget?.let { bridge.handleDeepLink(it) }
@@ -4008,6 +4029,36 @@ internal object ExpressiveUiHolder {
     fun reset() {
         ui = ExUiState()
     }
+}
+
+private fun exAppUpdateUi(s: AppUpdateUiState): ExUpdateUi {
+    val phase = when (s.phase) {
+        AppUpdatePhase.Idle -> ExUpdatePhase.Idle
+        AppUpdatePhase.Checking -> ExUpdatePhase.Checking
+        AppUpdatePhase.UpToDate -> ExUpdatePhase.UpToDate
+        AppUpdatePhase.Available -> ExUpdatePhase.Available
+        AppUpdatePhase.Downloading -> ExUpdatePhase.Downloading
+        AppUpdatePhase.ReadyToInstall -> ExUpdatePhase.ReadyToInstall
+        AppUpdatePhase.Failed -> ExUpdatePhase.Failed
+    }
+    val total = s.assetSizeBytes
+    val progress = if (total > 0L) (s.downloadedBytes.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+    val progressLabel = if (s.phase == AppUpdatePhase.Downloading) {
+        val done = AppUpdateRules.formatBytes(s.downloadedBytes.coerceAtLeast(0L))
+        if (total > 0L) "$done / ${AppUpdateRules.formatBytes(total)}" else done
+    } else {
+        ""
+    }
+    return ExUpdateUi(
+        phase = phase,
+        version = s.latestVersion,
+        notes = s.notes,
+        sizeLabel = if (total > 0L) AppUpdateRules.formatBytes(total) else "",
+        progressLabel = progressLabel,
+        progress = progress,
+        error = s.error,
+        autoCheck = s.autoCheck,
+    )
 }
 
 private fun exAudioWork(w: AudioWork, pluginName: String) = ExAudioWork(

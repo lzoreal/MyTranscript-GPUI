@@ -7,6 +7,9 @@ name: verify
 # 本地提交前仍走完整的 `pwsh -File tools/verify.ps1`（含 stale + gate + android）。
 on:
   push:
+    # 仅分支 push 触发；版本 tag（v*）交给 release.yml，不再重复跑整套门禁。
+    branches:
+      - '**'
   pull_request:
 
 jobs:

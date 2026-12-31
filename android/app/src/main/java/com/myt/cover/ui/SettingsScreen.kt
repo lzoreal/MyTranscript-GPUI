@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.sp
 import com.myt.cover.AppViewModel
 import com.myt.cover.SLEEP_OPTIONS
 import com.myt.cover.data.AiProviders
+import com.myt.cover.feature.update.AppUpdatePhase
+import com.myt.cover.feature.update.AppUpdateRules
 import com.myt.cover.data.GeminiProtocol
 import com.myt.cover.data.WebDavRules
 import com.myt.cover.feature.ui.GlassQuality
@@ -287,7 +289,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "about",
             MpIconKind.Info,
             "关于",
-            "0.1.0",
+            BuildConfig.VERSION_NAME,
             "MVP · 诊断",
         ),
     )
@@ -1415,16 +1417,86 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
             }
             "about" -> GlassSheet(title = "关于 MyTranscript", onDismiss = { sheet = null }) {
+                val up = vm.appUpdateUi
+                val upShowDetail = up.phase == AppUpdatePhase.Available ||
+                    up.phase == AppUpdatePhase.Downloading ||
+                    up.phase == AppUpdatePhase.ReadyToInstall ||
+                    (up.phase == AppUpdatePhase.Failed && up.asset != null)
+                SheetRow(
+                    label = "检查更新",
+                    value = when (up.phase) {
+                        AppUpdatePhase.Idle -> "未检查"
+                        AppUpdatePhase.Checking -> "检查中…"
+                        AppUpdatePhase.UpToDate -> "已是最新"
+                        AppUpdatePhase.Available -> "发现新版本"
+                        AppUpdatePhase.Downloading -> "下载中 ${(up.progress * 100).toInt()}%"
+                        AppUpdatePhase.ReadyToInstall -> "待安装"
+                        AppUpdatePhase.Failed -> if (up.isDownloadFailure) "下载失败，点击重试" else "检查失败，点击重试"
+                    },
+                    supporting = if (upShowDetail && up.release != null) {
+                        buildString {
+                            append("新版本 ${up.release.versionLabel}")
+                            up.asset?.let { append(" · ${AppUpdateRules.formatBytes(it.size)}") }
+                        }
+                    } else {
+                        null
+                    },
+                ) {
+                    when (up.phase) {
+                        AppUpdatePhase.Available -> vm.downloadAppUpdate()
+                        AppUpdatePhase.Downloading -> vm.cancelAppUpdateDownload()
+                        AppUpdatePhase.ReadyToInstall -> vm.installAppUpdate()
+                        AppUpdatePhase.Failed -> if (up.isDownloadFailure) vm.downloadAppUpdate() else vm.checkAppUpdate()
+                        AppUpdatePhase.Checking -> Unit
+                        else -> vm.checkAppUpdate()
+                    }
+                }
+                if (upShowDetail) {
+                    Column(Modifier.padding(horizontal = 22.dp, vertical = 6.dp)) {
+                        if (up.notes.isNotBlank()) {
+                            Text(
+                                text = up.notes,
+                                color = Tokens.T2,
+                                fontSize = TypeScale.Meta,
+                                lineHeight = 19.sp,
+                                maxLines = 6,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (up.phase == AppUpdatePhase.Downloading) {
+                            val total = up.assetSizeBytes
+                            val label = if (total > 0L) {
+                                "${AppUpdateRules.formatBytes(up.downloadedBytes)} / ${AppUpdateRules.formatBytes(total)}"
+                            } else {
+                                AppUpdateRules.formatBytes(up.downloadedBytes)
+                            }
+                            Text(
+                                text = label,
+                                color = Tokens.T3,
+                                fontSize = TypeScale.Meta,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        if (up.phase == AppUpdatePhase.Failed && up.error.isNotBlank()) {
+                            Text(
+                                text = up.error,
+                                color = Tokens.T3,
+                                fontSize = TypeScale.Meta,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                }
                 SheetRow(
                     label = "开源许可",
                     value = "MIT",
                 ) { sheet = "licenses" }
                 SheetRow(
                     label = "项目主页",
-                    supporting = "github.com/lzoreal/MyTranscript",
+                    supporting = "github.com/lzoreal/MyTranscript-GPUI",
                     value = "在浏览器打开",
                 ) {
-                    runCatching { uriHandler.openUri("https://github.com/lzoreal/MyTranscript") }
+                    runCatching { uriHandler.openUri("https://github.com/lzoreal/MyTranscript-GPUI") }
                         .onFailure { vm.toast("无法打开浏览器：${it.message ?: "未找到可用的浏览器"}") }
                 }
                 Column(Modifier.padding(horizontal = 22.dp, vertical = 8.dp)) {
@@ -1435,7 +1507,7 @@ fun SettingsScreen(vm: AppViewModel) {
                         fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
-                        text = "0.1.0",
+                        text = BuildConfig.VERSION_NAME,
                         color = Tokens.T3,
                         fontSize = TypeScale.Meta,
                         modifier = Modifier.padding(top = 2.dp),
