@@ -49,7 +49,7 @@ internal fun ExRepoUrlEditor(
                     color = p.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                ExPillButton("删除") { onRemove(repo) }
+                ExPillButton("移出") { onRemove(repo) }
             }
         }
         ExGlassInput(

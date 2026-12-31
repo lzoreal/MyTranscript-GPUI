@@ -579,9 +579,12 @@ object RemoteGalleryStore {
                 perRepo += r.repo to items
             } else {
                 failed += r.repo
-                // 本次不可用的仓库回退自己的旧缓存，不拖累其它仓库。
+                // 本次不可用的仓库回退自己的旧缓存；连缓存都没有（如内存种子数据）则保留已在展示的旧目录。
                 val cached = withContext(Dispatchers.IO) { readCachedCatalog(ctx, r.repo) }
-                if (cached != null && cached.first.isNotEmpty()) perRepo += r.repo to cached.first
+                val fallback = cached?.first?.takeIf { it.isNotEmpty() } ?: state.catalog.filter {
+                    it.repoUrl == r.repo || (it.repoUrl.isBlank() && r.repo == repos.first())
+                }
+                if (fallback.isNotEmpty()) perRepo += r.repo to fallback
             }
         }
         val merged = mergeGalleryCatalogs(perRepo)

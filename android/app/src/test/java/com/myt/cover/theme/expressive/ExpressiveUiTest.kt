@@ -1277,7 +1277,7 @@ class ExpressiveUiTest {
         compose.onNodeWithTag("ex-plugin-repo-row-1").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText(custom).assertExists()
         // 移除追加的仓库，列表恢复默认单仓库
-        compose.onNode(hasText("删除") and hasAnyAncestor(hasTestTag("ex-plugin-repo-row-1")))
+        compose.onNode(hasText("移出") and hasAnyAncestor(hasTestTag("ex-plugin-repo-row-1")))
             .scrollIntoSafeZone().performClick()
         compose.waitForIdle()
         assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Plugins"), com.myt.cover.plugin.PluginRepoStore.pluginRepos(app))
@@ -1300,7 +1300,7 @@ class ExpressiveUiTest {
         assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Themes", custom), RemoteGalleryStore.themeRepos(app))
         compose.onNodeWithTag("ex-theme-repo-row-1").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText(custom).assertExists()
-        compose.onNode(hasText("删除") and hasAnyAncestor(hasTestTag("ex-theme-repo-row-1")))
+        compose.onNode(hasText("移出") and hasAnyAncestor(hasTestTag("ex-theme-repo-row-1")))
             .scrollIntoSafeZone().performClick()
         compose.waitForIdle()
         assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Themes"), RemoteGalleryStore.themeRepos(app))

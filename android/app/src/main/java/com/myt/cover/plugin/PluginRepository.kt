@@ -393,9 +393,12 @@ object PluginRepoStore {
                 perRepo += r.repo to items
             } else {
                 failed += r.repo
-                // 该仓库本次不可用：回退它自己的旧缓存，不拖累其它仓库。
+                // 该仓库本次不可用：回退它自己的旧缓存；没有缓存则保留已在展示的旧目录，不拖累其它仓库。
                 val cached = withContext(Dispatchers.IO) { readCachedCatalog(ctx, r.repo) }
-                if (cached != null && cached.first.isNotEmpty()) perRepo += r.repo to cached.first
+                val fallback = cached?.first?.takeIf { it.isNotEmpty() } ?: state.catalog.filter {
+                    it.repoUrl == r.repo || (it.repoUrl.isBlank() && r.repo == repos.first())
+                }
+                if (fallback.isNotEmpty()) perRepo += r.repo to fallback
             }
         }
         val merged = mergePluginCatalogs(perRepo)
