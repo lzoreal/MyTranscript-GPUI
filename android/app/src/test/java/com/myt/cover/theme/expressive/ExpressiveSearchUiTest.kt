@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -97,6 +98,7 @@ class ExpressiveSearchUiTest {
         musicDetail: ExMusicCollectionDetail? = null,
         musicLoading: Boolean = false,
         musicError: String? = null,
+        musicAvailable: Boolean = true,
     ) = ExUiState(
         view = ExView.Search,
         episodes = eps,
@@ -111,6 +113,7 @@ class ExpressiveSearchUiTest {
         searchShows = shows,
         searchEpisodeHits = episodes,
         searchStations = stations,
+        extras = ExUiExtras(musicHomeAvailable = musicAvailable),
         searchOnline = ExSearchOnlineState(
             query = onlineQuery,
             hits = onlineHits,
@@ -404,6 +407,35 @@ class ExpressiveSearchUiTest {
 
         state = base(query = "rain", musicQuery = "rain", musicError = "网络不可用，请检查网络后重试", scope = ExSearchScope.Music)
         compose.onNodeWithText("网络不可用，请检查网络后重试").assertExists()
+    }
+
+    @Test
+    fun music_plugin_disabled_hides_music_scopes_results_and_copy() {
+        launch(
+            base(
+                query = "rain",
+                scope = ExSearchScope.Music,
+                musicQuery = "rain",
+                musicHits = listOf(musicA),
+                musicArtists = listOf(artistA),
+                musicAlbums = listOf(albumA),
+                musicError = "音乐检索失败，请稍后重试",
+                musicAvailable = false,
+            ),
+        )
+        // 范围芯片不出现音乐/歌手/专辑，残留结果与错误文案也不渲染。
+        compose.onAllNodesWithTag("ex-search-scope-music").assertCountEquals(0)
+        compose.onAllNodesWithTag("ex-search-scope-artists").assertCountEquals(0)
+        compose.onAllNodesWithTag("ex-search-scope-albums").assertCountEquals(0)
+        compose.onAllNodesWithText("蓝色列车").assertCountEquals(0)
+        compose.onAllNodesWithText("周杰伦").assertCountEquals(0)
+        compose.onAllNodesWithText("音乐检索失败，请稍后重试").assertCountEquals(0)
+
+        compose.runOnIdle { state = base(query = "", musicAvailable = false) }
+        compose.onNodeWithText("搜索节目、单集、电台").assertExists()
+        compose.onAllNodesWithText("搜索音乐、歌手、专辑、节目").assertCountEquals(0)
+        compose.onAllNodesWithText("歌手").assertCountEquals(0)
+        compose.onAllNodesWithText("专辑").assertCountEquals(0)
     }
 
     @Test

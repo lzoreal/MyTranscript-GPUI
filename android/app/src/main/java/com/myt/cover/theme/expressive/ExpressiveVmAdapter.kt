@@ -563,6 +563,7 @@ class ExpressiveBridge internal constructor(
     // 收听历史派生缓存：日志对象没换时不重查目录。
     private var cachedLog: ListenLog? = null
     private var cachedHistory: List<ExHistoryItem> = emptyList()
+    private var cachedHistoryMusic = false
     private var cachedUnreadIds: Set<String> = emptySet()
 
     // 收听统计派生缓存：日志 / 目录 / 进度任一没换时不重算 overview + summary。
@@ -670,13 +671,16 @@ class ExpressiveBridge internal constructor(
 
             val pb = vm.playbackState
             val pendingStart = playPending
-            val nowId = pb.currentMediaId ?: vm.selectedEpisodeId
+            val musicCtrl = vm.musicHomeController
+            val musicHomeAvailable = musicCtrl.available
+            // 音乐插件关闭后不展示任何音乐单集，即使播放器服务里还残留媒体 id 也视作空。
+            val rawNowId = pb.currentMediaId ?: vm.selectedEpisodeId
+            val nowId = rawNowId?.takeIf { musicHomeAvailable || !it.startsWith("music:") }
             // 插件音乐复用原生播放页：把 music-home 的同步歌词映射成同一套文字稿行，
             // Apple 样式歌词条与播放页共享封面 / 进度 / 播控。
-            val musicNow = nowId != null && nowId.startsWith("music:")
-            val musicCtrl = vm.musicHomeController
+            val musicNow = musicHomeAvailable && nowId != null && nowId.startsWith("music:")
             val musicPlayMode = if (musicNow) musicCtrl.playMode else null
-            val musicLines = if (musicNow && musicCtrl.available) {
+            val musicLines = if (musicNow) {
                 val src = musicCtrl.lyrics
                 src.mapIndexed { i, l ->
                     val nextMs = src.getOrNull(i + 1)?.timeMs ?: (l.timeMs + 4000L)
@@ -748,9 +752,9 @@ class ExpressiveBridge internal constructor(
                 episodes = enrichedResult
             }
 
-            // 插件化音源合成的单集：只挂在当前会话状态里，不并入播客库 shows / 首页。
-            val audioRaw = vm.audioPluginEpisodes
-            val audioShowsRaw = vm.audioPluginShows
+            // 插件化音源合成的单集：只挂在当前会话状态里，不并入播客库 shows / 首页；音乐插件关闭时剔除 music: 条目。
+            val audioRaw = if (musicHomeAvailable) vm.audioPluginEpisodes else vm.audioPluginEpisodes.filterNot { it.id.startsWith("music:") }
+            val audioShowsRaw = if (musicHomeAvailable) vm.audioPluginShows else vm.audioPluginShows.filterNot { it.id.startsWith("music:") }
             val audioMapped = if (audioRaw.isEmpty()) emptyList() else {
                 val byShow = audioRaw.groupBy { it.showId }
                 ExpressiveMapping.episodes(audioShowsRaw, { sid -> byShow[sid].orEmpty() }, emptySet(), emptySet())
@@ -883,7 +887,7 @@ class ExpressiveBridge internal constructor(
             }
             val searchOnlineLoading = onlineMatch && vm.onlineLoading
             val searchOnlineError = if (onlineMatch) vm.onlineError else null
-            val musicMatch = searchQ.isNotEmpty() && vm.musicSearchQuery.equals(searchQ, ignoreCase = true)
+            val musicMatch = musicHomeAvailable && searchQ.isNotEmpty() && vm.musicSearchQuery.equals(searchQ, ignoreCase = true)
             val searchMusicHits = if (musicMatch) {
                 vm.musicSearchHits.map { t ->
                     ExMusicHit(
@@ -929,7 +933,7 @@ class ExpressiveBridge internal constructor(
             } else {
                 emptyList()
             }
-            val searchMusicDetail = vm.musicDetail?.let { d ->
+            val searchMusicDetail = if (musicHomeAvailable) vm.musicDetail?.let { d ->
                 ExMusicCollectionDetail(
                     kind = d.kind,
                     provider = d.provider,
@@ -951,7 +955,7 @@ class ExpressiveBridge internal constructor(
                     loading = d.loading,
                     error = d.error,
                 )
-            }
+            } else null
             val searchMusicLoading = musicMatch && vm.musicSearchLoading
             val searchMusicError = if (musicMatch) vm.musicSearchError else null
             // 电台详情浮层（sheet == Station）：按 vm 真实电台条目 / 收藏 / 活动台 / 节目单派生，不保存第二份真值。
@@ -1012,14 +1016,16 @@ class ExpressiveBridge internal constructor(
                 emptyList()
             }
             // 收听历史：历史视图读全量；首页读同一份日志派生「继续收听」与单集进度。
+            // 音乐插件关闭时过滤 music: 记录，避免历史页仍出现歌曲标题/歌手名。
             val history = if (ui.view == ExView.History || ui.view == ExView.Home) {
                 val log = vm.listenLog
-                if (log === cachedLog) {
+                if (log === cachedLog && cachedHistoryMusic == musicHomeAvailable) {
                     cachedHistory
                 } else {
                     cachedLog = log
+                    cachedHistoryMusic = musicHomeAvailable
                     cachedHistory = ExpressiveMapping.history(
-                        entries = vm.listenHistory(),
+                        entries = if (musicHomeAvailable) vm.listenHistory() else vm.listenHistory().filterNot { it.episodeId.startsWith("music:") },
                         episodeOf = { vm.episode(it) },
                         showOf = { vm.show(it) },
                         favorites = favorites,
@@ -1317,10 +1323,10 @@ class ExpressiveBridge internal constructor(
                 ExpressiveMapping.me(
                     stats = st,
                     inboxUnread = cachedUnreadCount,
-                    queueCount = vm.queueIds.size,
-                    historyCount = vm.listenHistory().size,
+                    queueCount = vm.queueIds.count { musicHomeAvailable || !it.startsWith("music:") },
+                    historyCount = vm.listenHistory().count { musicHomeAvailable || !it.episodeId.startsWith("music:") },
                     downloadCount = vm.downloadedIds.size,
-                    favoriteCount = favorites.size,
+                    favoriteCount = if (musicHomeAvailable) favorites.size else cachedFavoriteEpisodes.size,
                     excerptCount = vm.excerpts.size,
                     bookmarkCount = vm.bookmarks.size,
                     noteCount = vm.notes.size,
@@ -1530,9 +1536,8 @@ class ExpressiveBridge internal constructor(
             val curShowSpeedOverride = curEpForSpeed?.let { vm.showPrefsOf(it.showId).speed }
             val displaySpeed = if (curEpForSpeed != null && curShowSpeedOverride != null) curShowSpeedOverride else vm.speed
             val showPrefsNow = if (ui.view == ExView.ShowDetail) ui.showId?.let { vm.showPrefsOf(it) } else null
-            // 音乐首页插件未加载时，ExView.Music 会退回「音源」页，音频搜索/结果状态必须照常投影。
-            val onAudio = ui.view == ExView.AudioSources ||
-                (ui.view == ExView.Music && !vm.musicHomeController.available)
+            // 「音源」页只是音乐首页插件的别名；插件关闭时不投影音频源搜索状态，页面本身也不可达。
+            val onAudio = musicHomeAvailable && ui.view == ExView.AudioSources
             val audioPluginsNow = if (onAudio) vm.audioSourcePlugins else emptyList()
             val audioPluginNames = audioPluginsNow.associate { it.id to it.name }
             val audioCtrl = vm.audioSourcesController
@@ -1597,7 +1602,7 @@ class ExpressiveBridge internal constructor(
                 repeat = repeat,
                 readerPanels = readerPanels,
                 searchQuery = ui.searchQuery,
-                searchScope = ui.searchScope,
+                searchScope = if (!musicHomeAvailable && ui.searchScope.isMusicScope) ExSearchScope.All else ui.searchScope,
                 searchRecent = recentSearches,
                 searchShows = searchShows,
                 searchEpisodeHits = searchEpisodeHits,
@@ -1789,9 +1794,9 @@ class ExpressiveBridge internal constructor(
                     audioDetailTracks = if (!onAudio) emptyList() else audioCtrl.detailTracks.map(::exAudioTrack),
                     audioDetailLoading = onAudio && audioCtrl.detailLoading,
                     audioDetailError = if (onAudio) audioCtrl.detailError else null,
-                    musicHomeAvailable = vm.musicHomeController.available,
-                    musicHome = if (vm.musicHomeController.available) vm.musicHomeController else null,
-                    musicPlayMode = musicPlayMode,
+                    musicHomeAvailable = musicHomeAvailable,
+                    musicHome = if (musicHomeAvailable) musicCtrl else null,
+                    musicPlayMode = if (musicHomeAvailable) musicPlayMode else null,
                     radioCountryCode = ui.extras.radioCountryCode,
                     radioLanguage = ui.extras.radioLanguage,
                     radioCountryFacets = radioCountryFacets,
@@ -1973,8 +1978,8 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SkipBy -> vm.seekBy(intent.seconds * 1000L)
             ExIntent.PrevEpisode -> skipEpisode(-1)
             ExIntent.NextEpisode -> skipEpisode(1)
-            ExIntent.CycleMusicMode -> vm.musicHomeController.cyclePlayMode()
-            ExIntent.OpenMusicAccount -> ui = ui.copy(sheet = ExSheet.MusicAccount)
+            ExIntent.CycleMusicMode -> if (vm.musicHomeController.available) vm.musicHomeController.cyclePlayMode()
+            ExIntent.OpenMusicAccount -> if (vm.musicHomeController.available) ui = ui.copy(sheet = ExSheet.MusicAccount)
             is ExIntent.PlayEpisode -> openEpisode(intent)
             ExIntent.ToggleLiked -> state.nowPlayingId?.let { vm.toggleFavorite(it) }
             ExIntent.CycleSpeed -> vm.cycleSpeedForCurrent()
@@ -2016,7 +2021,13 @@ class ExpressiveBridge internal constructor(
                     )
                 }
             }
-            is ExIntent.SearchScope -> ui = ui.copy(searchScope = intent.scope)
+            is ExIntent.SearchScope -> {
+                if (intent.scope.isMusicScope && !vm.musicHomeController.available) {
+                    ui = ui.copy(searchScope = ExSearchScope.All)
+                } else {
+                    ui = ui.copy(searchScope = intent.scope)
+                }
+            }
             // 提交搜索（点「搜索」/ 键盘搜索键 / 点最近搜索词）：记录最近搜索 + 立即发起在线目录检索。
             is ExIntent.SubmitSearch -> {
                 val q = intent.query.trim()
@@ -2024,7 +2035,7 @@ class ExpressiveBridge internal constructor(
                     vm.recordSearch(q)
                     vm.loadRadio("all")
                     vm.searchOnline(q)
-                    vm.searchMusic(q)
+                    if (vm.musicHomeController.available) vm.searchMusic(q)
                     ui = ui.copy(searchQuery = q, searchScope = ExSearchScope.All)
                 }
             }
@@ -2039,17 +2050,17 @@ class ExpressiveBridge internal constructor(
             }
             is ExIntent.SearchMusic -> {
                 val q = intent.query.trim()
-                if (q.isNotEmpty()) vm.searchMusic(q)
+                if (q.isNotEmpty() && vm.musicHomeController.available) vm.searchMusic(q)
             }
-            is ExIntent.PlayMusicSearchHit -> vm.playMusicSearchHit(intent.key)
-            is ExIntent.OpenMusicArtist -> vm.openMusicArtist(
+            is ExIntent.PlayMusicSearchHit -> if (vm.musicHomeController.available) vm.playMusicSearchHit(intent.key)
+            is ExIntent.OpenMusicArtist -> if (vm.musicHomeController.available) vm.openMusicArtist(
                 intent.provider,
                 intent.id,
                 intent.name,
                 intent.coverUrl,
                 intent.subtitle,
             )
-            is ExIntent.OpenMusicAlbum -> vm.openMusicAlbum(
+            is ExIntent.OpenMusicAlbum -> if (vm.musicHomeController.available) vm.openMusicAlbum(
                 intent.provider,
                 intent.id,
                 intent.name,
@@ -3564,29 +3575,29 @@ class ExpressiveBridge internal constructor(
     }
 
     /** 插件化音源意图单独分发，避免主 send 方法超过 JVM 64KB 字节码上限。 */
-    private fun handleAudioIntent(intent: ExIntent): Boolean = when (intent) {
-        ExIntent.OpenAudioSources -> {
+    private fun handleAudioIntent(intent: ExIntent): Boolean {
+        return when (intent) {
+            ExIntent.OpenAudioSources -> {
+            if (!vm.musicHomeController.available) return true
             subReturn = ui.view
             ui = ui.copy(view = ExView.AudioSources, sheet = ExSheet.None)
             vm.musicHomeController.ensureHome()
             true
         }
         ExIntent.OpenMusic -> {
-            // 音乐首页插件未加载：直接进入「音源」页并按音频源投影，避免停在无插件音乐页里显示空壳。
-            if (vm.musicHomeController.available) {
-                ui = ui.copy(view = ExView.Music, sheet = ExSheet.None)
-            } else {
-                subReturn = ui.view
-                ui = ui.copy(view = ExView.AudioSources, sheet = ExSheet.None)
-            }
+            // 音乐插件关闭时入口不渲染也不可达；运行时落下事件直接吞掉，不回退到「音源」占位页。
+            if (!vm.musicHomeController.available) return true
+            ui = ui.copy(view = ExView.Music, sheet = ExSheet.None)
             vm.musicHomeController.ensureHome()
             true
         }
         is ExIntent.SetAudioQuery -> {
+            if (!vm.musicHomeController.available) return true
             ui = ui.copy(extras = ui.extras.copy(audioQuery = intent.query))
             true
         }
         is ExIntent.SetAudioPluginFilter -> {
+            if (!vm.musicHomeController.available) return true
             ui = ui.copy(extras = ui.extras.copy(audioPluginFilter = intent.pluginId))
             if (ui.extras.audioQuery.isNotBlank()) {
                 vm.audioSourcesController.search(ui.extras.audioQuery, ui.extras.audioPluginFilter, ui.extras.audioMediaFilter)
@@ -3594,6 +3605,7 @@ class ExpressiveBridge internal constructor(
             true
         }
         is ExIntent.SetAudioMediaFilter -> {
+            if (!vm.musicHomeController.available) return true
             val media = intent.media
             val validIds = vm.audioSourcePlugins
                 .filter { media.isEmpty() || it.audioSource?.media == media }
@@ -3606,22 +3618,52 @@ class ExpressiveBridge internal constructor(
             true
         }
         ExIntent.SearchAudioSources -> {
+            if (!vm.musicHomeController.available) return true
             vm.audioSourcesController.search(ui.extras.audioQuery, ui.extras.audioPluginFilter, ui.extras.audioMediaFilter)
             true
         }
         is ExIntent.OpenAudioWork -> {
+            if (!vm.musicHomeController.available) return true
             vm.audioSourcesController.openWork(intent.pluginId, intent.workId)
             true
         }
         ExIntent.CloseAudioDetail -> {
+            if (!vm.musicHomeController.available) return true
             vm.audioSourcesController.closeDetail()
             true
         }
         is ExIntent.PlayAudioTrack -> {
+            if (!vm.musicHomeController.available) return true
             vm.audioSourcesController.playTrack(intent.pluginId, intent.workId, intent.trackId)
             true
         }
         else -> false
+        }
+    }
+
+    /** 音乐插件关闭后收拢仍停留在音乐相关界面上的状态：关账号面板、清音乐范围、离开音乐/音源/音乐播放页。 */
+    fun onMusicPluginDisabled() {
+        vm.closeMusicDetail()
+        var next = ui
+        if (next.sheet == ExSheet.MusicAccount) next = next.copy(sheet = ExSheet.None)
+        if (next.searchScope.isMusicScope) next = next.copy(searchScope = ExSearchScope.All)
+        val blockedReturn = { view: ExView ->
+            view == ExView.Music || view == ExView.AudioSources || view == ExView.Player || view == ExView.Transcript
+        }
+        when {
+            next.view == ExView.Music || next.view == ExView.AudioSources -> {
+                next = next.copy(view = ExView.Home, sheet = ExSheet.None)
+            }
+            next.view == ExView.Player && vm.currentEpisode() == null -> {
+                val ret = next.playerReturn.takeUnless(blockedReturn) ?: ExView.Home
+                next = next.copy(view = ret, sheet = ExSheet.None)
+            }
+            next.view == ExView.Transcript && vm.currentEpisode() == null -> {
+                val ret = next.trReturn.takeUnless(blockedReturn) ?: ExView.Home
+                next = next.copy(view = ret, sheet = ExSheet.None, trRadioLyrics = false)
+            }
+        }
+        ui = next
     }
 
     /** 分享面板一行完成后：收起面板并提示（空文案不提示）。 */
@@ -3834,6 +3876,11 @@ fun ExpressiveThemeHost(
     // 通知 / 快捷方式 / 小组件直达：ViewModel 记一次 tick 与目标页，宿主消费一次。
     LaunchedEffect(vm.deepLinkTick) {
         vm.deepLinkTarget?.let { bridge.handleDeepLink(it) }
+    }
+
+    // 音乐插件被关闭/卸载：收起音乐页、账号面板、音乐搜索范围与音乐播放页，界面不再保留入口。
+    LaunchedEffect(state.extras.musicHomeAvailable) {
+        if (!state.extras.musicHomeAvailable) bridge.onMusicPluginDisabled()
     }
 
     // 进入播放页 / 文字稿视图时按当前集加载文字稿（复用既有 TranscriptCacheController，不重复造缓存）。

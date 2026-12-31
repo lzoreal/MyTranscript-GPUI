@@ -493,7 +493,7 @@ fun ExpressiveApp(
                         if (state.extras.musicHomeAvailable && mh != null) {
                             ExMusicHomeView(controller = mh, send = send, contentPadding = pad)
                         } else {
-                            ExAudioSourcesView(state = state, send = send, contentPadding = pad)
+                            Box(Modifier.fillMaxSize())
                         }
                     }
                     ExView.Music -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
@@ -501,7 +501,7 @@ fun ExpressiveApp(
                         if (state.extras.musicHomeAvailable && mh != null) {
                             ExMusicHomeView(controller = mh, send = send, contentPadding = pad, showBack = false)
                         } else {
-                            ExAudioSourcesView(state = state, send = send, contentPadding = pad)
+                            Box(Modifier.fillMaxSize())
                         }
                     }
                     ExView.Player -> ExPlayerSheet(onDismiss = { send(ExIntent.Back) }) {

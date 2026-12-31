@@ -78,6 +78,10 @@ import kotlinx.coroutines.delay
 /** 在线目录检索的输入防抖（同经典 SearchOverlay 的 SEARCH_ONLINE_DEBOUNCE_MS）。 */
 private const val SEARCH_ONLINE_DEBOUNCE_MS = 420L
 
+/** 搜索输入占位与无障碍文案：音乐插件关闭时不提音乐 / 歌手 / 专辑。 */
+internal fun exSearchPlaceholder(musicAvailable: Boolean): String =
+    if (musicAvailable) "搜索音乐、歌手、专辑、节目" else "搜索节目、单集、电台"
+
 /**
  * 搜索页（对齐经典 SearchOverlay）：
  * - 顶栏：关闭搜索 / 玻璃输入框（占位「搜索节目、单集、电台」/ 清除）/ 主色「搜索」胶囊（回车同效）；
@@ -97,7 +101,12 @@ fun ExSearchView(
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
     val q = state.searchQuery.trim()
-    val collectionDetail = state.searchMusic.detail
+    val musicAvailable = state.extras.musicHomeAvailable
+    val collectionDetail = if (musicAvailable) state.searchMusic.detail else null
+    val scopes = remember(musicAvailable) {
+        ExSearchScope.entries.filter { musicAvailable || !it.isMusicScope }
+    }
+    val effectiveScope = if (!musicAvailable && state.searchScope.isMusicScope) ExSearchScope.All else state.searchScope
     // 进入搜索页或再次点底栏搜索钮（tick 递增）时聚焦输入框（对齐经典 SearchOverlay 的 FocusRequester）。
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -115,9 +124,9 @@ fun ExSearchView(
         delay(SEARCH_ONLINE_DEBOUNCE_MS)
         send(ExIntent.SearchOnline(q))
     }
-    // 音乐走 music-home 插件跨来源检索，与在线目录同样的输入防抖。
-    LaunchedEffect(q, state.searchMusicMatched) {
-        if (q.isEmpty() || state.searchMusicMatched) return@LaunchedEffect
+    // 音乐走 music-home 插件跨来源检索，与在线目录同样的输入防抖；插件关闭时不发请求、不显示错误。
+    LaunchedEffect(q, state.searchMusicMatched, musicAvailable) {
+        if (!musicAvailable || q.isEmpty() || state.searchMusicMatched) return@LaunchedEffect
         delay(SEARCH_ONLINE_DEBOUNCE_MS)
         send(ExIntent.SearchMusic(q))
     }
@@ -170,7 +179,7 @@ fun ExSearchView(
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     if (state.searchQuery.isEmpty()) {
-                        ExText("搜索音乐、歌手、专辑、节目", size = 16.sp, weight = FontWeight.Bold, color = p.onSurfaceVariant)
+                        ExText(exSearchPlaceholder(musicAvailable), size = 16.sp, weight = FontWeight.Bold, color = p.onSurfaceVariant)
                     }
                     BasicTextField(
                         value = state.searchQuery,
@@ -183,7 +192,7 @@ fun ExSearchView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
-                            .semantics { contentDescription = "搜索音乐、歌手、专辑、节目" },
+                            .semantics { contentDescription = exSearchPlaceholder(musicAvailable) },
                     )
                 }
                 AnimatedVisibility(
@@ -225,17 +234,17 @@ fun ExSearchView(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ExSearchScope.entries.forEach { scope ->
+            scopes.forEach { scope ->
                 ExChip(
                     text = scope.label,
                     onClick = { send(ExIntent.SearchScope(scope)) },
                     modifier = Modifier.testTag("ex-search-scope-${scope.key}"),
-                    selected = state.searchScope == scope,
+                    selected = effectiveScope == scope,
                 )
             }
         }
         // 最近搜索 ↔ 结果列表、范围芯片切换：内容区交叉淡化 + 轻微纵向换位；关闭「界面动效」时直切。
-        val bodyKey = if (q.isEmpty()) "recent" else "results:${state.searchScope.key}"
+        val bodyKey = if (q.isEmpty()) "recent" else "results:${effectiveScope.key}"
         var lastQuery by remember { mutableStateOf(q) }
         if (q.isNotEmpty()) lastQuery = q
         val bodyModifier = Modifier.fillMaxWidth().weight(1f)
@@ -243,7 +252,7 @@ fun ExSearchView(
             if (q.isEmpty()) {
                 SearchRecentList(state, send, bodyModifier)
             } else {
-                SearchResultList(state, send, q, state.searchScope, bodyModifier)
+                SearchResultList(state, send, q, effectiveScope, bodyModifier)
             }
         } else {
             AnimatedContent(
@@ -263,7 +272,7 @@ fun ExSearchView(
                 if (key == "recent") {
                     SearchRecentList(state, send, Modifier.fillMaxSize())
                 } else {
-                    val scope = ExSearchScope.entries.firstOrNull { it.key == key.removePrefix("results:") } ?: state.searchScope
+                    val scope = scopes.firstOrNull { it.key == key.removePrefix("results:") } ?: effectiveScope
                     SearchResultList(state, send, lastQuery, scope, Modifier.fillMaxSize())
                 }
             }
@@ -352,16 +361,17 @@ private fun SearchResultList(
         }
         val transcriptVisible = if (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) state.searchTranscriptHits else emptyList()
         val transcriptLoading = (scope == ExSearchScope.All || scope == ExSearchScope.Episodes) && state.searchTranscriptLoading
+        val musicAvailable = state.extras.musicHomeAvailable
         val musicState = state.searchMusic
-        val artistsRaw = if (scope == ExSearchScope.All || scope == ExSearchScope.Artists) musicState.artists else emptyList()
-        val albumsRaw = if (scope == ExSearchScope.All || scope == ExSearchScope.Albums) musicState.albums else emptyList()
+        val artistsRaw = if (musicAvailable && (scope == ExSearchScope.All || scope == ExSearchScope.Artists)) musicState.artists else emptyList()
+        val albumsRaw = if (musicAvailable && (scope == ExSearchScope.All || scope == ExSearchScope.Albums)) musicState.albums else emptyList()
         // 「全部」里三类音乐结果各自限量，避免挤占播客 / 单集 / 电台结果；切到对应范围看全部。
         val artistsVisible = if (scope == ExSearchScope.All) artistsRaw.take(3) else artistsRaw
         val albumsVisible = if (scope == ExSearchScope.All) albumsRaw.take(5) else albumsRaw
-        val musicRaw = if (scope == ExSearchScope.All || scope == ExSearchScope.Music) musicState.hits else emptyList()
+        val musicRaw = if (musicAvailable && (scope == ExSearchScope.All || scope == ExSearchScope.Music)) musicState.hits else emptyList()
         val musicVisible = if (scope == ExSearchScope.All) musicRaw.take(5) else musicRaw
-        val musicWaiting = state.searchMusicWaiting
-        val musicError = musicState.error
+        val musicWaiting = musicAvailable && state.searchMusicWaiting
+        val musicError = if (musicAvailable) musicState.error else null
         val localEmpty = showsVisible.isEmpty() && episodesVisible.isEmpty() && stationsVisible.isEmpty()
         val onlineWaiting = state.searchOnlineWaiting
         val onlineError = state.searchOnline.error
@@ -565,9 +575,9 @@ private fun SearchResultList(
                         state.searchTranscriptHits.size
                     val stationCount = state.searchStations.size
                     val onlineCount = state.searchOnline.hits.size
-                    val musicCount = musicState.hits.size
-                    val artistCount = musicState.artists.size
-                    val albumCount = musicState.albums.size
+                    val musicCount = if (musicAvailable) musicState.hits.size else 0
+                    val artistCount = if (musicAvailable) musicState.artists.size else 0
+                    val albumCount = if (musicAvailable) musicState.albums.size else 0
                     if (scope != ExSearchScope.All &&
                         (showCount + episodeCount + stationCount + onlineCount + musicCount + artistCount + albumCount) > 0
                     ) {

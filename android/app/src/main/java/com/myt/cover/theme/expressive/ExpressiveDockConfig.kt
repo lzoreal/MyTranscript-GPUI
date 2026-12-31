@@ -86,10 +86,10 @@ internal fun DockItem.exDockOpenIntent(): ExIntent = when (this) {
     DockItem.Music -> ExIntent.OpenMusic
 }
 
-/** 页签当前不可用的原因（UI 状态标签）；可用返回 null。 */
+/** 页签当前不可用的原因（UI 状态标签）；可用返回 null。音乐插件关闭时整行隐藏，不展示占位文案。 */
 private fun exDockBlockedLabel(item: DockItem, state: ExUiState): String? = when (item) {
     DockItem.Discover -> if (!state.moduleDiscover) "模块已关闭" else null
-    DockItem.Music -> if (!state.extras.musicHomeAvailable) "暂无音源" else null
+    DockItem.Music -> null
     else -> null
 }
 
@@ -104,17 +104,23 @@ internal fun exDockSummary(state: ExUiState): String =
 @Composable
 internal fun DockSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
-    val order = DockLayoutRules.normalizeOrder(state.dockOrder)
-    val changed = order != DockLayoutRules.DEFAULT_ORDER ||
+    val fullOrder = DockLayoutRules.normalizeOrder(state.dockOrder)
+    // 音乐插件关闭时，底栏配置里也不保留「音乐」行或置灰占位。
+    val order = if (state.extras.musicHomeAvailable) fullOrder else fullOrder.filterNot { it == DockItem.Music }
+    val changed = fullOrder != DockLayoutRules.DEFAULT_ORDER ||
         state.dockHidden != DockLayoutRules.DEFAULT_HIDDEN ||
         state.dockSearchVisible != DockLayoutRules.DEFAULT_SEARCH_VISIBLE
+    fun moveVisible(item: DockItem, delta: Int) {
+        val from = order.indexOf(item)
+        if (from < 0) return
+        val to = (from + delta).coerceIn(0, order.lastIndex)
+        if (to == from) return
+        // 以可见列表的相邻项为目标，换算到完整顺序里的位移，避免跨过已隐藏的音乐入口时位移落空。
+        val fullDelta = fullOrder.indexOf(order[to]) - fullOrder.indexOf(item)
+        if (fullDelta != 0) send(ExIntent.MoveDockItem(item, fullDelta))
+    }
     val reorder = rememberExReorderController(visible = order, stepDp = 58.dp) { item, delta ->
-        val list = DockLayoutRules.normalizeOrder(order)
-        val from = list.indexOf(item)
-        if (from >= 0) {
-            val to = (from + delta).coerceIn(0, list.lastIndex)
-            if (to != from) send(ExIntent.MoveDockItem(item, to - from))
-        }
+        moveVisible(item, delta)
     }
 
     Row(
@@ -157,7 +163,7 @@ internal fun DockSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         order.forEachIndexed { index, item ->
-            key(item) { DockLayoutRow(item, index, order, state, send, reorder) }
+            key(item) { DockLayoutRow(item, index, order, fullOrder, state, send, reorder) }
         }
         DockSearchRow(state, send)
     }
@@ -169,6 +175,7 @@ private fun DockLayoutRow(
     item: DockItem,
     index: Int,
     order: List<DockItem>,
+    fullOrder: List<DockItem>,
     state: ExUiState,
     send: (ExIntent) -> Unit,
     reorder: ExReorderController<DockItem>,
@@ -177,14 +184,19 @@ private fun DockLayoutRow(
     val blocked = exDockBlockedLabel(item, state)
     val fixed = item == DockLayoutRules.FIXED_ITEM
     val currentOrder by rememberUpdatedState(order)
+    val currentFullOrder by rememberUpdatedState(fullOrder)
     val isDragging = reorder.dragging == item
 
     fun moveBy(delta: Int) {
-        val list = DockLayoutRules.normalizeOrder(currentOrder)
-        val from = list.indexOf(item)
+        val visible = currentOrder
+        val from = visible.indexOf(item)
         if (from < 0) return
-        val to = (from + delta).coerceIn(0, list.lastIndex)
-        if (to != from) send(ExIntent.MoveDockItem(item, to - from))
+        val to = (from + delta).coerceIn(0, visible.lastIndex)
+        if (to == from) return
+        val all = DockLayoutRules.normalizeOrder(currentFullOrder)
+        // 以可见列表的相邻项为目标换算完整顺序位移，音乐行隐藏时也能落到正确位置。
+        val fullDelta = all.indexOf(visible[to]) - all.indexOf(item)
+        if (fullDelta != 0) send(ExIntent.MoveDockItem(item, fullDelta))
     }
 
     Row(

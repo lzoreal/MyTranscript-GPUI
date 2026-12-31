@@ -246,10 +246,69 @@ class MusicHomeController(
         val was = available
         val now = PluginMusicHome.available()
         available = now
-        if (now && (!was || !loaded)) {
+        if (!now) {
+            clearForUnavailable()
+        } else if (!was || !loaded) {
             loaded = false
             ensureHome()
         }
+    }
+
+    /** 插件被关闭/卸载后清掉全部会话与缓存状态，保证界面不再残留音乐队列、歌词或账号信息。 */
+    private fun clearForUnavailable() {
+        loaded = false
+        homeGen += 1
+        qrGen += 1
+        qrAutoRefresh += 1
+        tracksGen += 1
+        searchGen += 1
+        lyricsGen += 1
+        playSeq += 1
+        pollSeq += 1
+        pollJob?.cancel()
+        pollJob = null
+        prefetchJob?.cancel()
+        prefetchJob = null
+        activeQrKey = ""
+        qr = null
+        qrBitmap = null
+        qrLoading = false
+        qrStatus = ""
+        qrError = null
+        accounts = emptyList()
+        accountError = null
+        recommended = emptyList()
+        recommendedLoading = false
+        recommendedError = null
+        playlists = emptyList()
+        playlistsLoading = false
+        playlistsError = null
+        activePlaylist = null
+        tracks = emptyList()
+        tracksLoading = false
+        tracksError = null
+        query = ""
+        searchActive = false
+        searchResults = emptyList()
+        searchLoading = false
+        searchError = null
+        playingId = null
+        playError = null
+        queue = emptyList()
+        queueIndex = -1
+        currentTrackId = null
+        currentEpisodeId = null
+        lyrics = emptyList()
+        lyricsEpisodeId = null
+        lyricsLoading = false
+        lyricsError = null
+        shuffleOrder = emptyList()
+        shuffleCursor = 0
+        streamCache.clear()
+        streamResolving.clear()
+        homeSnapshots.clear()
+        trackSnapshots.clear()
+        searchSnapshots.clear()
     }
 
     fun ensureHome() {
@@ -717,6 +776,7 @@ class MusicHomeController(
 
     /** 从当前可见列表（歌单曲目或搜索结果）起播，整张列表成为播放队列。 */
     fun playFrom(list: List<MusicTrack>, startIndex: Int) {
+        if (!available || !PluginMusicHome.available()) return
         val valid = list.filter { it.id.isNotBlank() && it.source.isNotBlank() }
         if (valid.isEmpty()) {
             onToast("没有可播放的歌曲")
@@ -755,6 +815,7 @@ class MusicHomeController(
     fun playPrevious() = manualSkip(-1)
 
     private fun manualSkip(delta: Int) {
+        if (!available) return
         val q = queue
         if (q.isEmpty()) {
             onToast("播放队列为空")
@@ -776,7 +837,7 @@ class MusicHomeController(
 
     /** 由播放流程在音乐单集自然播完时回调；只认当前音乐单集，避免播客/历史单集误触。 */
     fun onTrackEnded(episodeId: String) {
-        if (episodeId != currentEpisodeId) return
+        if (!available || episodeId != currentEpisodeId) return
         if (playingId != null) return
         val q = queue
         if (q.isEmpty() || queueIndex !in q.indices) return
@@ -792,6 +853,7 @@ class MusicHomeController(
         if (queueSize <= 0) 0 else minOf(queueSize, 2)
 
     private fun resolveAndPlay(index: Int, attemptsLeft: Int) {
+        if (!available) return
         val q = queue
         if (index !in q.indices) return
         val track = q[index]
@@ -940,6 +1002,7 @@ class MusicHomeController(
 
     /** 重新拉取当前曲目的歌词（歌词页空态 / 失败的「重新匹配」入口）。 */
     fun reloadLyrics() {
+        if (!available) return
         val track = queue.firstOrNull { it.id == currentTrackId } ?: return
         val episodeId = lyricsEpisodeId ?: currentEpisodeId ?: return
         loadLyrics(track, episodeId)

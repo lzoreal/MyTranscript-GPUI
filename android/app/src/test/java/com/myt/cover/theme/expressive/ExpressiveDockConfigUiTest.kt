@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -240,7 +241,8 @@ class ExpressiveDockConfigUiTest {
             ),
         )
         compose.onNodeWithText("模块已关闭").assertExists()
-        compose.onNodeWithText("暂无音源").assertExists()
+        compose.onAllNodesWithText("暂无音源").assertCountEquals(0)
+        compose.onAllNodesWithTag("ex-dock-row-Music").assertCountEquals(0)
         compose.onAllNodesWithTag("ex-dock-toggle-Discover").assertCountEquals(0)
         compose.onAllNodesWithTag("ex-dock-toggle-Music").assertCountEquals(0)
         // 可用的电台仍有开关。

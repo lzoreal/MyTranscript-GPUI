@@ -213,7 +213,10 @@ enum class ExSearchScope(val key: String, val label: String) {
     Podcasts("podcasts", "节目"),
     Episodes("episodes", "单集"),
     Radio("radio", "电台"),
-    Online("online", "在线"),
+    Online("online", "在线");
+
+    /** 由音乐插件提供的范围：插件关闭时整组隐藏且不可选中。 */
+    val isMusicScope: Boolean get() = this == Music || this == Artists || this == Albums
 }
 
 /** 在线目录（iTunes 检索）命中一行：名称 / 作者 / 封面地址 + 订阅态与订阅中忙态。 */

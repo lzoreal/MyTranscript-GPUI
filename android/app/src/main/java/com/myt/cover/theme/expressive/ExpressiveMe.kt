@@ -238,7 +238,9 @@ fun ExMeView(
                     ExMeRow(MpIconKind.Grid, "发现") { send(ExIntent.OpenDiscover) }
                 }
                 ExMeRow(MpIconKind.Radio, "电台") { send(ExIntent.OpenRadio) }
-                ExMeRow(MpIconKind.Music, "音乐") { send(ExIntent.OpenMusic) }
+                if (state.extras.musicHomeAvailable) {
+                    ExMeRow(MpIconKind.Music, "音乐") { send(ExIntent.OpenMusic) }
+                }
             }
         }
         item(key = "library", contentType = "section") {

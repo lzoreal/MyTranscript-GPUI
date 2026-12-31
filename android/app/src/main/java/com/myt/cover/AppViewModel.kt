@@ -1058,8 +1058,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.Main) {
                 platformAudioRev += 1
                 musicHomeController.onPluginRevisionChanged()
+                if (!musicHomeController.available) clearMusicTraceState()
             }
         }
+    }
+
+    /**
+     * 音乐首页插件关闭后清掉所有会话痕迹：停止正在播放的音乐、移除合成单集与队列中的音乐条目，
+     * 并清空全局搜索的歌曲/歌手/专辑结果与详情；保留历史日志本身，界面层按可用性过滤，重新启用后可恢复。
+     */
+    private fun clearMusicTraceState() {
+        musicSearchGen += 1
+        musicDetailGen += 1
+        musicSearchQuery = ""
+        musicSearchHits = emptyList()
+        musicSearchArtists = emptyList()
+        musicSearchAlbums = emptyList()
+        musicSearchLoading = false
+        musicSearchError = null
+        musicDetail = null
+        if (playbackState.currentMediaId?.startsWith("music:") == true) playback.stopAndClear()
+        if (selectedEpisodeId?.startsWith("music:") == true) selectedEpisodeId = null
+        if (prefs.lastEpisodeId?.startsWith("music:") == true) prefs.lastEpisodeId = null
+        queueIds.filter { it.startsWith("music:") }.forEach { notesController.removeFromQueue(it, silent = true) }
+        val removedShows = audioPluginShowsById.keys.filter { it.startsWith("music:") }.toSet()
+        val removedEpisodes = audioPluginEpisodesByIdMap.keys.filter { it.startsWith("music:") }.toSet()
+        if (removedShows.isNotEmpty()) audioPluginShowsById.keys.removeAll(removedShows)
+        if (removedEpisodes.isNotEmpty()) audioPluginEpisodesByIdMap.keys.removeAll(removedEpisodes)
+        if (removedShows.isNotEmpty() || removedEpisodes.isNotEmpty()) audioLibraryRev += 1
     }
 
     /** 已启用且声明了 audioSource 的插件 + 插件平台 JS 音源；应用不再内置音源。 */
@@ -1129,11 +1155,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (!com.myt.cover.plugin.PluginMusicHome.available()) {
+            musicSearchQuery = ""
             musicSearchHits = emptyList()
             musicSearchArtists = emptyList()
             musicSearchAlbums = emptyList()
             musicSearchLoading = false
-            musicSearchError = "音乐插件未启用"
+            musicSearchError = null
             return
         }
         musicSearchLoading = true
@@ -1178,6 +1205,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun openMusicDetail(kind: String, provider: String, id: String, name: String, coverUrl: String, subtitle: String) {
         val gen = ++musicDetailGen
+        if (!com.myt.cover.plugin.PluginMusicHome.available()) {
+            musicDetail = null
+            return
+        }
         musicDetail = MusicCollectionDetail(
             kind = kind,
             provider = provider,
@@ -1187,10 +1218,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             subtitle = subtitle,
             loading = true,
         )
-        if (!com.myt.cover.plugin.PluginMusicHome.available()) {
-            musicDetail = musicDetail?.copy(loading = false, error = "音乐插件未启用")
-            return
-        }
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
@@ -1220,6 +1247,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playMusicDetailTrack(key: String) {
+        if (!com.myt.cover.plugin.PluginMusicHome.available()) return
         val detail = musicDetail ?: return
         val hits = detail.tracks
         val index = hits.indexOfFirst { com.myt.cover.plugin.PluginMusicHome.searchKey(it) == key }
@@ -1231,6 +1259,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playMusicSearchHit(key: String) {
+        if (!com.myt.cover.plugin.PluginMusicHome.available()) return
         val hits = musicSearchHits
         val index = hits.indexOfFirst { com.myt.cover.plugin.PluginMusicHome.searchKey(it) == key }
         if (index < 0) {
@@ -1280,6 +1309,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun playMusicTrack(track: com.myt.cover.plugin.MusicTrack, stream: String): String {
+        if (!com.myt.cover.plugin.PluginMusicHome.available()) return ""
         val ep = registerMusicEpisode(track, stream)
         playEpisode(ep)
         toast("正在播放：${ep.title.take(24)}")

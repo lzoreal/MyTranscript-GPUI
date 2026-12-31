@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -148,7 +149,7 @@ class ExpressiveMusicUiTest {
     }
 
     @Test
-    fun music_view_falls_back_to_audio_source_list_when_plugin_unavailable() {
+    fun music_view_renders_nothing_music_related_when_plugin_unavailable() {
         launch(
             ExUiState(
                 view = ExView.Music,
@@ -159,8 +160,11 @@ class ExpressiveMusicUiTest {
                 ),
             ),
         )
-        compose.onNodeWithText("音源").assertExists()
-        compose.onNodeWithText("可用音源：Internet Archive 音乐").assertExists()
-        compose.onNodeWithText("暂无可用音源。").assertDoesNotExist()
+        // 插件关闭后不再回退到「音源」占位页，也不显示音乐相关入口或文案。
+        compose.onAllNodesWithText("音源").assertCountEquals(0)
+        compose.onAllNodesWithText("可用音源：Internet Archive 音乐").assertCountEquals(0)
+        compose.onAllNodesWithText("暂无可用音源。").assertCountEquals(0)
+        compose.onAllNodesWithText("音乐").assertCountEquals(0)
+        compose.onAllNodesWithText("搜索音乐或有声书…").assertCountEquals(0)
     }
 }
