@@ -40,10 +40,11 @@ jobs:
         working-directory: android
     steps:
       - uses: actions/checkout@v4
+      # Robolectric SDK 36（android-all-instrumented 16）要求 Java 21。
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: gradle
       # 同 release.yml：ubuntu-latest 预装 SDK 足够，跳过会安装已下线 "tools" 包的 setup-android@v3。
       - name: Locate Android SDK
