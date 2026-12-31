@@ -3,5 +3,10 @@
   "id": "com.myt.cover.nsh",
   "version": "0.1.1",
   "build": 2,
-  "singleInstance": true
+  "singleInstance": true,
+  "dependencies": {
+    "myt-core": {
+      "path": "ext/myt-core"
+    }
+  }
 }

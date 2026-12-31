@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "myt-core",
+      "version": "0.1.0",
+      "path": "ext/myt-core",
+      "module": "myt-core"
+    }
+  ]
+}
