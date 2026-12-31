@@ -86,14 +86,6 @@ export function TranscriptPage() {
     const status = asrStatus();
     const running = asrRunning();
 
-    const importFromClipboard = async () => {
-      error.set(null);
-      try {
-        const raw = await Clipboard.readText();
-        if (!raw.trim()) {
-          error.set("剪贴板为空");
-          return;
-        }
     const applyImported = (raw: string, fileName: string): void => {
       if (looksSrt(raw)) {
         const next = parseSrt(raw);

@@ -166,7 +166,7 @@ nsh check
 nsh test
 ```
 
-2027-01-01 第二轮并行工作流各自在独立 worktree 验证：工作流 1（QuickJS 原生执行）`nsh test` **130 项全部通过（0 失败，约 10s）**；工作流 3（媒体，`CARGO_TARGET_DIR=D:\gpui-target-media`）`nsh test` **158 项（157 通过、0 失败、1 跳过，约 43s）**，其中媒体新增 15 项；工作流 5（QA，`CARGO_TARGET_DIR=D:\gpui-target-qa`）`nsh test` **129 项全部通过（0 失败），全量连续 5 次 129/129、0 条 nsh debug 告警**，`nsh check` 通过，新增 3 项回归测试（外观切换重绘调色板、AI 设置页回显持久化配置、歌词当前行派生只在行索引变化时重建行）；基线（修复前）126 项通过但刷出 109 条 effect/render 写信号告警（`syncRuntimeTheme` 84、`MusicHome.loadHome`/effect 24、`AiSettings` 渲染写 1），详见 `docs/nsh-rewrite/qa-report.md`。此前集成工程 `nsh test` **126 项全部通过（0 失败，约 1m13s）**。覆盖：
+2027-01-01 第二轮集成（`nsh/integration2`，`CARGO_TARGET_DIR=D:\gpui-target-integration2`）复跑：`nsh check` 通过；`nsh test` **198 项（197 通过、0 失败、1 跳过，约 2m19s）**。第二轮并行工作流各自在独立 worktree 验证：工作流 1（QuickJS 原生执行）`nsh test` **130 项全部通过（0 失败，约 10s）**；工作流 3（媒体，`CARGO_TARGET_DIR=D:\gpui-target-media`）`nsh test` **158 项（157 通过、0 失败、1 跳过，约 43s）**，其中媒体新增 15 项；工作流 5（QA，`CARGO_TARGET_DIR=D:\gpui-target-qa`）`nsh test` **129 项全部通过（0 失败），全量连续 5 次 129/129、0 条 nsh debug 告警**，`nsh check` 通过，新增 3 项回归测试（外观切换重绘调色板、AI 设置页回显持久化配置、歌词当前行派生只在行索引变化时重建行）；基线（修复前）126 项通过但刷出 109 条 effect/render 写信号告警（`syncRuntimeTheme` 84、`MusicHome.loadHome`/effect 24、`AiSettings` 渲染写 1），详见 `docs/nsh-rewrite/qa-report.md`。此前集成工程 `nsh test` **126 项全部通过（0 失败，约 1m13s）**。覆盖：
 
 - 页面/流程：`App.test.tsx`、`Themes.test.tsx`、`Content.test.tsx`、`AiFlow.test.tsx`、`PluginsPage.test.tsx`（启动/导航/播放器/主题/插件/外观/宽屏布局、主题仓库与导入导出、内容与音乐宿主、AI/转写/学习流程、插件页迁移与 QuickJS 插件启用/重启恢复）。
 - 领域逻辑：`Theme.test.ts`、`src/ai/ai.test.ts`、`src/study/study.test.ts`、`src/transcript/transcript.test.ts`、`src/content/radio.test.ts`、`src/content/podcast.test.ts`、`src/plugins/core.test.ts`、`packaging.test.ts`、`platform.test.ts`、`src/platform/android.test.ts`。
