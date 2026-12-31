@@ -279,6 +279,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val feedRepository = PodcastFeedRepository(app)
     private val asrRepository = OfflineAsrRepository(app)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val transportSkipHandler: (Int) -> Unit = { delta -> mainHandler.post { skipFromTransport(delta) } }
     /** 宿主（MainActivity）是否处于 STARTED 可见态；驱动 500ms 播放 tick 的前台节奏。 */
     private var hostStarted = false
     private var tickJob: Job? = null
@@ -1848,9 +1849,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // 明确的进度跳转（拖动/跳句/广告跳过/循环）→ 实时识别重锚解码与识别器；不做位置差值猜测，避免缓冲追赶误判。
         playback.onSeek = { posMs -> liveAsrController.onSeek(posMs) }
         // 系统通知 / 锁屏 / 蓝牙切歌键：MediaSession 只有单个 MediaItem，由宿主队列接手上一首/下一首。
-        PlaybackService.transportSkipHandler = { delta ->
-            mainHandler.post { skipFromTransport(delta) }
-        }
+        PlaybackService.transportSkipHandler = transportSkipHandler
         val app = getApplication<Application>()
         // 目录加载不依赖偏好水合，尽早启动；PlaybackService 改为首次起播/切台时由 PlaybackController 惰性连接。
         reload()
@@ -3198,6 +3197,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        if (PlaybackService.transportSkipHandler === transportSkipHandler) {
+            PlaybackService.transportSkipHandler = null
+        }
         // 收尾：逐一取消全部在飞协程/任务表，并摘除 mainHandler 里尚未派发的延迟回调。
         runCatching { liveAsrController.release() }
         runCatching { localFilesController.cancelActiveWork() }
