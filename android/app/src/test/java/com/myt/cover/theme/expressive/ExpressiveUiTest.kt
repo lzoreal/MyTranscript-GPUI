@@ -1276,12 +1276,45 @@ class ExpressiveUiTest {
         assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Plugins", custom), com.myt.cover.plugin.PluginRepoStore.pluginRepos(app))
         compose.onNodeWithTag("ex-plugin-repo-row-1").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText(custom).assertExists()
+        // 上移 / 下移调整仓库优先级
+        compose.onNodeWithTag("ex-plugin-repo-row-1-up").scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(custom, "https://github.com/lzoreal/MyTranscript-Plugins"), com.myt.cover.plugin.PluginRepoStore.pluginRepos(app))
+        compose.onNodeWithTag("ex-plugin-repo-row-0-down").scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Plugins", custom), com.myt.cover.plugin.PluginRepoStore.pluginRepos(app))
         // 移除追加的仓库，列表恢复默认单仓库
         compose.onNode(hasText("移出") and hasAnyAncestor(hasTestTag("ex-plugin-repo-row-1")))
             .scrollIntoSafeZone().performClick()
         compose.waitForIdle()
         assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Plugins"), com.myt.cover.plugin.PluginRepoStore.pluginRepos(app))
         compose.onNodeWithTag("ex-plugin-repo-row-1").assertDoesNotExist()
+    }
+
+    @Test
+    fun settings_plugin_repo_shows_update_when_catalog_version_is_newer() {
+        val app = RuntimeEnvironment.getApplication()
+        com.myt.cover.plugin.PluginRepoStore.seedForTest(
+            app,
+            catalog = listOf(
+                com.myt.cover.plugin.PluginRepoItem(
+                    id = "music-home",
+                    name = "音乐首页",
+                    version = "v0.9.0",
+                    download = "packages/music-home.zip",
+                    preview = "previews/music-home.webp",
+                )
+            ),
+            installedIds = setOf("music-home"),
+            installedVersions = mapOf("music-home" to "v0.7.0"),
+            failedRepos = listOf("https://mirror.example.com/plugins"),
+        )
+        launch(baseState().copy(view = ExView.Settings, cardsEnabled = true, extras = ExUiExtras()))
+        openSettingsPage("插件")
+        compose.onNodeWithText("音乐首页 · v0.9.0").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("可更新").scrollIntoSafeZone().assertExists()
+        compose.onNodeWithText("已安装").assertDoesNotExist()
+        compose.onNodeWithText("1 个仓库未连接，已用缓存").scrollIntoSafeZone().assertExists()
     }
 
     @Test
@@ -1300,6 +1333,12 @@ class ExpressiveUiTest {
         assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Themes", custom), RemoteGalleryStore.themeRepos(app))
         compose.onNodeWithTag("ex-theme-repo-row-1").scrollIntoSafeZone().assertExists()
         compose.onNodeWithText(custom).assertExists()
+        compose.onNodeWithTag("ex-theme-repo-row-1-up").scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(custom, "https://github.com/lzoreal/MyTranscript-Themes"), RemoteGalleryStore.themeRepos(app))
+        compose.onNodeWithTag("ex-theme-repo-row-0-down").scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Themes", custom), RemoteGalleryStore.themeRepos(app))
         compose.onNode(hasText("移出") and hasAnyAncestor(hasTestTag("ex-theme-repo-row-1")))
             .scrollIntoSafeZone().performClick()
         compose.waitForIdle()

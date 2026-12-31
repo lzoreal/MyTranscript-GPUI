@@ -10,7 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.myt.cover.data.BoundedHttp
+import com.myt.cover.data.RepoHttp
 import com.myt.cover.data.RepoUrls
 import com.myt.cover.theme.schema.LyricStyleSpec
 import com.myt.cover.theme.schema.PlayerStyleSpec
@@ -26,8 +26,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 
 /**
@@ -112,35 +110,8 @@ internal interface GalleryFetcher {
 internal class HttpGalleryFetcher(
     private val mirrors: List<String> = RepoUrls.mirrors(RepoUrls.DEFAULT_THEME_REPO),
 ) : GalleryFetcher {
-    override suspend fun fetch(path: String, maxBytes: Long): ByteArray = withContext(Dispatchers.IO) {
-        var last: Throwable? = null
-        for (base in mirrors) {
-            val url = base.trimEnd('/') + "/" + path.trimStart('/')
-            try {
-                return@withContext get(url, maxBytes)
-            } catch (t: Throwable) {
-                last = t
-            }
-        }
-        throw last ?: IOException("无法连接主题仓库")
-    }
-
-    private fun get(rawUrl: String, maxBytes: Long): ByteArray {
-        val conn = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 6_000
-            readTimeout = 12_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "MyTranscript-Android")
-            setRequestProperty("Accept", "*/*")
-        }
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) throw IOException("HTTP $code")
-            return BoundedHttp.readBytes(conn, maxBytes)
-        } finally {
-            runCatching { conn.disconnect() }
-        }
-    }
+    override suspend fun fetch(path: String, maxBytes: Long): ByteArray =
+        RepoHttp.fetchFromMirrors(mirrors, path, maxBytes, "无法连接主题仓库")
 
     companion object {
         val DEFAULT_MIRRORS: List<String> get() = RepoUrls.mirrors(RepoUrls.DEFAULT_THEME_REPO)
@@ -320,6 +291,8 @@ object RemoteGalleryStore {
     internal var fetcherForRepo: ((String) -> GalleryFetcher?)? = null
 
     private var initialized = false
+    /** 仓库配置每次变更自增；在飞刷新 / 下载 / 预览发现代际变化后丢弃结果，避免旧仓库回写新状态。 */
+    private var repoGeneration = 0
     private val previewSemaphore = Semaphore(4)
     private val previewCache = object : LruCache<String, ImageBitmap>(PREVIEW_MEMORY_BYTES) {
         override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
@@ -358,6 +331,7 @@ object RemoteGalleryStore {
     }
 
     private fun clearForRepoChange(ctx: Context) {
+        repoGeneration++
         runCatching { catalogFile(ctx).delete() }
         runCatching { reposCacheDir(ctx).deleteRecursively() }
         runCatching { previewDir(ctx).deleteRecursively() }
@@ -369,6 +343,7 @@ object RemoteGalleryStore {
             refreshing = false,
             lastUpdated = 0L,
             catalogError = null,
+            downloadingKey = null,
             previews = emptyMap(),
             actionError = null,
             actionErrorKind = null,
@@ -407,6 +382,21 @@ object RemoteGalleryStore {
         val old = themeRepos(ctx)
         if (normalized !in old) return false
         val next = old.filter { it != normalized }.ifEmpty { listOf(RepoUrls.DEFAULT_THEME_REPO) }
+        writeRepos(ctx, next)
+        clearForRepoChange(ctx)
+        return true
+    }
+
+    /** 调整仓库优先级（delta = -1 上移 / +1 下移）；越界或地址不在列表中返回 false。 */
+    fun moveThemeRepo(ctx: Context, raw: String, delta: Int): Boolean {
+        val ctx = ctx.applicationContext
+        val normalized = RepoUrls.normalizeRepoUrl(raw) ?: return false
+        val old = themeRepos(ctx)
+        val index = old.indexOf(normalized)
+        if (index < 0) return false
+        val target = index + delta
+        if (delta == 0 || target !in old.indices) return false
+        val next = old.toMutableList().apply { add(target, removeAt(index)) }
         writeRepos(ctx, next)
         clearForRepoChange(ctx)
         return true
@@ -530,19 +520,21 @@ object RemoteGalleryStore {
     suspend fun refresh(context: Context, force: Boolean = false) {
         ensureLoaded(context)
         val ctx = context.applicationContext
+        val gen = repoGeneration
         val repos = themeRepos(ctx)
         if (state.repos != repos) state = state.copy(repos = repos)
         if (state.catalog.isEmpty()) {
             val cached = withContext(Dispatchers.IO) { loadCached(ctx, repos) }
-            if (cached.first.isNotEmpty() && state.catalog.isEmpty()) {
+            if (gen == repoGeneration && cached.first.isNotEmpty() && state.catalog.isEmpty()) {
                 state = state.copy(catalog = cached.first, lastUpdated = cached.second, catalogError = null)
             }
         }
+        if (gen != repoGeneration) return
         val now = System.currentTimeMillis()
         val freshEnough = state.catalog.isNotEmpty() && state.failedRepos.isEmpty() && state.repos == repos &&
             now - state.lastUpdated in 0 until CATALOG_TTL_MS
         if (!force && freshEnough && withContext(Dispatchers.IO) { repos.all { readCachedCatalog(ctx, it) != null } }) return
-        if (state.refreshing || state.downloadingKey != null) return
+        if (gen != repoGeneration || state.refreshing || state.downloadingKey != null) return
         // Robolectric 测试默认不联网；测试通过注入 fetcher 再显式 refresh。
         val fetchers = repos.associateWith { activeFetcher(ctx, it) }
         if (fetchers.values.all { it == null }) return
@@ -564,6 +556,8 @@ object RemoteGalleryStore {
                 }.awaitAll()
             }
         }
+        // 仓库在联网期间被切换：丢弃本次结果，不能把旧仓库目录写回新状态。
+        if (gen != repoGeneration) return
         if (themeRepos(ctx) != repos) {
             state = state.copy(refreshing = false)
             return
@@ -592,6 +586,7 @@ object RemoteGalleryStore {
         if (successes.isNotEmpty()) {
             withContext(Dispatchers.IO) {
                 for (r in successes) {
+                    if (gen != repoGeneration) break
                     val bytes = r.bytes ?: continue
                     runCatching {
                         val f = repoCatalogFile(ctx, r.repo)
@@ -609,6 +604,7 @@ object RemoteGalleryStore {
                 }
             }
         }
+        if (gen != repoGeneration) return
         state = state.copy(
             repos = repos,
             catalog = merged,
@@ -623,18 +619,20 @@ object RemoteGalleryStore {
         ensureLoaded(context)
         if (item.kind != GalleryKind.Player || state.downloadingKey != null) return
         val ctx = context.applicationContext
+        val gen = repoGeneration
         val existing = readStyleBytes(ctx, GalleryKind.Player, item.id)
         val preset: RemotePlayerStyle = try {
             if (existing != null) {
                 parseRemotePlayerStyle(existing.toString(Charsets.UTF_8), item.id)
             } else {
-                downloadAndParseStyle(ctx, item) { text -> parseRemotePlayerStyle(text, item.id) }
+                downloadAndParseStyle(ctx, item, gen) { text -> parseRemotePlayerStyle(text, item.id) }
             }
         } catch (t: Throwable) {
             if (existing != null) runCatching { styleFile(ctx, GalleryKind.Player, item.id).delete() }
-            setActionError(GalleryKind.Player, actionErrorText(t, "下载失败，请检查网络"))
+            if (gen == repoGeneration) setActionError(GalleryKind.Player, actionErrorText(t, "下载失败，请检查网络"))
             return
         }
+        if (gen != repoGeneration) return
         val sp = prefs(ctx)
         sp.edit().putString(K_PLAYER, item.id).apply()
         // 兼容旧偏好与旧入口：同步基础骨架并关闭声明式皮肤，点了预览立刻能看到对应播放页。
@@ -654,18 +652,20 @@ object RemoteGalleryStore {
         ensureLoaded(context)
         if (item.kind != GalleryKind.Lyric || state.downloadingKey != null) return
         val ctx = context.applicationContext
+        val gen = repoGeneration
         val existing = readStyleBytes(ctx, GalleryKind.Lyric, item.id)
         val preset: RemoteLyricStyle = try {
             if (existing != null) {
                 parseRemoteLyricStyle(existing.toString(Charsets.UTF_8), item.id)
             } else {
-                downloadAndParseStyle(ctx, item) { text -> parseRemoteLyricStyle(text, item.id) }
+                downloadAndParseStyle(ctx, item, gen) { text -> parseRemoteLyricStyle(text, item.id) }
             }
         } catch (t: Throwable) {
             if (existing != null) runCatching { styleFile(ctx, GalleryKind.Lyric, item.id).delete() }
-            setActionError(GalleryKind.Lyric, actionErrorText(t, "下载失败，请检查网络"))
+            if (gen == repoGeneration) setActionError(GalleryKind.Lyric, actionErrorText(t, "下载失败，请检查网络"))
             return
         }
+        if (gen != repoGeneration) return
         val sp = prefs(ctx)
         sp.edit().putString(K_LYRIC, item.id).apply()
         ExpressivePrefs.setLyricStyle(ctx, preset.style)
@@ -684,9 +684,11 @@ object RemoteGalleryStore {
         ensureLoaded(context)
         if (item.kind != GalleryKind.Theme || state.downloadingKey != null) return
         val ctx = context.applicationContext
+        val gen = repoGeneration
         val installed = ThemeStore.state.themes.any { it.id == item.id } || ThemeStore.theme(item.id) != null
         if (installed) {
             val ok = withContext(Dispatchers.IO) { ThemeStore.activate(ctx, item.id) }
+            if (gen != repoGeneration) return
             if (!ok) setActionError(GalleryKind.Theme, ThemeStore.lastError ?: "启用主题失败")
             else {
                 state = state.copy(actionError = null, actionErrorKind = null)
@@ -696,11 +698,15 @@ object RemoteGalleryStore {
         state = state.copy(downloadingKey = item.key, actionError = null, actionErrorKind = null)
         val error: String? = try {
             val bytes = downloadVerified(ctx, item, MAX_THEME_BYTES)
+            if (gen != repoGeneration) return
             val result = withContext(Dispatchers.IO) { ThemeStore.importTheme(ctx, bytes) }
+            if (gen != repoGeneration) return
             if (!result.ok) result.error ?: "主题导入失败" else null
         } catch (t: Throwable) {
+            if (gen != repoGeneration) return
             actionErrorText(t, "下载失败，请检查网络")
         }
+        if (gen != repoGeneration) return
         state = state.copy(
             downloadingKey = if (state.downloadingKey == item.key) null else state.downloadingKey,
             actionError = error,
@@ -726,22 +732,26 @@ object RemoteGalleryStore {
     private suspend fun <T> downloadAndParseStyle(
         ctx: Context,
         item: GalleryItem,
+        gen: Int,
         parse: (String) -> T,
     ): T {
         state = state.copy(downloadingKey = item.key, actionError = null, actionErrorKind = null)
         val bytes = try {
             downloadVerified(ctx, item, MAX_PACKAGE_BYTES)
         } catch (t: Throwable) {
-            state = state.copy(downloadingKey = null)
+            if (gen == repoGeneration) state = state.copy(downloadingKey = null)
             throw t
         }
         val parsed = try {
             parse(bytes.toString(Charsets.UTF_8))
         } catch (t: Throwable) {
-            state = state.copy(downloadingKey = null)
+            if (gen == repoGeneration) state = state.copy(downloadingKey = null)
             throw t
         }
+        // 仓库已切换：不把旧仓库样式落盘，也不清掉新仓库正在进行的下载标记。
+        if (gen != repoGeneration) return parsed
         withContext(Dispatchers.IO) {
+            if (gen != repoGeneration) return@withContext
             val f = styleFile(ctx, item.kind, item.id)
             f.parentFile?.mkdirs()
             val tmp = File(f.parentFile, f.name + ".tmp")
@@ -751,7 +761,7 @@ object RemoteGalleryStore {
                 runCatching { tmp.delete() }
             }
         }
-        state = state.copy(downloadingKey = null)
+        if (gen == repoGeneration) state = state.copy(downloadingKey = null)
         return parsed
     }
 
@@ -776,9 +786,11 @@ object RemoteGalleryStore {
     /** 预览图：内存 → 磁盘缓存 → 联网（镜像并发上限 4）；失败返回 null，不抛出。 */
     suspend fun loadPreview(context: Context, item: GalleryItem): ImageBitmap? {
         val ctx = context.applicationContext
+        val gen = repoGeneration
         val key = item.previewKey
         state.previews[key]?.let { return it }
         previewCache.get(key)?.let {
+            if (gen != repoGeneration) return null
             publishPreview(key, it)
             return it
         }
@@ -787,6 +799,7 @@ object RemoteGalleryStore {
             val disk = withContext(Dispatchers.IO) {
                 runCatching { decodeGalleryPreview(file.readBytes()) }.getOrNull()
             }
+            if (gen != repoGeneration) return null
             if (disk != null) {
                 previewCache.put(key, disk)
                 publishPreview(key, disk)
@@ -802,15 +815,19 @@ object RemoteGalleryStore {
         } catch (t: Throwable) {
             return null
         }
+        if (gen != repoGeneration) return null
         val image = withContext(Dispatchers.Default) {
             runCatching { decodeGalleryPreview(imageBytes) }.getOrNull()
         } ?: return null
+        if (gen != repoGeneration) return null
         withContext(Dispatchers.IO) {
+            if (gen != repoGeneration) return@withContext
             runCatching {
                 file.parentFile?.mkdirs()
                 file.writeBytes(imageBytes)
             }
         }
+        if (gen != repoGeneration) return null
         previewCache.put(key, image)
         publishPreview(key, image)
         return image
@@ -872,6 +889,7 @@ object RemoteGalleryStore {
 
     internal fun resetForTest(context: Context) {
         val ctx = context.applicationContext
+        repoGeneration++
         initialized = false
         previewCache.evictAll()
         state = RemoteGalleryState()

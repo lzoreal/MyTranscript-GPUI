@@ -2,6 +2,9 @@ package com.myt.cover.theme.expressive
 
 import android.util.Base64
 import com.myt.cover.theme.store.ThemeStore
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -432,5 +435,84 @@ class RemoteGalleryTest {
         assertEquals(listOf("player:circle", "player:tampered"), RemoteGalleryStore.state.catalog.map { it.key })
         assertTrue(RemoteGalleryStore.removeThemeRepo(app, repoA))
         assertEquals(listOf("https://github.com/lzoreal/MyTranscript-Themes"), RemoteGalleryStore.themeRepos(app))
+    }
+
+    @Test
+    fun themeRepo_moveRepositoryPriorityAndRejectOutOfRange() {
+        val repoA = "https://github.com/owner/themes-a"
+        val repoB = "https://mirror.example.com/themes-b"
+        assertTrue(RemoteGalleryStore.saveThemeRepo(app, repoA))
+        assertTrue(RemoteGalleryStore.addThemeRepo(app, repoB))
+        assertTrue(RemoteGalleryStore.moveThemeRepo(app, repoB, -1))
+        assertEquals(listOf(repoB, repoA), RemoteGalleryStore.themeRepos(app))
+        assertTrue(!RemoteGalleryStore.moveThemeRepo(app, repoB, -1))
+        assertTrue(RemoteGalleryStore.moveThemeRepo(app, repoB, 1))
+        assertEquals(listOf(repoA, repoB), RemoteGalleryStore.themeRepos(app))
+        assertTrue(!RemoteGalleryStore.moveThemeRepo(app, repoB, 1))
+        assertTrue(!RemoteGalleryStore.moveThemeRepo(app, repoA, 0))
+        assertTrue(!RemoteGalleryStore.moveThemeRepo(app, "https://unknown.example.com/repo", 1))
+    }
+
+    @Test
+    fun repoChange_discardsInFlightPreviewAndStyleDownload() = runBlocking {
+        val png = Base64.decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+            Base64.DEFAULT,
+        )
+        val playerBytes = """{"schema":1,"kind":"player","id":"circle","name":"圆封面","style":"circle"}""".toByteArray()
+        val item = GalleryItem(
+            kind = GalleryKind.Player,
+            id = "circle",
+            name = "圆封面",
+            version = 1,
+            preview = "previews/player/circle.webp",
+            download = "packages/player/circle.json",
+            size = playerBytes.size.toLong(),
+            sha256 = sha256(playerBytes),
+            repoUrl = "https://github.com/owner/old-themes",
+        )
+        RemoteGalleryStore.seedForTest(app, listOf(item))
+
+        // 在飞预览：切仓库后返回 null，不写旧仓库缓存，也不污染新状态
+        val previewStarted = CompletableDeferred<Unit>()
+        val previewGate = CompletableDeferred<Unit>()
+        RemoteGalleryStore.fetcher = object : GalleryFetcher {
+            override suspend fun fetch(path: String, maxBytes: Long): ByteArray {
+                previewStarted.complete(Unit)
+                previewGate.await()
+                return png
+            }
+        }
+        val previewJob = launch(Dispatchers.Default) {
+            RemoteGalleryStore.loadPreview(app, item)
+        }
+        previewStarted.await()
+        assertTrue(RemoteGalleryStore.saveThemeRepo(app, "https://github.com/owner/new-themes"))
+        previewGate.complete(Unit)
+        previewJob.join()
+        assertTrue(RemoteGalleryStore.state.previews.isEmpty())
+        assertTrue(!File(app.filesDir, "gallery/previews/player_circle_v1.img").exists())
+
+        // 在飞样式下载：切仓库后不落盘、不激活，也不清掉新仓库的下载标记
+        val styleStarted = CompletableDeferred<Unit>()
+        val styleGate = CompletableDeferred<Unit>()
+        RemoteGalleryStore.fetcher = object : GalleryFetcher {
+            override suspend fun fetch(path: String, maxBytes: Long): ByteArray {
+                styleStarted.complete(Unit)
+                styleGate.await()
+                return playerBytes
+            }
+        }
+        val styleJob = launch(Dispatchers.Default) {
+            RemoteGalleryStore.usePlayer(app, item)
+        }
+        styleStarted.await()
+        assertTrue(RemoteGalleryStore.saveThemeRepo(app, "https://github.com/owner/newer-themes"))
+        styleGate.complete(Unit)
+        styleJob.join()
+        assertNull(RemoteGalleryStore.state.selectedPlayerId)
+        assertNull(RemoteGalleryStore.state.playerPreset)
+        assertNull(RemoteGalleryStore.state.downloadingKey)
+        assertTrue(!File(app.filesDir, "gallery/styles/player/circle.json").exists())
     }
 }

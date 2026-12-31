@@ -2003,6 +2003,7 @@ private fun ExThemeRepoSection() {
         errorTag = "ex-theme-repo-error",
         rowTagPrefix = "ex-theme-repo-row",
         refreshing = gallery.refreshing,
+        failedRepos = gallery.failedRepos,
         onAdd = {
             if (RemoteGalleryStore.addThemeRepo(ctx, input)) {
                 input = ""
@@ -2014,6 +2015,12 @@ private fun ExThemeRepoSection() {
         },
         onRemove = { repo ->
             if (RemoteGalleryStore.removeThemeRepo(ctx, repo)) {
+                error = null
+                scope.launch { RemoteGalleryStore.refresh(ctx, force = true) }
+            }
+        },
+        onMove = { repo, delta ->
+            if (RemoteGalleryStore.moveThemeRepo(ctx, repo, delta)) {
                 error = null
                 scope.launch { RemoteGalleryStore.refresh(ctx, force = true) }
             }
@@ -3615,7 +3622,7 @@ private fun <T> ExSettingsChoice(
 
 /** 设置项 · 小胶囊按钮（外部 RSS 源「刷新 / 移除」、插件「移除」、模型「删除 / 取消下载」共用；实底，不叠半透明玻璃）。 */
 @Composable
-internal fun ExPillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun ExPillButton(label: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = exPalette()
     val theme = LocalExTheme.current
     val colorSpec = if (LocalExpressiveMotion.current) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
@@ -3635,6 +3642,7 @@ internal fun ExPillButton(label: String, enabled: Boolean = true, onClick: () ->
     val padH = (theme?.recipes?.get("button")?.padding ?: 14f).dp
     Box(
         modifier = Modifier
+            .then(modifier)
             .height(32.dp)
             .clip(shape)
             .background(bg)

@@ -28,8 +28,10 @@ internal fun ExRepoUrlEditor(
     errorTag: String,
     rowTagPrefix: String,
     refreshing: Boolean,
+    failedRepos: List<String> = emptyList(),
     onAdd: () -> Unit,
     onRemove: (String) -> Unit,
+    onMove: (String, Int) -> Unit = { _, _ -> },
     onRefresh: () -> Unit,
     onRestore: () -> Unit,
     footer: (@Composable () -> Unit)? = null,
@@ -39,7 +41,7 @@ internal fun ExRepoUrlEditor(
         repos.forEachIndexed { index, repo ->
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("$rowTagPrefix-$index"),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExText(
@@ -49,6 +51,18 @@ internal fun ExRepoUrlEditor(
                     color = p.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
+                if (repos.size > 1) {
+                    ExPillButton(
+                        label = "↑",
+                        enabled = index > 0,
+                        modifier = Modifier.testTag("$rowTagPrefix-$index-up"),
+                    ) { onMove(repo, -1) }
+                    ExPillButton(
+                        label = "↓",
+                        enabled = index < repos.lastIndex,
+                        modifier = Modifier.testTag("$rowTagPrefix-$index-down"),
+                    ) { onMove(repo, 1) }
+                }
                 ExPillButton("移出") { onRemove(repo) }
             }
         }
@@ -74,6 +88,17 @@ internal fun ExRepoUrlEditor(
                 weight = FontWeight.Medium,
                 color = p.primary,
                 modifier = Modifier.padding(start = 2.dp, bottom = 8.dp).testTag(errorTag),
+            )
+        }
+        if (failedRepos.isNotEmpty() && error == null) {
+            ExText(
+                text = "${failedRepos.size} 个仓库未连接，已用缓存",
+                size = 12.sp,
+                weight = FontWeight.Medium,
+                color = p.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(start = 2.dp, bottom = 8.dp)
+                    .testTag("$errorTag-offline"),
             )
         }
         footer?.invoke()
