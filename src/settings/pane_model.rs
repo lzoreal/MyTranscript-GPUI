@@ -580,7 +580,7 @@ impl AppState {
             )),
         );
         controls = controls.child(
-            action_btn("plug-audio".into(), "打开音源页", false, false)
+            action_btn("plug-audio".into(), "打开媒体页", false, false)
                 .on_click(cx.listener(|this, _, _, cx| this.go(crate::app::Page::Audio, cx))),
         );
         controls = controls.child(
@@ -638,7 +638,9 @@ impl AppState {
                     .text_size(crate::ui::fs(11.))
                     .line_height(crate::ui::fs(17.6))
                     .text_color(p.muted)
-                    .child("尚未安装插件。可安装音乐首页，或选择包含 manifest.json 的插件包目录。"),
+                    .child(
+                        "尚未安装插件。选择包含 manifest.json 的插件包目录或 .zip 插件包进行安装。",
+                    ),
             );
         }
 

@@ -110,7 +110,7 @@ impl AppState {
             Page::Bites => "片段库".into(),
             Page::Settings => "设置".into(),
             Page::Reader => "阅读".into(),
-            Page::Audio => "音源".into(),
+            Page::Audio => "媒体".into(),
         };
 
         let surv = p.pack == crate::theme::Pack::Surveillance;
