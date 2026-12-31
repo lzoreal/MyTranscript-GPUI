@@ -430,35 +430,32 @@ impl AppState {
         }))
     }
 
-    /// 右卡：节目资料（类型 / Feed / 文字稿 / 宿主）+ 复制 Feed。
+    /// 右卡：节目资料（类型 / 单集 / 文字稿 / 来源）+ 复制订阅链接。
     pub(in crate::pages) fn show_info_card(
         &mut self,
         p: &Palette,
         show: &crate::data::Show,
         builtin: bool,
+        total: u32,
         cx: &mut Context<Self>,
     ) -> Div {
-        let kind = if builtin { "内置" } else { "站外" };
-        let feed_kind = if builtin {
-            "增强 RSS"
-        } else if show.feed.trim().is_empty() {
-            "—"
+        let kind = if builtin {
+            "内置节目"
         } else {
-            "站外 RSS"
+            "站外订阅"
         };
         let transcript = if builtin { "按需加载" } else { "无" };
-        let host = if builtin {
-            "本站 GitHub Pages".to_string()
-        } else {
-            let h = crate::app::show_host(&show.feed);
-            if h.is_empty() { "—".to_string() } else { h }
-        };
-        let rows: [(&str, String); 4] = [
+        let mut rows: Vec<(&str, String)> = vec![
             ("类型", kind.to_string()),
-            ("Feed", feed_kind.to_string()),
+            ("单集", format!("{total} 集")),
             ("文字稿", transcript.to_string()),
-            ("宿主", host),
         ];
+        if !builtin {
+            let host = crate::app::show_host(&show.feed);
+            if !host.is_empty() {
+                rows.push(("来源", host));
+            }
+        }
         let poster = p.pack.poster();
         let mut kv = div().flex().flex_col().w_full();
         for (k, v) in rows.into_iter() {
@@ -555,11 +552,11 @@ impl AppState {
                         })
                         .text_color(col)
                         .cursor_pointer()
-                        .child("复制 Feed 地址")
+                        .child("复制订阅链接")
                         .child(self.rt.motion().hover_probe(key, key))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             crate::app::copy_to_clipboard(&feed_url);
-                            this.toast("已复制 Feed 地址", cx);
+                            this.toast("已复制订阅链接", cx);
                             cx.notify();
                         })),
                 ),

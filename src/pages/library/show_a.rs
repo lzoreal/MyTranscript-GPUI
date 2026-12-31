@@ -283,19 +283,18 @@ impl AppState {
             .child(theme_btn);
 
         // Hero 三列：封面 150 + meta（无分类尾巴）+ 简介/操作
-        let meta = if builtin {
-            vec![
-                "内容增强 Feed".to_string(),
-                "本站".to_string(),
-                format!("{total} 集"),
-            ]
+        let mut meta = vec![if builtin {
+            "内置节目".to_string()
         } else {
-            vec![
-                "站外订阅".to_string(),
-                crate::app::show_host(&show.feed),
-                format!("{total} 集"),
-            ]
-        };
+            "站外订阅".to_string()
+        }];
+        if !builtin {
+            let host = crate::app::show_host(&show.feed);
+            if !host.is_empty() {
+                meta.push(host);
+            }
+        }
+        meta.push(format!("{total} 集"));
         let mut meta_row = div()
             .flex()
             .items_center()
@@ -626,7 +625,7 @@ impl AppState {
             .child(rows);
 
         // 右卡：节目资料
-        let right_card = self.show_info_card(p, &show, builtin, cx);
+        let right_card = self.show_info_card(p, &show, builtin, total, cx);
 
         let grid = div()
             .flex()

@@ -384,7 +384,7 @@ impl AppState {
             })
             .child(rows);
 
-        let info = self.show_info_card(p, &show, builtin, cx);
+        let info = self.show_info_card(p, &show, builtin, total, cx);
         let settings = self.show_settings_card(p, &slug, cx);
 
         div()
