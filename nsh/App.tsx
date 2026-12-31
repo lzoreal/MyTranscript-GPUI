@@ -4,16 +4,34 @@ import {
   appearance,
   bootstrap,
   navigateTab,
+  nextTrack,
   openScreen,
   playback,
+  playStation,
+  prevTrack,
+  queue,
+  queueIndex,
   resolvedTheme,
   screen,
+  seekTo,
+  stationById,
+  stopPlayback,
   syncRuntimeTheme,
   tab,
   toast,
   togglePlayback,
   track,
+  trackIsPlaying,
 } from "./src/store";
+import {
+  nativeMediaHostActive,
+  notificationPermission,
+  onDeepLink,
+  onTransport,
+  requestNotificationPermission,
+  syncLyrics,
+  syncSession,
+} from "./src/platform/android";
 import type { TabId } from "./src/store";
 import { Cover, Icon, IconButton, Txt, pressMotion } from "./src/ui";
 import type { IconName } from "./src/ui";
@@ -279,8 +297,122 @@ function MainScreen() {
   };
 }
 
+let notificationPermissionAsked = false;
+let lastBridgeStatus = "";
+
+/** Asks for POST_NOTIFICATIONS once, when playback first starts on Android. */
+async function ensureNotificationPermission(): Promise<void> {
+  if (notificationPermissionAsked) return;
+  notificationPermissionAsked = true;
+  const state = await notificationPermission();
+  if (state === "prompt") await requestNotificationPermission();
+}
+
+/** Bridges the app's playback and navigation to the native Android host (no-op elsewhere). */
+function useAndroidHostBridge() {
+  effect(() => {
+    if (!nativeMediaHostActive()) return;
+    const status = playback().status;
+    if (status === lastBridgeStatus) return;
+    lastBridgeStatus = status;
+    if (status === "playing") void ensureNotificationPermission();
+  });
+
+  effect(() => {
+    if (!nativeMediaHostActive()) return;
+    const t = track();
+    const st = playback();
+    if (!t || st.status === "idle") {
+      syncSession({ title: "", status: "idle", isLive: false });
+      return;
+    }
+    const q = queue();
+    const qi = queueIndex();
+    const durationMs = !t.isLive && Number.isFinite(st.duration) && st.duration > 0 ? Math.round(st.duration * 1000) : undefined;
+    syncSession({
+      title: t.title,
+      artist: t.subtitle,
+      album: t.isLive ? "直播电台" : "MyTranscript",
+      status: st.status,
+      isLive: t.isLive,
+      durationMs,
+      positionMs: Math.max(0, Math.round(st.current * 1000)),
+      canNext: q.length > 1,
+      canPrev: q.length > 1 || (!t.isLive && st.current > 3),
+      artwork: t.artwork,
+      queueIndex: qi,
+      queueCount: q.length,
+    });
+  });
+
+  effect(() => {
+    if (!nativeMediaHostActive()) return;
+    const t = track();
+    const st = playback();
+    if (!t) {
+      syncLyrics({ enabled: false, lines: [] });
+      return;
+    }
+    const lines = (t.lyrics ?? []).map((line) => ({ timeMs: Math.round(line.time * 1000), text: line.text }));
+    syncLyrics({
+      enabled: lines.length > 0,
+      synced: lines.length > 0,
+      trackTitle: t.title,
+      artist: t.subtitle,
+      stationName: t.isLive ? t.title : "",
+      positionMs: Math.max(0, Math.round(st.current * 1000)),
+      lines,
+    });
+  });
+
+  effect(() => {
+    if (!nativeMediaHostActive()) return;
+    const offTransport = onTransport((event) => {
+      switch (event.action) {
+        case "play":
+          if (!trackIsPlaying()) togglePlayback();
+          break;
+        case "pause":
+          if (trackIsPlaying()) togglePlayback();
+          break;
+        case "toggle":
+          togglePlayback();
+          break;
+        case "next":
+          nextTrack();
+          break;
+        case "prev":
+          prevTrack();
+          break;
+        case "stop":
+          stopPlayback();
+          break;
+        case "seek":
+          if (typeof event.positionMs === "number") seekTo(Math.max(0, event.positionMs / 1000));
+          break;
+      }
+    });
+    const offDeepLink = onDeepLink((route) => {
+      if (route.tab) navigateTab(route.tab);
+      if (route.stationId) {
+        const station = stationById(route.stationId);
+        if (station) {
+          playStation(station, undefined, { openPlayer: true });
+          return;
+        }
+      }
+      if (route.screen) openScreen(route.screen);
+    });
+    return () => {
+      offTransport();
+      offDeepLink();
+    };
+  });
+}
+
 function App() {
   void bootstrap();
+  useAndroidHostBridge();
   effect(() => {
     const theme = resolvedTheme();
     const settings = a11y();

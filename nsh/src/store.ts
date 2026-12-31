@@ -40,6 +40,7 @@ import type {
   ThemeSpec,
 } from "./theme/types";
 import { validatePluginManifest } from "./plugins";
+import { nativeMediaHostActive } from "./platform/android";
 
 // ---------- Navigation ----------
 
@@ -452,6 +453,7 @@ function disposePlayer(): void {
 }
 
 function syncMediaState(status: PlaybackStatus): void {
+  if (nativeMediaHostActive()) return;
   try {
     const state = status === "playing" || status === "loading" ? "playing" : status === "paused" ? "paused" : "none";
     MediaSession.playbackState = state;
@@ -461,7 +463,7 @@ function syncMediaState(status: PlaybackStatus): void {
 }
 
 function bindMediaSession(): void {
-  if (mediaBound) return;
+  if (mediaBound || nativeMediaHostActive()) return;
   mediaBound = true;
   try {
     MediaSession.setActionHandler("play", () => {
@@ -534,14 +536,16 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
     buffering: false,
     error: null,
   });
-  try {
-    MediaSession.metadata = {
-      title: nextTrack.title,
-      artist: nextTrack.subtitle,
-      album: nextTrack.isLive ? "直播电台" : "MyTranscript",
-    };
-  } catch {
-    /* ignore */
+  if (!nativeMediaHostActive()) {
+    try {
+      MediaSession.metadata = {
+        title: nextTrack.title,
+        artist: nextTrack.subtitle,
+        album: nextTrack.isLive ? "直播电台" : "MyTranscript",
+      };
+    } catch {
+      /* ignore */
+    }
   }
 
   let player: AudioPlayer;
@@ -669,11 +673,13 @@ export function stopPlayback(): void {
   disposePlayer();
   track.set(null);
   setPlaybackState({ status: "idle", current: 0, duration: 0, buffering: false, error: null }, false);
-  try {
-    MediaSession.playbackState = "none";
-    MediaSession.metadata = null;
-  } catch {
-    /* ignore */
+  if (!nativeMediaHostActive()) {
+    try {
+      MediaSession.playbackState = "none";
+      MediaSession.metadata = null;
+    } catch {
+      /* ignore */
+    }
   }
 }
 
