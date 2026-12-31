@@ -4,6 +4,7 @@
   "version": "0.1.1",
   "build": 2,
   "singleInstance": true,
+  "schemes": ["myt"],
   "dependencies": {
     "myt-core": {
       "path": "ext/myt-core"
@@ -32,5 +33,10 @@
       "android-host/prebuilt/nsh-android-host.aar",
       "android-host/prebuilt/kotlin-stdlib.jar"
     ]
+  },
+  "ios": {
+    "infoPlist": {
+      "UIBackgroundModes": ["audio"]
+    }
   }
 }

@@ -1,6 +1,7 @@
 // Theme validation + runtime resolution: theme.json v1/v2 -> ResolvedTheme -> nsh Theme tokens.
 
 import type { Theme } from "nsh";
+import { currentOs, fontStacksFor, type AppOs } from "../platform/adaptation";
 import {
   alpha,
   bestOn,
@@ -646,12 +647,13 @@ function resolvePalette(colors: ThemeColors, dark: boolean, highContrast: boolea
   return p;
 }
 
-function resolveTypography(spec: ThemeSpec, registeredFont?: string): Typography {
+function resolveTypography(spec: ThemeSpec, registeredFont?: string, os: AppOs = currentOs()): Typography {
   const st = spec.style ?? {};
   const serif = st.serif === true;
-  const sans = "'Segoe UI', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif";
-  const serifFallback = "Georgia, 'Songti SC', 'Noto Serif SC', serif";
-  const mono = "Consolas, 'Cascadia Mono', 'SFMono-Regular', monospace";
+  const stacks = fontStacksFor(os);
+  const sans = stacks.sans;
+  const serifFallback = stacks.serif;
+  const mono = stacks.mono;
   const stack = (name: string | undefined, fallback: string) =>
     name && name.trim() ? `'${name.replace(/'/g, "")}', ${fallback}` : fallback;
   return {

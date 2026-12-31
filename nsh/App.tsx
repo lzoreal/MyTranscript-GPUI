@@ -32,6 +32,12 @@ import {
   syncLyrics,
   syncSession,
 } from "./src/platform/android";
+import {
+  currentOs,
+  notificationPlanFor,
+  requestNotificationPermissionFor,
+  systemNotificationBridge,
+} from "./src/platform/adaptation";
 import type { TabId } from "./src/store";
 import { Cover, Icon, IconButton, Txt, pressMotion } from "./src/ui";
 import type { IconName } from "./src/ui";
@@ -361,18 +367,46 @@ function ThemeBackdrop() {
 let notificationPermissionAsked = false;
 let lastBridgeStatus = "";
 
-/** Asks for POST_NOTIFICATIONS once, when playback first starts on Android. */
+/**
+ * Asks for notification permission once when playback first starts: the native Android host
+ * owns POST_NOTIFICATIONS on Android, nsh's Notifications asks on iOS and the web, and desktops
+ * skip the prompt.
+ */
 async function ensureNotificationPermission(): Promise<void> {
   if (notificationPermissionAsked) return;
+  const os = currentOs();
+  const plan = notificationPlanFor(os, nativeMediaHostActive());
+  if (plan === "skip-desktop") return;
   notificationPermissionAsked = true;
-  const state = await notificationPermission();
-  if (state === "prompt") await requestNotificationPermission();
+  if (plan === "android-host") {
+    const state = await notificationPermission();
+    if (state === "prompt") await requestNotificationPermission();
+    return;
+  }
+  await requestNotificationPermissionFor(os, false, systemNotificationBridge());
+}
+
+/** Routes myt:// links delivered through nsh's UrlScheme on every platform (and the Android host). */
+function useAppLinkBridge() {
+  effect(() => {
+    const offDeepLink = onDeepLink((route) => {
+      if (route.tab) navigateTab(route.tab);
+      if (route.stationId) {
+        const station = stationById(route.stationId);
+        if (station) {
+          playStation(station, undefined, { openPlayer: true });
+          return;
+        }
+      }
+      if (route.screen) openScreen(route.screen);
+    });
+    return () => offDeepLink();
+  });
 }
 
 /** Bridges the app's playback and navigation to the native Android host (no-op elsewhere). */
 function useAndroidHostBridge() {
   effect(() => {
-    if (!nativeMediaHostActive()) return;
     const status = playback().status;
     if (status === lastBridgeStatus) return;
     lastBridgeStatus = status;
@@ -453,20 +487,8 @@ function useAndroidHostBridge() {
           break;
       }
     });
-    const offDeepLink = onDeepLink((route) => {
-      if (route.tab) navigateTab(route.tab);
-      if (route.stationId) {
-        const station = stationById(route.stationId);
-        if (station) {
-          playStation(station, undefined, { openPlayer: true });
-          return;
-        }
-      }
-      if (route.screen) openScreen(route.screen);
-    });
     return () => {
       offTransport();
-      offDeepLink();
     };
   });
 }
@@ -474,6 +496,7 @@ function useAndroidHostBridge() {
 function App() {
   void bootstrap();
   void bootstrapAiState();
+  useAppLinkBridge();
   useAndroidHostBridge();
 
   return () => {

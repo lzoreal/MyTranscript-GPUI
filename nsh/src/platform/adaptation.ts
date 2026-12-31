@@ -1,0 +1,302 @@
+// Cross-platform adaptation layer for MyTranscript on nsh.
+//
+// One TSX bundle ships to Windows, macOS, Linux, iOS, Android and the web. nsh exposes the same
+// primitives everywhere (Menu, Tray, FileDialog, MediaSession, Picker, UrlScheme, Notifications),
+// but what actually works differs per OS. This module keeps those differences in one place as a
+// data-driven capability matrix plus small guarded helpers, so pages and the desktop/Android
+// bridges can ask "does this platform support X, and how" instead of scattering platform.os
+// checks. Pure functions take an `AppOs`, which keeps the matrix testable headlessly.
+
+import { Notifications, platform } from "nsh";
+
+export type AppOs = "windows" | "macos" | "linux" | "ios" | "android" | "web" | "unknown";
+
+export interface PlatformProfile {
+  os: AppOs;
+  desktop: boolean;
+  mobile: boolean;
+  web: boolean;
+}
+
+/** Maps nsh's `platform.os` (and common aliases) to the small set this app branches on. */
+export function normalizeOs(raw: unknown): AppOs {
+  if (typeof raw !== "string") return "unknown";
+  switch (raw.trim().toLowerCase()) {
+    case "windows":
+    case "win32":
+      return "windows";
+    case "macos":
+    case "darwin":
+    case "osx":
+      return "macos";
+    case "linux":
+      return "linux";
+    case "ios":
+    case "ipados":
+      return "ios";
+    case "android":
+      return "android";
+    case "web":
+    case "browser":
+      return "web";
+    default:
+      return "unknown";
+  }
+}
+
+/** The OS this bundle is running on; `"unknown"` if nsh's platform probe is unavailable. */
+export function currentOs(): AppOs {
+  try {
+    return normalizeOs(platform?.os);
+  } catch {
+    return "unknown";
+  }
+}
+
+export function profileFor(os: AppOs): PlatformProfile {
+  return {
+    os,
+    desktop: os === "windows" || os === "macos" || os === "linux",
+    mobile: os === "ios" || os === "android",
+    web: os === "web",
+  };
+}
+
+export function currentProfile(): PlatformProfile {
+  return profileFor(currentOs());
+}
+
+export type SupportLevel = "native" | "partial" | "requires-config" | "unavailable" | "unknown";
+
+export interface CapabilitySupport {
+  level: SupportLevel;
+  /** How the capability is provided, or which nsh / native API is still missing. */
+  detail: string;
+}
+
+export interface FontStacks {
+  sans: string;
+  serif: string;
+  mono: string;
+}
+
+export interface PlatformCapabilities {
+  menu: CapabilitySupport;
+  tray: CapabilitySupport;
+  globalShortcuts: CapabilitySupport;
+  fileDialog: CapabilitySupport;
+  filePicker: CapabilitySupport;
+  mediaControls: CapabilitySupport;
+  backgroundPlayback: CapabilitySupport;
+  notifications: CapabilitySupport;
+  deepLinks: CapabilitySupport;
+  safeArea: CapabilitySupport;
+}
+
+export const APP_LINK_SCHEME = "myt";
+
+const OK = (detail: string): CapabilitySupport => ({ level: "native", detail });
+const PARTIAL = (detail: string): CapabilitySupport => ({ level: "partial", detail });
+const NEEDS_CONFIG = (detail: string): CapabilitySupport => ({ level: "requires-config", detail });
+const NONE = (detail: string): CapabilitySupport => ({ level: "unavailable", detail });
+
+/**
+ * What nsh 0.12 provides on each OS for the platform features MyTranscript relies on. The details
+ * are the contract documented in `docs/nsh-rewrite/packaging.md`; when nsh adds an API the
+ * entries here and the gaps list are what to update.
+ */
+export function capabilitiesFor(os: AppOs): PlatformCapabilities {
+  switch (os) {
+    case "windows":
+      return {
+        menu: OK("nsh/desktop Menu.setApplicationMenu：每个普通窗口的原生菜单栏（隐藏标题栏/全屏时不显示）"),
+        tray: OK("Windows 通知区域托盘图标（Tray）"),
+        globalShortcuts: OK("GlobalShortcut.register 原生全局快捷键"),
+        fileDialog: OK("FileDialog 原生打开/保存对话框"),
+        filePicker: OK("Picker.pickFiles（桌面即文件打开对话框）"),
+        mediaControls: OK("nsh MediaSession → SMTC 系统媒体控件与耳机媒体键"),
+        backgroundPlayback: OK("桌面进程在窗口隐藏/最小化后继续播放；托盘隐藏保活"),
+        notifications: OK("nsh Notifications（系统通知中心）"),
+        deepLinks: NEEDS_CONFIG("nsh UrlScheme：nsh.json \"schemes\" 声明 myt，经 App.tsx onDeepLink 路由"),
+        safeArea: OK("桌面无系统安全区；env(safe-area-inset-*) 为 0"),
+      };
+    case "macos":
+      return {
+        menu: OK("nsh/desktop Menu：系统菜单栏与 Dock 菜单"),
+        tray: OK("菜单栏状态图标（Tray）与文字标题"),
+        globalShortcuts: OK("GlobalShortcut.register 原生全局快捷键"),
+        fileDialog: OK("FileDialog 原生打开/保存对话框"),
+        filePicker: OK("Picker.pickFiles（桌面即文件打开对话框）"),
+        mediaControls: OK("nsh MediaSession → Now Playing / 控制中心"),
+        backgroundPlayback: OK("桌面进程继续播放；菜单栏托盘保持应用存活"),
+        notifications: PARTIAL("nsh Notifications：未签名 .app 返回 unavailable；需签名 bundle"),
+        deepLinks: NEEDS_CONFIG("nsh UrlScheme：nsh.json \"schemes\" 声明 myt，由系统按 CFBundleURLTypes 交给应用"),
+        safeArea: OK("桌面无系统安全区；env(safe-area-inset-*) 为 0"),
+      };
+    case "linux":
+      return {
+        menu: PARTIAL("nsh 0.12 的 GTK 后端不显示应用菜单栏（快捷键仍生效）；导航由应用自绘侧栏/底栏承担，GTK 应用内菜单是 nsh API 缺口"),
+        tray: PARTIAL("StatusNotifierItem；GNOME 需安装 AppIndicator 扩展才显示"),
+        globalShortcuts: PARTIAL("经 xdg-desktop-portal GlobalShortcuts，需要桌面确认；Hyprland 需在配置中绑定"),
+        fileDialog: OK("FileDialog 原生 GTK 打开/保存对话框"),
+        filePicker: OK("Picker.pickFiles（桌面即文件打开对话框）"),
+        mediaControls: OK("nsh MediaSession → MPRIS"),
+        backgroundPlayback: PARTIAL("桌面进程继续播放；托盘可用性取决于桌面环境（见 tray）"),
+        notifications: OK("nsh Notifications（取决于桌面通知服务）"),
+        deepLinks: NEEDS_CONFIG("nsh UrlScheme：nsh.json \"schemes\" 声明 myt，桌面文件注册 myt:// 处理器"),
+        safeArea: OK("桌面无系统安全区；env(safe-area-inset-*) 为 0"),
+      };
+    case "ios":
+      return {
+        menu: OK("iPadOS 主菜单或按住 Command 的硬件键盘快捷键（nsh/desktop Menu）"),
+        tray: NONE("iOS 无托盘/状态栏图标"),
+        globalShortcuts: NONE("iOS 无全局快捷键"),
+        fileDialog: NONE("FileDialog 仅桌面；读取走 Picker.pickFiles，保存走剪贴板/分享回退"),
+        filePicker: OK("Picker.pickFiles → 系统文稿选择器"),
+        mediaControls: OK("nsh MediaSession → 锁屏/控制中心 Now Playing"),
+        backgroundPlayback: NEEDS_CONFIG("需 Info.plist UIBackgroundModes=audio（nsh.json ios.infoPlist 写入）并依赖 nsh 音频后端配置 AVAudioSession playback；真机后台播放未在本机验证"),
+        notifications: OK("nsh Notifications；首次播放时请求授权"),
+        deepLinks: NEEDS_CONFIG("nsh UrlScheme：nsh.json \"schemes\" 声明 myt，系统按 CFBundleURLTypes 投递"),
+        safeArea: OK("env(safe-area-inset-*) 已应用于根容器"),
+      };
+    case "android":
+      return {
+        menu: NONE("Android 无应用菜单；使用底栏与页面内控件"),
+        tray: NONE("Android 无托盘；由前台服务通知承担常驻入口"),
+        globalShortcuts: NONE("Android 无全局快捷键"),
+        fileDialog: NONE("FileDialog 仅桌面；读取走原生宿主 HostPickerActivity/Picker，保存走分享/剪贴板"),
+        filePicker: OK("原生宿主 HostPickerActivity（文本/base64）→ 回退 Picker.pickFiles 文稿选择器"),
+        mediaControls: OK("原生宿主 PlaybackService：MediaSession + 通知栏播控 + 耳机键 + 桌面小组件"),
+        backgroundPlayback: OK("Kotlin 宿主 PlaybackService 前台服务（mediaPlayback）保活并发布媒体会话"),
+        notifications: OK("原生宿主 POST_NOTIFICATIONS 权限请求（android.ts）；无宿主构建回退 nsh Notifications"),
+        deepLinks: OK("原生宿主 DeepLinkActivity（myt:// intent-filter）；nsh UrlScheme 同时监听"),
+        safeArea: OK("env(safe-area-inset-*) 已应用于根容器；宿主提供 insets 状态"),
+      };
+    case "web":
+      return {
+        menu: NONE("Web 无原生菜单；使用页面内控件与浏览器菜单"),
+        tray: NONE("Web 无托盘"),
+        globalShortcuts: NONE("Web 无全局快捷键"),
+        fileDialog: NONE("FileDialog 仅桌面；读取走 Picker.pickFiles（file input），保存走下载/剪贴板回退"),
+        filePicker: OK("Picker.pickFiles → <input type=file>"),
+        mediaControls: OK("nsh MediaSession → navigator.mediaSession（浏览器支持时）"),
+        backgroundPlayback: PARTIAL("后台标签页是否继续播放由浏览器策略决定；关闭页面即停止"),
+        notifications: PARTIAL("Web Notifications 需用户手势触发授权"),
+        deepLinks: PARTIAL("无自定义 scheme；仅页面 URL/查询参数"),
+        safeArea: OK("CSS env(safe-area-inset-*) 在 iOS Safari 等浏览器生效"),
+      };
+    default:
+      return {
+        menu: { level: "unknown", detail: "未知运行时；nsh/desktop 可用时按桌面处理" },
+        tray: { level: "unknown", detail: "未知运行时" },
+        globalShortcuts: { level: "unknown", detail: "未知运行时" },
+        fileDialog: { level: "unknown", detail: "未知运行时" },
+        filePicker: { level: "unknown", detail: "未知运行时" },
+        mediaControls: { level: "unknown", detail: "未知运行时" },
+        backgroundPlayback: { level: "unknown", detail: "未知运行时" },
+        notifications: { level: "unknown", detail: "未知运行时" },
+        deepLinks: { level: "unknown", detail: "未知运行时" },
+        safeArea: { level: "unknown", detail: "未知运行时" },
+      };
+  }
+}
+
+export function capabilitiesForCurrentOs(): PlatformCapabilities {
+  return capabilitiesFor(currentOs());
+}
+
+/**
+ * System font stacks per OS. The theme's typography uses these as fallbacks behind custom theme
+ * fonts (registered via registerFont), so CJK text picks a font the OS actually ships.
+ */
+export function fontStacksFor(os: AppOs): FontStacks {
+  switch (os) {
+    case "windows":
+      return {
+        sans: "'Segoe UI', 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif",
+        serif: "Georgia, 'Songti SC', 'SimSun', 'Noto Serif SC', serif",
+        mono: "Consolas, 'Cascadia Mono', 'SFMono-Regular', monospace",
+      };
+    case "macos":
+    case "ios":
+      return {
+        sans: "'PingFang SC', 'Helvetica Neue', 'Hiragino Sans GB', 'Noto Sans SC', sans-serif",
+        serif: "Georgia, 'Songti SC', 'STSong', 'Noto Serif SC', serif",
+        mono: "'SFMono-Regular', Menlo, 'PingFang SC', monospace",
+      };
+    case "linux":
+      return {
+        sans: "'Noto Sans SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', 'DejaVu Sans', sans-serif",
+        serif: "'Noto Serif SC', 'Noto Serif CJK SC', 'Source Han Serif SC', Georgia, serif",
+        mono: "'DejaVu Sans Mono', 'Noto Sans Mono', 'Liberation Mono', monospace",
+      };
+    case "android":
+      return {
+        sans: "Roboto, 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif",
+        serif: "'Noto Serif CJK SC', 'Noto Serif', Georgia, serif",
+        mono: "'Roboto Mono', 'Droid Sans Mono', monospace",
+      };
+    case "web":
+      return {
+        sans: "'Segoe UI', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif",
+        serif: "Georgia, 'Songti SC', 'Noto Serif SC', serif",
+        mono: "'SFMono-Regular', Consolas, 'Cascadia Mono', 'DejaVu Sans Mono', monospace",
+      };
+    default:
+      return {
+        sans: "'Segoe UI', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif",
+        serif: "Georgia, 'Songti SC', 'Noto Serif SC', serif",
+        mono: "Consolas, 'Cascadia Mono', 'SFMono-Regular', monospace",
+      };
+  }
+}
+
+export type NotificationPlan = "android-host" | "system-prompt" | "browser-prompt" | "skip-desktop";
+
+/** How (and whether) to ask for notification permission on each OS for playback controls. */
+export function notificationPlanFor(os: AppOs, androidHost: boolean): NotificationPlan {
+  if (os === "android") return androidHost ? "android-host" : "system-prompt";
+  if (os === "ios") return "system-prompt";
+  if (os === "web") return "browser-prompt";
+  return "skip-desktop";
+}
+
+export type NotificationPermissionState = "granted" | "denied" | "prompt" | "unavailable" | "skipped";
+
+export function normalizePermissionState(raw: unknown): NotificationPermissionState {
+  return raw === "granted" || raw === "denied" || raw === "prompt" ? raw : "unavailable";
+}
+
+export interface SystemNotificationBridge {
+  permission(): Promise<string>;
+  request(): Promise<string>;
+}
+
+/** nsh's own Notifications module, used where the Android native host is not the owner. */
+export function systemNotificationBridge(): SystemNotificationBridge {
+  return {
+    permission: () => Notifications.permission(),
+    request: () => Notifications.requestPermission(),
+  };
+}
+
+/**
+ * Asks for notification permission once when playback starts, on the OSes where the system
+ * requires it (iOS, Android without the native host, web). Desktops skip the prompt and the
+ * Android native host keeps its own path in `android.ts`.
+ */
+export async function requestNotificationPermissionFor(
+  os: AppOs,
+  androidHost: boolean,
+  bridge: SystemNotificationBridge,
+): Promise<NotificationPermissionState> {
+  const plan = notificationPlanFor(os, androidHost);
+  if (plan !== "system-prompt" && plan !== "browser-prompt") return "skipped";
+  try {
+    const before = normalizePermissionState(await bridge.permission());
+    if (before === "granted" || before === "denied" || before === "unavailable") return before;
+    return normalizePermissionState(await bridge.request());
+  } catch {
+    return "unavailable";
+  }
+}
