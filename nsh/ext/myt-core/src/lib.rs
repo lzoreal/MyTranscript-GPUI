@@ -4,6 +4,18 @@
 
 use nsh_core::prelude::*;
 
+mod color;
+mod plugin;
+mod radio;
+mod radio_edit;
+mod theme;
+
+use color::Color;
+use plugin::Plugin;
+use radio::Radio;
+use radio_edit::RadioEdit;
+use theme::Theme;
+
 /// 注册给 TSX 的导出集合，导入说明符为 `myt-core`。
 #[native_module("myt-core")]
 fn native(registry: &mut Registry) {
@@ -11,7 +23,12 @@ fn native(registry: &mut Registry) {
         .module::<Hash>()
         .module::<Text>()
         .module::<Format>()
-        .module::<Lyrics>();
+        .module::<Lyrics>()
+        .module::<Color>()
+        .module::<Radio>()
+        .module::<RadioEdit>()
+        .module::<Theme>()
+        .module::<Plugin>();
 }
 
 /// 稳定哈希与文件名工具（FNV-1a 64 位）。
