@@ -607,6 +607,9 @@ test("local import supports .zip / JSON / LX .js and signature policy", async ()
   const jsonBlocked = await importPluginBytes("other2.json", utf8Encode(JSON.stringify({ ...AUDIO_MANIFEST, id: "com.example.json2" })));
   expect(jsonBlocked.ok).toBe(false);
   expect(jsonBlocked.code).toBe("SIGNATURE_REQUIRED");
+  const lxBlocked = await importPluginBytes("blocked-source.js", lxSource);
+  expect(lxBlocked.ok).toBe(false);
+  expect(lxBlocked.code).toBe("SIGNATURE_REQUIRED");
   const zipBlocked = await importPluginBytes("unsigned.zip", zip);
   expect(zipBlocked.ok).toBe(false);
   expect(zipBlocked.message).toContain("未签名");

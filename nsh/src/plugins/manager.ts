@@ -303,6 +303,9 @@ export async function importPluginBytes(fileName: string, bytes: Uint8Array): Pr
       return installPluginRecord(parsed.manifest, { files: encoded, signature, source: "local" });
     }
     if (ext === "js" || ext === "mjs") {
+      if (trust.requireSignature) {
+        return result(false, "当前策略要求导入带签名的 .zip 插件包", { code: "SIGNATURE_REQUIRED" });
+      }
       const built = await buildLxScriptPlugin(bytes, baseName(fileName));
       return installPluginRecord(built.manifest, { files: built.files, signature: { state: "unsigned" }, source: "local" });
     }
