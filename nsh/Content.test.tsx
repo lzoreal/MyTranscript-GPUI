@@ -1,5 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import { RADIO_STATIONS } from "./src/data/radio";
+import { stableHash } from "./src/content/podcast";
 
 const FULL_VERSION_URL = "https://lzoreal.github.io/MyTranscript-GPUI/data/radio-catalog-full-version.json";
 const FULL_URL = "https://lzoreal.github.io/MyTranscript-GPUI/data/radio-catalog-full.json";
@@ -189,4 +190,117 @@ test("v1 persisted state migrates to v2 without losing user data", async () => {
   expect(migrated.favorites).toEqual([favoriteId]);
   expect(migrated.history).toEqual([historyId]);
   expect(app.storage()["myt.nsh.state.v1"]).toBe(v1);
+});
+
+const PODCAST_RSS = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>深夜漫谈 &amp; 科学</title>
+    <description><![CDATA[<p>夜谈节目</p>]]></description>
+    <link>https://show.example/</link>
+    <itunes:image href="https://show.example/cover.jpg" />
+    <item>
+      <title>第 1 期：睡眠</title>
+      <guid isPermaLink="false">ep-001</guid>
+      <pubDate>Wed, 31 Dec 2026 22:00:00 GMT</pubDate>
+      <itunes:duration>1:02:03</itunes:duration>
+      <description><![CDATA[<p>聊聊睡眠</p>]]></description>
+      <enclosure url="https://cdn.example/ep1.mp3" length="123456" type="audio/mpeg" />
+    </item>
+    <item>
+      <title>第 2 期：梦</title>
+      <guid>ep-002</guid>
+      <itunes:duration>45:10</itunes:duration>
+      <enclosure url="https://cdn.example/ep2.mp3" type="audio/mpeg" />
+    </item>
+  </channel>
+</rss>`;
+
+const SECOND_RSS = `<?xml version="1.0"?>
+<rss version="2.0"><channel>
+  <title>第二档</title>
+  <item><title>第二档第一期</title><guid>other-1</guid><enclosure url="https://cdn.example/other.mp3" type="audio/mpeg" /></item>
+</channel></rss>`;
+
+const OPML = `<?xml version="1.0"?>
+<opml version="2.0"><body>
+  <outline text="深夜漫谈" xmlUrl="https://show.example/feed" />
+  <outline text="第二档" xmlUrl="https://show.example/feed2" />
+  <outline text="坏源" xmlUrl="https://show.example/404" />
+</body></opml>`;
+
+test("podcast RSS add, episode playback, OPML URL import, export and persistence", async () => {
+  const app = await open("./App.tsx", {
+    network: {
+      "GET https://show.example/feed": { body: PODCAST_RSS, headers: { "content-type": "application/rss+xml" } },
+      "GET https://show.example/feed2": { body: SECOND_RSS },
+      "GET https://show.example/404": { status: 404 },
+      "GET https://show.example/subs.opml": { body: OPML },
+    },
+  });
+  await app.press("id:nav-library");
+  await app.press("id:library-tab-podcasts");
+  await app.waitFor("text:还没有播客订阅");
+
+  await app.type("id:podcast-feed-url", "https://show.example/feed");
+  await app.press("id:podcast-add-feed");
+  await app.waitFor("text:深夜漫谈 & 科学");
+  await app.waitFor("text:第 1 期：睡眠");
+  expect(app.texts()).toContain("已添加订阅");
+  expect(app.texts()).toContain("播客 1");
+
+  const subId = stableHash("feed:https://show.example/feed", 12);
+  await app.press(`id:podcast-episode-${subId}-${encodeURIComponent("ep-001")}`);
+  await app.waitFor("id:player-toggle");
+  expect(app.texts()).toContain("第 1 期：睡眠");
+  expect(app.audio().some((entry: any) => entry.src === "https://cdn.example/ep1.mp3")).toBe(true);
+  await app.press("id:header-back");
+  await app.waitFor("id:library-tab-podcasts");
+  expect(app.texts()).toContain("深夜漫谈 & 科学");
+
+  await app.type("id:podcast-feed-url", "https://show.example/subs.opml");
+  await app.press("id:podcast-add-feed");
+  await app.waitFor("text:第二档");
+  await app.waitFor("text:已导入 2 · 失败 1");
+  expect(app.texts()).toContain("播客 2");
+
+  await app.press("id:podcast-export-opml");
+  await app.waitFor("text:已复制 OPML");
+  expect(app.clipboard()).toContain('xmlUrl="https://show.example/feed"');
+  expect(app.clipboard()).toContain('xmlUrl="https://show.example/feed2"');
+
+  await app.waitUntil(() => {
+    const raw = app.storage()["myt.nsh.state.v2"];
+    if (!raw) return false;
+    return JSON.parse(raw).podcastSubscriptions?.length === 2;
+  });
+  const saved = JSON.parse(app.storage()["myt.nsh.state.v2"]);
+  expect(saved.schemaVersion).toBe(2);
+  expect(saved.podcastSubscriptions.map((s: any) => s.title).sort()).toEqual(["深夜漫谈 & 科学", "第二档"]);
+
+  const app2 = await open("./App.tsx", {
+    storage: { "myt.nsh.state.v2": app.storage()["myt.nsh.state.v2"] },
+  });
+  await app2.press("id:nav-library");
+  await app2.press("id:library-tab-podcasts");
+  await app2.waitFor("text:深夜漫谈 & 科学");
+  expect(app2.texts()).toContain("第 1 期：睡眠");
+  await app2.press(`id:podcast-remove-${subId}`);
+  await app2.waitUntil(() => !app2.texts().includes("深夜漫谈 & 科学"));
+  expect(app2.texts()).toContain("第二档");
+});
+
+test("podcast rejects invalid URLs and shows network errors", async () => {
+  const app = await open("./App.tsx", {
+    network: {
+      "GET https://show.example/bad": { status: 500 },
+    },
+  });
+  await app.press("id:nav-library");
+  await app.press("id:library-tab-podcasts");
+  await app.press("id:podcast-add-feed");
+  await app.waitFor("text:请输入有效的 RSS 地址");
+  await app.type("id:podcast-feed-url", "https://show.example/bad");
+  await app.press("id:podcast-add-feed");
+  await app.waitFor("text:HTTP 500");
 });

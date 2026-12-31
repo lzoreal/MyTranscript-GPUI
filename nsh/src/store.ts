@@ -28,6 +28,18 @@ import {
   type RadioSort,
 } from "./content/radio";
 import {
+  fetchPodcastFeed,
+  fetchPodcastSource,
+  findEpisode,
+  normalizeFeedUrl,
+  opmlFromSubscriptions,
+  parseOpml,
+  subscriptionFromFeed,
+  updateSubscriptionFromFeed,
+  type PodcastSubscription,
+  type RssItem,
+} from "./content/podcast";
+import {
   BUILTIN_PLUGINS,
   DEMO_LYRICS,
   DEMO_TRANSCRIPT,
@@ -482,11 +494,234 @@ export function toggleFavorite(id: string): void {
   persistState();
 }
 
+// ---------- Podcasts ----------
+
+export const podcastSubscriptions = signal<PodcastSubscription[]>([]);
+export const podcastLoading = signal<boolean>(false);
+export const podcastError = signal<string | null>(null);
+export const podcastNotice = signal<string | null>(null);
+export const podcastRefreshingId = signal<string | null>(null);
+
+export function reportPodcastError(message: string): void {
+  podcastError.set(message);
+  podcastNotice.set(null);
+}
+
+function errorText(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (err && typeof err === "object" && "message" in err) {
+    const message = String((err as any).message);
+    if (message) return message;
+  }
+  return fallback;
+}
+
+function upsertSubscription(
+  list: PodcastSubscription[],
+  feed: Awaited<ReturnType<typeof fetchPodcastFeed>>["feed"],
+  feedUrl: string,
+  now = Date.now(),
+): { list: PodcastSubscription[]; subscription: PodcastSubscription; added: boolean } {
+  const index = list.findIndex((s) => s.feedUrl === feedUrl);
+  if (index >= 0) {
+    const subscription = updateSubscriptionFromFeed(list[index], feed, now);
+    const next = list.slice();
+    next[index] = subscription;
+    return { list: next, subscription, added: false };
+  }
+  const subscription = subscriptionFromFeed(feed, feedUrl, now);
+  return { list: [subscription, ...list], subscription, added: true };
+}
+
+export async function addPodcastFeedByUrl(rawUrl: string): Promise<PodcastSubscription | null> {
+  const normalized = normalizeFeedUrl(rawUrl);
+  if (!normalized) {
+    podcastError.set("请输入有效的 RSS 地址");
+    return null;
+  }
+  podcastLoading.set(true);
+  podcastError.set(null);
+  podcastNotice.set(null);
+  try {
+    const source = await fetchPodcastSource(normalized);
+    if (source.kind === "opml") {
+      const result = await importPodcastOpmlText(source.xml);
+      return result.subscriptionIds.length > 0
+        ? podcastSubscriptions().find((s) => s.id === result.subscriptionIds[0]) ?? null
+        : null;
+    }
+    const result = upsertSubscription(podcastSubscriptions(), source.feed, source.feedUrl);
+    podcastSubscriptions.set(result.list);
+    podcastNotice.set(result.added ? "已添加订阅" : "已更新订阅");
+    persistState();
+    return result.subscription;
+  } catch (err) {
+    podcastError.set(errorText(err, "订阅失败"));
+    return null;
+  } finally {
+    podcastLoading.set(false);
+  }
+}
+
+export interface OpmlImportResult {
+  total: number;
+  added: number;
+  updated: number;
+  failed: number;
+  subscriptionIds: string[];
+}
+
+export async function importPodcastOpmlText(xml: string): Promise<OpmlImportResult> {
+  podcastError.set(null);
+  podcastNotice.set(null);
+  let feeds;
+  try {
+    feeds = parseOpml(xml);
+  } catch (err) {
+    podcastError.set(errorText(err, "OPML 解析失败"));
+    return { total: 0, added: 0, updated: 0, failed: 0, subscriptionIds: [] };
+  }
+  if (feeds.length === 0) {
+    podcastError.set("OPML 中没有订阅源");
+    return { total: 0, added: 0, updated: 0, failed: 0, subscriptionIds: [] };
+  }
+  podcastLoading.set(true);
+  let list = podcastSubscriptions().slice();
+  let added = 0;
+  let updated = 0;
+  let failed = 0;
+  let lastError = "";
+  const importedIds: string[] = [];
+  try {
+    for (const entry of feeds) {
+      try {
+        const normalized = normalizeFeedUrl(entry.xmlUrl);
+        if (!normalized) throw new Error("订阅地址无效");
+        const { feed, feedUrl } = await fetchPodcastFeed(normalized);
+        const result = upsertSubscription(list, feed, feedUrl);
+        list = result.list;
+        if (!importedIds.includes(result.subscription.id)) importedIds.push(result.subscription.id);
+        if (result.added) added++;
+        else updated++;
+      } catch (err) {
+        failed++;
+        lastError = errorText(err, "订阅失败");
+      }
+    }
+    if (added > 0 || updated > 0) {
+      podcastSubscriptions.set(list);
+      persistState();
+    }
+    if (added === 0 && updated === 0 && failed > 0) podcastError.set(lastError || "OPML 导入失败");
+    else podcastNotice.set(failed > 0 ? `已导入 ${added + updated} · 失败 ${failed}` : `已导入 ${added + updated}`);
+    return { total: feeds.length, added, updated, failed, subscriptionIds: importedIds };
+  } finally {
+    podcastLoading.set(false);
+  }
+}
+
+export async function refreshPodcastSubscription(id: string): Promise<boolean> {
+  const current = podcastSubscriptions().find((s) => s.id === id);
+  if (!current) return false;
+  podcastRefreshingId.set(id);
+  podcastError.set(null);
+  podcastNotice.set(null);
+  try {
+    const { feed } = await fetchPodcastFeed(current.feedUrl);
+    const list = podcastSubscriptions().slice();
+    const index = list.findIndex((s) => s.id === id);
+    if (index >= 0) {
+      list[index] = updateSubscriptionFromFeed(list[index], feed);
+      podcastSubscriptions.set(list);
+      persistState();
+    }
+    podcastNotice.set("订阅已刷新");
+    return true;
+  } catch (err) {
+    podcastError.set(errorText(err, "刷新失败"));
+    return false;
+  } finally {
+    podcastRefreshingId.set(null);
+  }
+}
+
+export function removePodcastSubscription(id: string): void {
+  podcastSubscriptions.update((list) => list.filter((s) => s.id !== id));
+  podcastNotice.set(null);
+  podcastError.set(null);
+  persistState();
+}
+
+export function exportPodcastOpmlText(): string {
+  return opmlFromSubscriptions(podcastSubscriptions());
+}
+
+export async function copyPodcastOpml(): Promise<boolean> {
+  try {
+    const result = await Clipboard.writeText(exportPodcastOpmlText());
+    if (result === "failed") {
+      podcastError.set("复制失败");
+      return false;
+    }
+    podcastError.set(null);
+    podcastNotice.set("已复制 OPML");
+    return true;
+  } catch (err) {
+    podcastError.set(errorText(err, "复制失败"));
+    return false;
+  }
+}
+
+function podcastItemTrack(sub: PodcastSubscription, item: RssItem): Track | null {
+  const source = item.audioUrl || item.videoUrl;
+  if (!source) return null;
+  return {
+    id: `episode:${sub.id}:${item.guid}`,
+    kind: "podcast",
+    podcastId: sub.id,
+    episodeGuid: item.guid,
+    title: item.title,
+    subtitle: sub.title,
+    source,
+    artwork: item.imageUrl || sub.imageUrl || undefined,
+    isLive: false,
+    durationSec: item.durationSec || undefined,
+    tone: stationTone(`podcast:${sub.id}:${item.guid}`),
+  };
+}
+
+export function episodeToTrack(sub: PodcastSubscription, item: RssItem): Track | null {
+  return podcastItemTrack(sub, item);
+}
+
+export function playEpisode(subscriptionId: string, episodeGuid: string, opts: StartOptions = {}): boolean {
+  const found = findEpisode(podcastSubscriptions(), subscriptionId, episodeGuid);
+  if (!found) return false;
+  const { subscription, item } = found;
+  const chosen = podcastItemTrack(subscription, item);
+  if (!chosen) {
+    podcastError.set("该单集没有可播放的音频");
+    return false;
+  }
+  podcastError.set(null);
+  const tracks = subscription.items
+    .map((it) => podcastItemTrack(subscription, it))
+    .filter((t): t is Track => Boolean(t));
+  const index = Math.max(0, tracks.findIndex((t) => t.id === chosen.id));
+  startTrack(chosen, { queue: tracks, index, openPlayer: opts.openPlayer ?? true });
+  return true;
+}
+
 // ---------- Playback ----------
 
 export interface Track {
   id: string;
+  kind?: "radio" | "demo" | "podcast" | "music";
   stationId?: string;
+  podcastId?: string;
+  episodeGuid?: string;
+  providerId?: string;
+  mediaTrackId?: string;
   title: string;
   subtitle: string;
   source: string;
@@ -494,6 +729,7 @@ export interface Track {
   isLive: boolean;
   codec?: string;
   bitrate?: number;
+  durationSec?: number;
   lyrics?: LyricLine[];
   transcript?: TranscriptLine[];
   tone?: string;
@@ -532,6 +768,7 @@ function stationTone(seed: string): string {
 export function stationToTrack(station: RadioStation): Track {
   return {
     id: `station:${station.id}`,
+    kind: "radio",
     stationId: station.id,
     title: station.name,
     subtitle: [station.country || station.countryCode, station.tags].filter(Boolean).join(" · "),
@@ -547,6 +784,7 @@ export function stationToTrack(station: RadioStation): Track {
 export function demoTrack(): Track {
   return {
     id: "demo:night-flight",
+    kind: "demo",
     title: "夜航",
     subtitle: "MyTranscript Studio · 内置试听",
     source: demoAudioUrl,
@@ -896,6 +1134,7 @@ interface PersistedState {
   radioGroup: RadioGroupBy;
   radioCatalogVersion: string;
   radioCatalogCache?: RadioStation[];
+  podcastSubscriptions: PodcastSubscription[];
 }
 
 function snapshot(): PersistedState {
@@ -929,6 +1168,10 @@ function snapshot(): PersistedState {
     radioSort: radioSort(),
     radioGroup: radioGroup(),
     radioCatalogVersion: cacheVersion,
+    podcastSubscriptions: podcastSubscriptions().map((sub) => ({
+      ...sub,
+      items: sub.items.slice(0, 100),
+    })),
   };
   if (cache) state.radioCatalogCache = cache;
   return state;
@@ -1011,6 +1254,53 @@ function applyPersisted(raw: any): void {
   }
   if (Array.isArray(raw.history)) {
     history.set(migrateStationIds(idList(raw.history), stations()).slice(0, 24));
+  }
+  if (Array.isArray(raw.podcastSubscriptions)) {
+    const restored: PodcastSubscription[] = [];
+    for (const sub of raw.podcastSubscriptions) {
+      if (!sub || typeof sub !== "object") continue;
+      const feedUrl = typeof (sub as any).feedUrl === "string" ? (sub as any).feedUrl : "";
+      const id = typeof (sub as any).id === "string" ? (sub as any).id : "";
+      if (!id || !feedUrl) continue;
+      const items: RssItem[] = [];
+      if (Array.isArray((sub as any).items)) {
+        for (const it of (sub as any).items) {
+          if (!it || typeof it !== "object") continue;
+          const guid = typeof it.guid === "string" ? it.guid : "";
+          const title = typeof it.title === "string" ? it.title : "";
+          if (!guid || !title) continue;
+          items.push({
+            guid,
+            title,
+            pubDateMillis: typeof it.pubDateMillis === "number" ? it.pubDateMillis : null,
+            durationSec: typeof it.durationSec === "number" ? it.durationSec : 0,
+            audioUrl: typeof it.audioUrl === "string" ? it.audioUrl : null,
+            videoUrl: typeof it.videoUrl === "string" ? it.videoUrl : null,
+            videoMime: typeof it.videoMime === "string" ? it.videoMime : null,
+            description: typeof it.description === "string" ? it.description : "",
+            link: typeof it.link === "string" ? it.link : "",
+            transcriptUrl: typeof it.transcriptUrl === "string" ? it.transcriptUrl : null,
+            chapters: Array.isArray(it.chapters) ? it.chapters : [],
+            chaptersUrl: typeof it.chaptersUrl === "string" ? it.chaptersUrl : null,
+            imageUrl: typeof it.imageUrl === "string" ? it.imageUrl : "",
+            persons: Array.isArray(it.persons) ? it.persons : [],
+            alternates: Array.isArray(it.alternates) ? it.alternates : [],
+          });
+        }
+      }
+      restored.push({
+        id,
+        title: typeof (sub as any).title === "string" ? (sub as any).title : "未命名播客",
+        feedUrl,
+        htmlUrl: typeof (sub as any).htmlUrl === "string" ? (sub as any).htmlUrl : "",
+        imageUrl: typeof (sub as any).imageUrl === "string" ? (sub as any).imageUrl : "",
+        description: typeof (sub as any).description === "string" ? (sub as any).description : "",
+        link: typeof (sub as any).link === "string" ? (sub as any).link : "",
+        lastFetchedAt: typeof (sub as any).lastFetchedAt === "number" ? (sub as any).lastFetchedAt : 0,
+        items,
+      });
+    }
+    podcastSubscriptions.set(restored);
   }
   if (Array.isArray(raw.plugins)) {
     const restored: InstalledPlugin[] = [];
