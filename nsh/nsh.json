@@ -2,5 +2,25 @@
   "name": "MyTranscript",
   "id": "com.myt.cover.nsh",
   "version": "0.1.1",
-  "build": 2
+  "build": 2,
+  "capabilities": {
+    "network": { "hosts": ["*"] },
+    "webview": { "hosts": ["*"] },
+    "statusBar": true,
+    "clipboard": true,
+    "picker": true,
+    "share": true,
+    "notifications": true,
+    "mediaSession": true,
+    "audio": true,
+    "application": true,
+    "openUrl": { "schemes": ["https", "http", "mailto"] },
+    "host": ["myt.android.*"]
+  },
+  "android": {
+    "libraries": [
+      "android-host/prebuilt/nsh-android-host.aar",
+      "android-host/prebuilt/kotlin-stdlib.jar"
+    ]
+  }
 }
