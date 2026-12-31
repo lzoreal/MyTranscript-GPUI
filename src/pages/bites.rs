@@ -28,6 +28,7 @@ impl AppState {
         if items.is_empty() {
             card = Self::con_empty(
                 p,
+                "waves",
                 "还没有片段。",
                 Some(
                     div()

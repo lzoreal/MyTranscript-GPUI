@@ -484,11 +484,12 @@ impl AppState {
                 card = card.child(
                     div()
                         .my(px(14.))
-                        .child(Self::con_empty(p, empty_text, None, 260., 0.)),
+                        .child(Self::con_empty(p, "download", empty_text, None, 260., 0.)),
                 );
             } else if p.pack.poster() {
                 card = card.child(div().my(px(14.)).child(Self::con_empty(
                     p,
+                    "download",
                     empty_text,
                     Some(cta.into_any_element()),
                     210.,

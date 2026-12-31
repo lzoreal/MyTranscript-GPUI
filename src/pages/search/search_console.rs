@@ -234,6 +234,7 @@ impl AppState {
             body = body.child(
                 div().mt(px(14.)).child(Self::con_empty(
                     p,
+                    "search",
                     "没有匹配结果。",
                     Some(
                         ui::pill_button(self.rt.motion(), p, "去发现页", false)

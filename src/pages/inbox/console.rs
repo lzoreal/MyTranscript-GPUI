@@ -46,6 +46,7 @@ impl AppState {
         if items.is_empty() {
             let empty = Self::con_empty(
                 p,
+                "inbox",
                 "收件箱是空的。",
                 Some(
                     ui::pill_button(self.rt.motion(), p, "去设置", false)
@@ -353,6 +354,7 @@ impl AppState {
         let body = if !has_any_fav {
             Self::con_empty(
                 p,
+                "star",
                 "还没有收藏的单集。",
                 Some(
                     ui::pill_button(self.rt.motion(), p, "去播客库", false)
@@ -366,6 +368,7 @@ impl AppState {
         } else if favs.is_empty() {
             Self::con_empty(
                 p,
+                "search",
                 "没有匹配的收藏单集。",
                 Some(
                     ui::pill_button(self.rt.motion(), p, "清除搜索", false)
@@ -741,6 +744,7 @@ impl AppState {
             recent = if p.pack.island() {
                 recent.child(div().mt(px(14.)).mb(px(14.)).child(Self::con_empty(
                     p,
+                    "note",
                     "还没有笔记。",
                     None,
                     260.,
@@ -749,6 +753,7 @@ impl AppState {
             } else {
                 recent.child(Self::con_empty(
                     p,
+                    "note",
                     "还没有笔记。",
                     Some(
                         ui::pill_button(self.rt.motion(), p, "开始写笔记", false)

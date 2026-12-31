@@ -205,8 +205,25 @@ pub(super) fn sub_title(p: &Palette, title: &str, small: &str) -> Div {
 /// 圆角与描边跟全站卡片使用同一组语义令牌；底色用不透明的 `surface` 代替
 /// `panel @ 40%`——Windows 上「圆角 + 半透明填充」会渲染出对角斜纹带。
 /// `con_empty` / `empty_card` 都走这里，保证所有页的「空」长一样。
+/// 空态图标徽章：静态场景图标放在一小块浅底里。此前用「细圆环 + 中心点」，
+/// 静止时也像加载圈；换成图标后一眼能看出是「这里没有内容」而不是「还在加载」。
+pub(super) fn empty_badge(p: &Palette, icon: &str) -> Div {
+    let square =
+        p.pack == crate::theme::Pack::MinimalMaxi || p.pack == crate::theme::Pack::Surveillance;
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(40.))
+        .mb(px(2.))
+        .rounded(if square { px(6.) } else { px(999.) })
+        .bg(p.accent.opacity(0.11))
+        .child(crate::icons::icon(icon, 18., p.accent.opacity(0.82)))
+}
+
 pub(super) fn poster_empty_state(
     p: &Palette,
+    icon: &str,
     caption: &str,
     action: Option<gpui::AnyElement>,
     mt: f32,
@@ -225,23 +242,7 @@ pub(super) fn poster_empty_state(
         .border_1()
         .border_color(p.surface_line())
         .bg(p.surface())
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(34.))
-                .mb(px(2.))
-                .rounded_full()
-                .border_1()
-                .border_color(p.line)
-                .child(
-                    div()
-                        .size(px(10.))
-                        .rounded_full()
-                        .bg(p.accent.opacity(0.26)),
-                ),
-        )
+        .child(empty_badge(p, icon))
         .child(
             div()
                 .text_size(crate::ui::fs(12.5))
@@ -256,9 +257,9 @@ pub(super) fn poster_empty_state(
     card
 }
 
-pub(super) fn empty_card(p: &Palette, caption: &str) -> Div {
+pub(super) fn empty_card(p: &Palette, icon: &str, caption: &str) -> Div {
     if p.pack.poster() {
-        return poster_empty_state(p, caption, None, 16.);
+        return poster_empty_state(p, icon, caption, None, 16.);
     }
     div()
         .flex()
@@ -272,31 +273,7 @@ pub(super) fn empty_card(p: &Palette, caption: &str) -> Div {
         .border_1()
         .border_dashed()
         .border_color(p.hair())
-        .child(
-            div()
-                .size(px(if p.pack == crate::theme::Pack::MinimalMaxi {
-                    34.
-                } else {
-                    18.
-                }))
-                .rounded_full()
-                .when(p.pack != crate::theme::Pack::MinimalMaxi, |d| {
-                    d.bg(p.wash_strong()).border_1().border_color(p.hair())
-                })
-                .when(p.pack == crate::theme::Pack::MinimalMaxi, |d| {
-                    d.border_1()
-                        .border_color(p.line)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            div()
-                                .size(px(10.))
-                                .rounded_full()
-                                .bg(crate::theme::tokens::fixed_rgba_e10d0099()),
-                        )
-                }),
-        )
+        .child(empty_badge(p, icon))
         .child(
             div()
                 .text_size(crate::ui::fs(12.5))

@@ -50,7 +50,7 @@ impl AppState {
         let body = if self.library.local_files().is_empty() {
             // 真壳 `renderLocal()` → `emptyLine(...)`：空态只有圆点 + 说明，
             // 导入入口固定在页头右上角，不在框里再放一颗重复按钮。
-            let empty = Self::con_empty(p, "还没有本地音频。", None, 140., 0.);
+            let empty = Self::con_empty(p, "folder", "还没有本地音频。", None, 140., 0.);
             if p.pack.poster() {
                 // 真壳 `html[data-theme] .card:has(.empty-line)`：外层卡透明无边框，
                 // 空态本身就是唯一面板，别再套一层卡片形成双框。

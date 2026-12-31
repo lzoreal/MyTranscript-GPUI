@@ -362,6 +362,7 @@ impl AppState {
     /// console 空态：真壳 `.empty-line`（虚线框 + 34px 圆底点 + 12.5/1.8 说明，可带按钮）。
     pub(super) fn con_empty(
         p: &Palette,
+        icon: &str,
         text: &str,
         action: Option<AnyElement>,
         _h: f32,
@@ -371,7 +372,7 @@ impl AppState {
         // margin:14px 0；淡面板底 + 虚线边。_h/_mt 仅保留调用兼容，不再压扁空态框。
         // 海报墙统一走公共空态（与 empty_card 同一实现），不再单独维护一套圆环/边框/底色。
         if p.pack.poster() {
-            return poster_empty_state(p, text, action, 0.);
+            return poster_empty_state(p, icon, text, action, 0.);
         }
         let card = div()
             .flex()
@@ -399,47 +400,14 @@ impl AppState {
             } else {
                 p.r(13.)
             });
-        let mut card = card
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(34.))
-                    .mb(px(2.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(p.line)
-                    .child(if p.pack == crate::theme::Pack::MinimalMaxi {
-                        div()
-                            .size(px(10.))
-                            .rounded_full()
-                            .bg(crate::theme::tokens::fixed_rgba_e10d0099())
-                            .into_any_element()
-                    } else if p.pack.island() {
-                        // 真壳 `.empty-line::before`：中心 accent 26% 实心圆点（半径 5px）。
-                        div()
-                            .size(px(10.))
-                            .rounded_full()
-                            .bg(p.accent.opacity(0.26))
-                            .into_any_element()
-                    } else {
-                        div()
-                            .size(px(12.))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(p.muted.opacity(0.55))
-                            .into_any_element()
-                    }),
-            )
-            .child(
-                div()
-                    .text_size(crate::ui::fs(12.5))
-                    .line_height(crate::ui::fs(22.5))
-                    .text_color(p.muted)
-                    .text_align(gpui::TextAlign::Center)
-                    .child(text.to_string()),
-            );
+        let mut card = card.child(empty_badge(p, icon)).child(
+            div()
+                .text_size(crate::ui::fs(12.5))
+                .line_height(crate::ui::fs(22.5))
+                .text_color(p.muted)
+                .text_align(gpui::TextAlign::Center)
+                .child(text.to_string()),
+        );
         if let Some(a) = action {
             card = card.child(a);
         }

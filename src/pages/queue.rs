@@ -31,7 +31,7 @@ impl AppState {
 
         let mut list = div().flex().flex_col();
         if queue.is_empty() && p.kind != crate::theme::Kind::Console && !p.pack.poster() {
-            list = list.child(empty_card(p, "队列是空的。"));
+            list = list.child(empty_card(p, "queue", "队列是空的。"));
         }
         for (i, ep) in queue.iter().enumerate() {
             let id = ep.id.clone();
@@ -510,6 +510,7 @@ impl AppState {
         let list = if queue.is_empty() {
             div().my(px(14.)).child(Self::con_empty(
                 p,
+                "queue",
                 "队列是空的。",
                 Some(
                     ui::pill_button(self.rt.motion(), p, "去播客库", false)

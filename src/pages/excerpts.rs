@@ -66,7 +66,14 @@ impl AppState {
                         })),
                 );
             }
-            card = Self::con_empty(p, "还没有摘录。", Some(cta.into_any_element()), 210., 14.);
+            card = Self::con_empty(
+                p,
+                "text",
+                "还没有摘录。",
+                Some(cta.into_any_element()),
+                210.,
+                14.,
+            );
         } else {
             for (i, c) in items.iter().enumerate() {
                 let ep = c.ep.clone();

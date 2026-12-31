@@ -42,6 +42,7 @@ impl AppState {
             let empty = if con {
                 Self::con_empty(
                     p,
+                    "bookmark",
                     "还没有书签。",
                     Some(
                         ui::pill_button(self.rt.motion(), p, "去播客库", false)
@@ -53,7 +54,7 @@ impl AppState {
                     20.,
                 )
             } else {
-                empty_card(p, "还没有书签。")
+                empty_card(p, "bookmark", "还没有书签。")
             };
             return div()
                 .flex()

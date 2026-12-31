@@ -267,6 +267,7 @@ impl AppState {
                 if console {
                     Self::con_empty(
                         p,
+                        "history",
                         "还没有收听记录。",
                         Some(
                             ui::pill_button(self.rt.motion(), p, "去播客库", false)
@@ -282,11 +283,12 @@ impl AppState {
                 } else {
                     // 真壳 `renderHistory`：没有任何记录时是「还没有收听记录。」，
                     // 不能误用有历史但筛选无结果的「换个关键词」文案。
-                    Self::con_empty(p, "还没有收听记录。", None, 190., 0.)
+                    Self::con_empty(p, "history", "还没有收听记录。", None, 190., 0.)
                 }
             } else if entries.is_empty() {
                 Self::con_empty(
                     p,
+                    "search",
                     "没有匹配的历史记录。",
                     Some(
                         ui::pill_button(self.rt.motion(), p, "清除搜索", false)

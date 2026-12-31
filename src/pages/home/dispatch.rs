@@ -197,7 +197,7 @@ impl AppState {
 
         let mut continue_col = div().flex().flex_col();
         if cont_eps.is_empty() {
-            continue_col = continue_col.child(empty_card(p, "还没有收听记录。"));
+            continue_col = continue_col.child(empty_card(p, "history", "还没有收听记录。"));
         }
         for ep in cont_eps.iter() {
             let ratio = self.ratio(ep);
@@ -301,6 +301,7 @@ impl AppState {
         if recent_eps.is_empty() {
             recent_col = recent_col.child(empty_card(
                 p,
+                "headphones",
                 if subscribed.is_empty() {
                     "订阅节目后，新单集会出现在这里。"
                 } else {
@@ -753,7 +754,7 @@ impl AppState {
             .mb(px(22.))
             .child(cont_title)
             .when(cont.is_none(), |d| {
-                d.child(empty_card(p, "还没有收听记录。"))
+                d.child(empty_card(p, "history", "还没有收听记录。"))
             })
             .when(cont.is_some(), |d| d.child(cont.unwrap()));
 
@@ -865,7 +866,7 @@ impl AppState {
             );
         }
         if episodes.is_empty() {
-            recent = recent.child(empty_card(p, "还没有单集。"));
+            recent = recent.child(empty_card(p, "headphones", "还没有单集。"));
         }
 
         // —— 推荐播客：方卡网格 ——

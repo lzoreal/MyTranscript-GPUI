@@ -205,7 +205,7 @@ impl AppState {
                     .child(div().mt(px(10.)).child(ui::meter(p, ratio, 2.))),
             );
         } else {
-            lead = lead.child(empty_card(p, "还没有收听记录。"));
+            lead = lead.child(empty_card(p, "history", "还没有收听记录。"));
         }
 
         // 中栏：最近更新（纯文字条目）
