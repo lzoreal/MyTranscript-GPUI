@@ -36,7 +36,7 @@ import {
 } from "../store";
 import type { Track } from "../store";
 import { activeLyricIndex } from "../content/lrc";
-import type { LyricLine } from "../data/content";
+import type { LyricLine, TranscriptLine } from "../data/content";
 import { alpha } from "../theme/color";
 import { recipeTokens } from "../theme/runtime";
 import type { ResolvedTheme } from "../theme/types";
@@ -471,19 +471,77 @@ function LyricsView(props: { r: ResolvedTheme; t: Track }) {
   };
 }
 
-function TranscriptView(props: { r: ResolvedTheme; t: Track }) {
+function TranscriptRow(props: { r: ResolvedTheme; line: TranscriptLine; index: number; demoExcerpt: boolean; active: () => number }) {
   return () => {
     const r = props.r;
     const p = r.palette;
+    const line = props.line;
+    const i = props.index;
+    const isActive = props.active() === i;
+    return (
+      <View
+        role="button"
+        accessibilityLabel={`跳到转写 ${formatTime(line.time)}`}
+        testID={`transcript-line-${i}`}
+        onPress={() => seekTo(line.time)}
+        style={{
+          flexDirection: "row",
+          gap: 10,
+          padding: 10,
+          borderRadius: Math.min(14, r.radius + 2),
+          backgroundColor: isActive ? alpha(p.accent, 0.12) : "transparent",
+        }}
+      >
+        <Txt size={12} font="mono" tone={isActive ? "accent" : "dim"} style={{ width: 38, paddingTop: 2 }}>
+          {formatTime(line.time)}
+        </Txt>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Txt size={12.5} weight={600} color={isActive ? p.accent : p.muted}>{line.speaker}</Txt>
+          <Txt
+            testID={isActive ? "transcript-active" : undefined}
+            size={15}
+            leading={23}
+            font="body"
+            tone={isActive ? "ink" : "soft"}
+          >
+            {line.text}
+          </Txt>
+        </View>
+        {props.demoExcerpt ? (
+          <View
+            role="button"
+            accessibilityLabel="摘录这一句"
+            testID={`transcript-excerpt-${i}`}
+            onPress={() => captureLineExcerpt(i)}
+            style={{ alignSelf: "flex-start", height: 26, paddingHorizontal: 10, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center" }}
+          >
+            <Txt size={11.5} weight={600} tone="muted">摘录</Txt>
+          </View>
+        ) : null}
+      </View>
+    );
+  };
+}
+
+function TranscriptView(props: { r: ResolvedTheme; t: Track }) {
+  // Only the active cue index follows the playback tick; rows re-render when it changes.
+  const activeCue = computed(() => {
     const lines = props.t.transcript ?? [];
+    if (lines.length === 0) return -1;
     const current = playback().current;
     let active = 0;
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].time <= current + 0.05) active = i;
     }
+    return active;
+  });
+  return () => {
+    const r = props.r;
+    const lines = props.t.transcript ?? [];
     if (lines.length === 0) {
       return <Txt size={13.5} tone="muted">暂无转写</Txt>;
     }
+    const demoExcerpt = props.t.id === "demo:night-flight";
     return (
       <View style={{ gap: 6 }}>
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", paddingBottom: 4 }}>
@@ -492,52 +550,9 @@ function TranscriptView(props: { r: ResolvedTheme; t: Track }) {
           <Chip label="转写导出" testID="transcript-open-transcript" onPress={() => openScreen("transcript")} />
           <Chip label="分享卡片" testID="transcript-open-share" onPress={() => openScreen("share")} />
         </View>
-        {lines.map((line, i) => {
-          const isActive = i === active;
-          return (
-            <View
-           
-              role="button"
-              accessibilityLabel={`跳到转写 ${formatTime(line.time)}`}
-              testID={`transcript-line-${i}`}
-              onPress={() => seekTo(line.time)}
-              style={{
-                flexDirection: "row",
-                gap: 10,
-                padding: 10,
-                borderRadius: Math.min(14, r.radius + 2),
-                backgroundColor: isActive ? alpha(p.accent, 0.12) : "transparent",
-              }}
-            >
-              <Txt size={12} font="mono" tone={isActive ? "accent" : "dim"} style={{ width: 38, paddingTop: 2 }}>
-                {formatTime(line.time)}
-              </Txt>
-              <View style={{ flex: 1, gap: 3 }}>
-                <Txt size={12.5} weight={600} color={isActive ? p.accent : p.muted}>{line.speaker}</Txt>
-                <Txt
-                  testID={isActive ? "transcript-active" : undefined}
-                  size={15}
-                  leading={23}
-                  font="body"
-                  tone={isActive ? "ink" : "soft"}
-                >
-                  {line.text}
-                </Txt>
-              </View>
-              {props.t.id === "demo:night-flight" ? (
-                <View
-                  role="button"
-                  accessibilityLabel="摘录这一句"
-                  testID={`transcript-excerpt-${i}`}
-                  onPress={() => captureLineExcerpt(i)}
-                  style={{ alignSelf: "flex-start", height: 26, paddingHorizontal: 10, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center" }}
-                >
-                  <Txt size={11.5} weight={600} tone="muted">摘录</Txt>
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
+        {lines.map((line, i) => (
+          <TranscriptRow r={r} line={line} index={i} demoExcerpt={demoExcerpt} active={activeCue} />
+        ))}
       </View>
     );
   };
