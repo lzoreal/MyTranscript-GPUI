@@ -7,12 +7,15 @@ import {
   Storage,
   appInfo,
   colorScheme,
+  registerFont,
   setColorScheme,
   setFontScale,
   setTheme,
   signal,
   computed,
 } from "nsh";
+import { FileDialog } from "nsh/desktop";
+import { writeFile } from "fs/promises";
 import demoAudioUrl from "../assets/night-flight.mp3";
 import { RADIO_STATIONS, type RadioStation } from "./data/radio";
 import {
@@ -33,8 +36,27 @@ import {
   toNshTheme,
   validateThemeSpec,
 } from "./theme/runtime";
+import {
+  base64Decode,
+  restoreStoredAsset,
+  storedAssetUrl,
+  type ThemeAssetMap,
+} from "./theme/assets";
+import { buildThemePackage, parseThemeFile, parseThemeText, serializeThemeJson } from "./theme/package";
+import {
+  clearGalleryActionError,
+  clearRemoteLyric,
+  clearRemotePlayer,
+  downloadGalleryTheme,
+  failGalleryTheme,
+  galleryState,
+  useRemoteLyric,
+  useRemotePlayer,
+  type GalleryItem,
+} from "./repos/gallery";
 import type {
   A11ySettings,
+  PlayerStyle,
   ResolvedTheme,
   ThemeMode,
   ThemeSpec,
@@ -91,6 +113,10 @@ export const playerStyleSlot = signal<string | null>(null);
 export const lyricStyleSlot = signal<string | null>(null);
 export const appearance = signal<Appearance>("system");
 export const a11y = signal<A11ySettings>({ ...DEFAULT_A11Y });
+/** Persisted per-theme asset bytes (base64), keyed themeId -> assetId -> stored asset. */
+export const themeAssets = signal<Record<string, ThemeAssetMap>>({});
+/** Registered font asset families, keyed `${themeId}:${assetId}`. */
+export const registeredFonts = signal<Record<string, string>>({});
 
 export function allThemes(): ThemeSpec[] {
   return themeSpecs();
@@ -112,15 +138,36 @@ export const effectiveMode = computed<ThemeMode>(() => {
   return colorScheme() === "dark" ? "dark" : "light";
 });
 
+function remotePlayerSlotSpec(): ThemeSpec | null {
+  const preset = galleryState().playerPreset;
+  if (!preset) return null;
+  return {
+    schema: 2,
+    id: "remote-player",
+    name: preset.name,
+    player_style: preset.style as PlayerStyle,
+  };
+}
+
 export const resolvedTheme = computed<ResolvedTheme>(() => {
   const base = activeTheme();
-  const pSlot = findTheme(playerStyleSlot());
-  const lSlot = findTheme(lyricStyleSlot());
+  const remotePlayer = galleryState().playerPreset;
+  const remoteLyric = galleryState().lyricPreset;
+  const pSlot = playerStyleSlot() ? findTheme(playerStyleSlot()) : null;
+  const lSlot = lyricStyleSlot() ? findTheme(lyricStyleSlot()) : null;
+  const remoteP = !pSlot && remotePlayer ? remotePlayerSlotSpec() : null;
+  const remoteL = !lSlot && remoteLyric && remoteLyric.style
+    ? ({ schema: 2, id: "remote-lyric", name: remoteLyric.name, lyric_style: remoteLyric.style } as ThemeSpec)
+    : null;
+  const assets = themeAssets();
+  const fonts = registeredFonts();
   return resolveTheme(base, {
     mode: effectiveMode(),
     a11y: a11y(),
-    playerSlot: pSlot && themeHasPlayerStyle(pSlot) ? pSlot : null,
-    lyricSlot: lSlot && themeHasLyricStyle(lSlot) ? lSlot : null,
+    playerSlot: pSlot && themeHasPlayerStyle(pSlot) ? pSlot : remoteP,
+    lyricSlot: lSlot && themeHasLyricStyle(lSlot) ? lSlot : remoteL,
+    assetUrl: (themeId, assetId) => storedAssetUrl(assets[themeId]?.[assetId]),
+    fontFamily: (themeId, assetId) => fonts[`${themeId}:${assetId}`] ?? null,
   });
 });
 
@@ -149,21 +196,58 @@ export function setActiveTheme(id: string): void {
   persistState();
 }
 
-export function importThemeJson(text: string): { ok: boolean; message: string } {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    return { ok: false, message: "主题 JSON 解析失败" };
+async function registerThemeFonts(spec: ThemeSpec, assets: ThemeAssetMap): Promise<void> {
+  const fontDecls = (spec.assets ?? []).filter((a) => a.kind === "font");
+  if (fontDecls.length === 0) return;
+  const nextFonts: Record<string, string> = { ...registeredFonts() };
+  let changed = false;
+  for (const decl of fontDecls) {
+    const stored = assets[decl.id];
+    if (!stored) continue;
+    try {
+      const bytes = base64Decode(stored.data);
+      const res = await registerFont(bytes);
+      if (res && res.family) {
+        nextFonts[`${spec.id}:${decl.id}`] = res.family;
+        changed = true;
+      }
+    } catch {
+      /* unreadable font: runtime falls back to typography stack */
+    }
   }
-  const result = validateThemeSpec(raw);
-  if (!result.ok || !result.spec) {
-    return { ok: false, message: result.errors[0] ?? "主题校验失败" };
+  if (changed) registeredFonts.set(nextFonts);
+}
+
+function dropThemeFonts(id: string): void {
+  const cur = registeredFonts();
+  const next: Record<string, string> = {};
+  let changed = false;
+  for (const [key, family] of Object.entries(cur)) {
+    if (key.startsWith(`${id}:`)) {
+      changed = true;
+      continue;
+    }
+    next[key] = family;
   }
-  const spec = result.spec;
+  if (changed) registeredFonts.set(next);
+}
+
+export interface ThemeImportOutcome {
+  ok: boolean;
+  message: string;
+  warnings?: string[];
+}
+
+/** Installs a validated theme spec + its verified assets into the local library. */
+async function installThemeSpec(
+  spec: ThemeSpec,
+  assets: ThemeAssetMap,
+  opts: { activate?: boolean } = {},
+): Promise<ThemeImportOutcome> {
   const existing = findTheme(spec.id);
+  const isBuiltin = BUILTIN_THEMES.some((b) => b.id === spec.id);
   if (existing) {
-    if (existing.id === spec.id && (existing.readonly || BUILTIN_THEMES.some((b) => b.id === spec.id))) {
+    if (isBuiltin || existing.readonly) {
       return { ok: false, message: "只读主题不可覆盖" };
     }
     const next = themeSpecs().map((t) => (t.id === spec.id ? spec : t));
@@ -173,22 +257,81 @@ export function importThemeJson(text: string): { ok: boolean; message: string } 
     themeSpecs.update((list) => [...list, spec]);
     customThemes.update((list) => [...list, spec]);
   }
+  const nextAssets = { ...themeAssets() };
+  if (Object.keys(assets).length > 0) nextAssets[spec.id] = assets;
+  else delete nextAssets[spec.id];
+  themeAssets.set(nextAssets);
+  await registerThemeFonts(spec, assets);
   // A replaced theme may have dropped its v2 style objects: clear stale slots.
   if (playerStyleSlot() === spec.id && !themeHasPlayerStyle(spec)) playerStyleSlot.set(null);
   if (lyricStyleSlot() === spec.id && !themeHasLyricStyle(spec)) lyricStyleSlot.set(null);
+  if (opts.activate) activeThemeId.set(spec.id);
   persistState();
   return { ok: true, message: `已导入「${spec.name}」` };
+}
+
+/** Imports a theme from raw file bytes (theme.json or theme package ZIP). */
+export async function importThemeBytes(
+  bytes: Uint8Array,
+  opts: { activate?: boolean } = {},
+): Promise<ThemeImportOutcome> {
+  const parsed = parseThemeFile(bytes);
+  if (!parsed.ok) return { ok: false, message: parsed.error, warnings: parsed.warnings };
+  const out = await installThemeSpec(parsed.spec, parsed.assets, opts);
+  return out.ok ? { ...out, warnings: parsed.warnings } : out;
+}
+
+/** Imports a theme pasted/typed as JSON text. */
+export async function importThemeText(text: string): Promise<ThemeImportOutcome> {
+  const parsed = parseThemeText(text);
+  if (!parsed.ok) return { ok: false, message: parsed.error, warnings: parsed.warnings };
+  const out = await installThemeSpec(parsed.spec, parsed.assets);
+  return out.ok ? { ...out, warnings: parsed.warnings } : out;
+}
+
+/** Back-compat alias for callers that hand in JSON text. */
+export function importThemeJson(text: string): Promise<ThemeImportOutcome> {
+  return importThemeText(text);
 }
 
 export async function exportThemeJson(id: string): Promise<boolean> {
   const spec = findTheme(id);
   if (!spec) return false;
   try {
-    await Clipboard.writeText(JSON.stringify(spec, null, 2));
+    await Clipboard.writeText(serializeThemeJson(spec));
     showToast(`已复制「${spec.name}」JSON`);
     return true;
   } catch {
     showToast("复制失败");
+    return false;
+  }
+}
+
+/** Exports a theme package ZIP (theme.json + assets) through the desktop save dialog. */
+export async function exportThemePackage(id: string): Promise<boolean> {
+  const spec = findTheme(id);
+  if (!spec) {
+    showToast("主题不存在");
+    return false;
+  }
+  const built = buildThemePackage(spec, themeAssets()[id] ?? {});
+  if (!built.ok) {
+    showToast(built.error);
+    return false;
+  }
+  try {
+    const path = await FileDialog.saveFile({
+      fileName: `${spec.id}.myt-theme.zip`,
+      filters: [{ name: "主题包", extensions: ["zip"] }],
+      title: "导出主题包",
+      buttonLabel: "导出",
+    });
+    if (!path) return false;
+    await writeFile(path, built.bytes);
+    showToast(`已导出「${spec.name}」主题包`);
+    return true;
+  } catch {
+    showToast("无法保存主题包");
     return false;
   }
 }
@@ -200,6 +343,12 @@ export function removeCustomTheme(id: string): { ok: boolean; message: string } 
   if (spec.readonly) return { ok: false, message: "只读主题不可移除" };
   themeSpecs.update((list) => list.filter((t) => t.id !== id));
   customThemes.update((list) => list.filter((t) => t.id !== id));
+  if (themeAssets()[id]) {
+    const next = { ...themeAssets() };
+    delete next[id];
+    themeAssets.set(next);
+  }
+  dropThemeFonts(id);
   if (activeThemeId() === id) activeThemeId.set(DEFAULT_THEME_ID);
   if (playerStyleSlot() === id) playerStyleSlot.set(null);
   if (lyricStyleSlot() === id) lyricStyleSlot.set(null);
@@ -212,6 +361,7 @@ export function setPlayerStyleSlot(id: string | null): void {
     const spec = findTheme(id);
     if (!spec || !themeHasPlayerStyle(spec)) return;
   }
+  clearRemotePlayer();
   playerStyleSlot.set(id);
   persistState();
 }
@@ -221,8 +371,58 @@ export function setLyricStyleSlot(id: string | null): void {
     const spec = findTheme(id);
     if (!spec || !themeHasLyricStyle(spec)) return;
   }
+  clearRemoteLyric();
   lyricStyleSlot.set(id);
   persistState();
+}
+
+/** Selects a remote player style card (downloads + verifies + installs), clearing the theme slot. */
+export async function selectRemotePlayer(item: GalleryItem): Promise<void> {
+  if (playerStyleSlot() !== null) {
+    playerStyleSlot.set(null);
+    persistState();
+  }
+  await useRemotePlayer(item);
+  if (galleryState().playerPreset) {
+    playerStyleSlot.set(null);
+    persistState();
+  }
+}
+
+export async function selectRemoteLyric(item: GalleryItem): Promise<void> {
+  if (lyricStyleSlot() !== null) {
+    lyricStyleSlot.set(null);
+    persistState();
+  }
+  await useRemoteLyric(item);
+  if (galleryState().lyricPreset) {
+    lyricStyleSlot.set(null);
+    persistState();
+  }
+}
+
+/** Downloads and imports/activates a theme card from the gallery. */
+export async function activateGalleryTheme(item: GalleryItem): Promise<ThemeImportOutcome> {
+  const existing = findTheme(item.id);
+  if (existing) {
+    if (existing.readonly || BUILTIN_THEMES.some((b) => b.id === item.id)) {
+      return { ok: false, message: "只读主题不可覆盖" };
+    }
+    setActiveTheme(item.id);
+    clearGalleryActionError("theme");
+    showToast(`已启用「${existing.name}」`);
+    return { ok: true, message: `已启用「${existing.name}」` };
+  }
+  const dl = await downloadGalleryTheme(item);
+  if (!dl.ok) return { ok: false, message: dl.error };
+  const res = await importThemeBytes(dl.bytes, { activate: true });
+  if (!res.ok) {
+    failGalleryTheme(res.message);
+    return res;
+  }
+  clearGalleryActionError("theme");
+  showToast(res.message);
+  return res;
 }
 
 export function setAppearance(choice: Appearance): void {
@@ -244,6 +444,8 @@ export function resetAppearance(): void {
   a11y.set({ ...DEFAULT_A11Y });
   playerStyleSlot.set(null);
   lyricStyleSlot.set(null);
+  clearRemotePlayer();
+  clearRemoteLyric();
   persistState();
   showToast("已重置外观");
 }
@@ -751,6 +953,7 @@ export function playFromQueue(index: number): void {
 // ---------- Persistence ----------
 
 const STATE_KEY = "myt.nsh.state.v1";
+const THEME_ASSETS_KEY = "myt.nsh.theme-assets.v1";
 
 interface PersistedState {
   appearance: Appearance;
@@ -788,10 +991,29 @@ function persistState(): void {
   persistTimer = setTimeout(() => {
     persistTimer = undefined;
     const text = JSON.stringify(snapshot());
+    const assetsText = JSON.stringify(themeAssets());
     void Storage.setItem(STATE_KEY, text).catch(() => {
       /* storage unavailable: keep in-memory */
     });
+    void Storage.setItem(THEME_ASSETS_KEY, assetsText).catch(() => {
+      /* storage unavailable: keep in-memory */
+    });
   }, 40);
+}
+
+/** Flushes pending state persistence immediately (used by tests and exports). */
+export async function flushPersistence(): Promise<void> {
+  if (persistTimer !== undefined) {
+    clearTimeout(persistTimer);
+    persistTimer = undefined;
+  }
+  if (!bootstrapped) return;
+  try {
+    await Storage.setItem(STATE_KEY, JSON.stringify(snapshot()));
+    await Storage.setItem(THEME_ASSETS_KEY, JSON.stringify(themeAssets()));
+  } catch {
+    /* ignore */
+  }
 }
 
 let bootstrapped = false;
@@ -865,10 +1087,37 @@ export async function bootstrap(): Promise<void> {
   bootstrapped = true;
   bindMediaSession();
   try {
+    const rawAssets = await Storage.getItem(THEME_ASSETS_KEY);
+    if (rawAssets) {
+      const parsed = JSON.parse(rawAssets);
+      const restored: Record<string, ThemeAssetMap> = {};
+      if (parsed && typeof parsed === "object") {
+        for (const [themeId, map] of Object.entries(parsed)) {
+          if (!map || typeof map !== "object") continue;
+          const clean: ThemeAssetMap = {};
+          for (const [assetId, raw] of Object.entries(map as Record<string, unknown>)) {
+            const asset = restoreStoredAsset(raw);
+            if (asset && asset.id === assetId) clean[assetId] = asset;
+          }
+          if (Object.keys(clean).length > 0) restored[themeId] = clean;
+        }
+      }
+      themeAssets.set(restored);
+    }
+  } catch {
+    /* ignore corrupt asset store */
+  }
+  try {
     const raw = await Storage.getItem(STATE_KEY);
     if (raw) applyPersisted(JSON.parse(raw));
   } catch {
     /* ignore corrupt state */
+  }
+  // Register fonts for restored custom themes (await so first render uses the family).
+  const assets = themeAssets();
+  for (const spec of customThemes()) {
+    const map = assets[spec.id];
+    if (map) await registerThemeFonts(spec, map);
   }
 }
 

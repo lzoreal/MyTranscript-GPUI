@@ -1,4 +1,4 @@
-import { View, effect, mount, windowSize } from "nsh";
+import { Image, View, effect, mount, windowSize } from "nsh";
 import {
   a11y,
   appearance,
@@ -17,6 +17,7 @@ import {
 import type { TabId } from "./src/store";
 import { Cover, Icon, IconButton, Txt, pressMotion } from "./src/ui";
 import type { IconName } from "./src/ui";
+import { alpha } from "./src/theme/color";
 import { HomePage } from "./src/pages/Home";
 import { RadioPage } from "./src/pages/Radio";
 import { LibraryPage } from "./src/pages/Library";
@@ -279,6 +280,48 @@ function MainScreen() {
   };
 }
 
+function ThemeBackdrop() {
+  return () => {
+    const r = resolvedTheme();
+    const p = r.palette;
+    const bg = r.background;
+    const fx = r.effects;
+    if (!bg && fx.background === "none") return null;
+    const fit = bg ? (bg.fit === "contain" ? "contain" : bg.fit === "stretch" ? "fill" : "cover") : "cover";
+    const lineCount = 36;
+    return (
+      <View testID="theme-backdrop" style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none", overflow: "hidden" }}>
+        {bg ? (
+          <Image
+            src={bg.url}
+            style={{
+              position: "absolute", left: 0, top: 0, width: "100%", height: "100%",
+              objectFit: fit as any, opacity: bg.opacity,
+              ...(bg.blur > 0 ? { filter: `blur(${bg.blur}px)` } : {}),
+            } as any}
+          />
+        ) : null}
+        {bg && bg.dim > 0 ? (
+          <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: alpha("#000000", Math.min(0.85, bg.dim * 0.8)) }} />
+        ) : null}
+        {fx.background === "glow" ? (
+          <View style={{ position: "absolute", left: 0, top: 0, right: 0, height: "58%", backgroundImage: `linear-gradient(180deg, ${alpha(p.accent, 0.2 * fx.intensity)}, transparent)` }} />
+        ) : null}
+        {fx.background === "scanlines" ? (
+          <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, justifyContent: "space-between" }}>
+            {Array.from({ length: lineCount }).map(() => (
+              <View style={{ height: 1, backgroundColor: alpha(p.ink, 0.025 + 0.04 * fx.intensity) }} />
+            ))}
+          </View>
+        ) : null}
+        {fx.background === "grain" || fx.background === "ripple" ? (
+          <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundImage: `linear-gradient(135deg, ${alpha(p.accent, 0.1 * fx.intensity)}, transparent 55%, ${alpha(p.accent2, 0.08 * fx.intensity)})` }} />
+        ) : null}
+      </View>
+    );
+  };
+}
+
 function App() {
   void bootstrap();
   effect(() => {
@@ -305,6 +348,7 @@ function App() {
       >
         {wide ? <Sidebar /> : null}
         <View style={{ flex: 1, position: "relative", overflow: "hidden" }}>
+          <ThemeBackdrop />
           <View style={{ flex: 1 }}>
             <MainScreen />
           </View>
