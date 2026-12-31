@@ -25,6 +25,20 @@ test("AI assistant: local overview, mindmap and unconfigured ask state", async (
   expect(app.texts()).toContain("已保存");
 });
 
+test("AI library: empty state without real transcripts and entry to transcript page", async () => {
+  const app = await open("./App.tsx");
+  await app.press("id:nav-me");
+  await app.waitFor("id:row-ai");
+  await app.press("id:row-ai");
+  await app.waitFor("id:ai-tab-library");
+  await app.press("id:ai-tab-library");
+  await app.waitFor("id:ai-lib-empty");
+  expect(app.texts()).toContain("资料库还没有转写");
+  await app.press("id:ai-lib-open-transcript");
+  await app.waitFor("id:transcript-title");
+  expect(app.texts("id:transcript-title")[0]).toBe("夜航");
+});
+
 test("transcript & share card pages: stats, export actions and preview", async () => {
   const app = await open("./App.tsx");
   await app.press("id:nav-me");

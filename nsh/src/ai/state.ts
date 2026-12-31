@@ -8,6 +8,7 @@ import { Study } from "../study/srs";
 import { ExcerptStore, captureExcerpt, type Excerpt } from "../study/excerpts";
 import { parseTranscript, docFromLines, importExperiment, type Doc, type Cue } from "../transcript/document";
 import { loadTranscriptPack, saveTranscriptPack, type TranscriptMeta } from "../transcript/persist";
+import { archiveEpisode, parseArchivedList, type ArchivedEp } from "../ai/library";
 import { localDate } from "../study/listening";
 import { DEMO_TRANSCRIPT } from "../data/content";
 import { playDemo, track, showToast } from "../store";
@@ -26,6 +27,8 @@ export const transcriptMeta = signal<{ title: string; show: string; date: string
 /** Timestamp of the last successful persist to `mt.nsh.transcript` (null until saved/loaded). */
 export const transcriptSavedAt = signal<number | null>(null);
 export const transcriptSaveError = signal<string | null>(null);
+/** Transcripts replaced by a newer import, kept for cross-episode library Q&A. */
+export const archivedTranscripts = signal<ArchivedEp[]>([]);
 export const aiOverview = signal<Overview | null>(null);
 export const aiMindmap = signal<MindMap | null>(null);
 export const aiBusy = signal(false);
@@ -61,6 +64,10 @@ export async function bootstrapAiState(): Promise<void> {
       transcriptSavedAt.set(pack.savedAt || null);
     }
   } catch {}
+  try {
+    const rawLib = await loadJSON<any>(kv, KEYS.library, null);
+    if (rawLib) archivedTranscripts.set(parseArchivedList(rawLib));
+  } catch {}
 }
 
 function persistSoon(): void {
@@ -88,6 +95,18 @@ export function commitExcerpts(next: ExcerptStore): void {
 
 /** Replace the current transcript document and persist it to `mt.nsh.transcript`. */
 export function commitTranscript(nextDoc: Doc, nextMeta: TranscriptMeta = transcriptMeta()): void {
+  const prevMeta = transcriptMeta();
+  const prevDoc = transcriptDoc();
+  const prevKey = `${prevMeta.show}|${prevMeta.title}|${prevMeta.date}`;
+  const nextKey = `${nextMeta.show}|${nextMeta.title}|${nextMeta.date}`;
+  // A different document replaces the previous one: keep the replaced transcript for library Q&A.
+  if (prevKey !== nextKey) {
+    const archived = archiveEpisode(archivedTranscripts(), prevMeta, prevDoc, transcriptSavedAt() ?? Date.now());
+    if (archived !== archivedTranscripts()) {
+      archivedTranscripts.set(archived);
+      void saveJSON(kv, KEYS.library, archived);
+    }
+  }
   transcriptDoc.set(nextDoc);
   transcriptMeta.set(nextMeta);
   const savedAt = Date.now();

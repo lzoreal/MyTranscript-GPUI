@@ -41,6 +41,7 @@ export const KEYS = {
   config: "mt.nsh.ai.config",
   yearReview: "mt.nsh.yearReview",
   listening: "mt.nsh.listening",
+  library: "mt.nsh.library",
 };
 
 export interface AiSettings {

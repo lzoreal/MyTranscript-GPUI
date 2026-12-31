@@ -19,6 +19,8 @@ import { EpisodeAcc, parseAnswer, parseChapters, parseCurrent, parseEpisode, par
 import { buildMindMap, mindmapMarkdown, mindmapSvg } from "./mindmap";
 import { extractMentions, parseOverview, sampleLines } from "./overview";
 import { applyRule, cycleDays, cycleLen, nextInSameShow, presetRule, ruleMatches, ruleSummary } from "./rules";
+import { archiveEpisode, hitSourceLine, isSampleEpisode, libraryCorpus, parseArchivedList, uniqueLibraryHits } from "./library";
+import { docFromLines } from "../transcript/document";
 
 test("llm: endpoint policy, urls, headers and bodies per protocol", () => {
   expect(() => validateEndpoint("https://api.openai.com/v1")).not.toThrow();
@@ -187,4 +189,40 @@ test("overview + mindmap + rules pure logic", () => {
   expect(ruleMatches(matchRule, ep, ctx)).toBe(true);
   expect(applyRule(matchRule, [ep, { ...ep, id: "e2" }], ctx).length).toBe(2);
   expect(nextInSameShow([{ ...ep, id: "e1" }, { ...ep, id: "e2" }], "e1")!.id).toBe("e2");
+});
+
+test("library: corpus excludes sample, archives replaced transcripts and dedupes hits", () => {
+  const sampleMeta = { title: "夜航", show: "MyTranscript Studio", date: "" };
+  const demo = docFromLines([{ time: 0, speaker: "A", text: "欢迎收听夜航节目" }], 10);
+  expect(isSampleEpisode(sampleMeta)).toBe(true);
+  expect(libraryCorpus(sampleMeta, demo, []).length).toBe(0);
+
+  const metaA = { title: "第一集", show: "硬地骇客", date: "2026-01-02" };
+  const docA = docFromLines([{ time: 0, speaker: "A", text: "今天我们聊 Rust 和 GPUI" }, { time: 5, speaker: "B", text: "编辑器性能很重要" }], 20);
+  const metaB = { title: "第二集", show: "Byte Talk", date: "2026-01-03" };
+  const docB = docFromLines([{ time: 0, speaker: "A", text: "AI 产品的一年" }], 12);
+  expect(libraryCorpus(metaA, docA, []).length).toBe(1);
+
+  let archived = archiveEpisode([], metaA, docA, 1);
+  expect(archived.length).toBe(1);
+  expect(archiveEpisode(archived, metaA, docA, 2).length).toBe(1);
+  expect(archiveEpisode(archived, sampleMeta, demo, 3).length).toBe(1);
+  archived = archiveEpisode(archived, metaB, docB, 4);
+  expect(archived.length).toBe(2);
+  expect(parseArchivedList(JSON.parse(JSON.stringify(archived))).length).toBe(2);
+  expect(parseArchivedList([{ meta: metaA, doc: { cues: [] } }]).length).toBe(0);
+
+  const metaC = { title: "第三集", show: "半拿铁", date: "2026-01-04" };
+  const docC = docFromLines([{ time: 0, speaker: "A", text: "商业史里的 Rust" }], 15);
+  const corpus = libraryCorpus(metaC, docC, archived);
+  expect(corpus.length).toBe(3);
+  expect(corpus[0].id).toBe("半拿铁|第三集|2026-01-04");
+  const libAsk = askLibrary(corpus, "Rust");
+  expect(libAsk.hits.length).toBeGreaterThanOrEqual(2);
+  expect(libAsk.user).toContain("硬地骇客 0:00");
+  const uniq = uniqueLibraryHits([...libAsk.hits, libAsk.hits[0]]);
+  expect(uniq.length).toBe(libAsk.hits.length);
+  expect(hitSourceLine(libAsk.hits[0])).toContain("· 0:00");
+  const cite = splitLibraryCitations("讲了 Rust [硬地骇客 0:00]");
+  expect(cite[cite.length - 1][1]![0]).toBe("硬地骇客");
 });
