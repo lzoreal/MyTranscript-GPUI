@@ -1,10 +1,16 @@
 //! MyTranscript 共享领域核心的 nshm 扩展：把 `crates/mt-core` 的纯逻辑（哈希、文本、歌词、
 //! 音频片段选择、主题校验、电台筛选、插件清单校验等）暴露为 TSX 可直接导入的类型化 API。
-//! 本 crate 不碰 UI、文件 IO 与网络，只做内存里的纯计算。
+//! 纯计算模块不碰 UI、文件 IO 与网络；`MediaAudio`/`MediaVideo`/`MediaAsr` 会读取本地媒体、
+//! 调用本机 ffmpeg/Python 子进程，但仍不联网、不碰 UI（见 `nsh/src/media/README.md`）。
 
 use nsh_core::prelude::*;
 
 mod color;
+mod media_asr;
+mod media_audio;
+mod media_probe;
+mod media_util;
+mod media_video;
 mod plugin;
 mod quickjs;
 mod radio;
@@ -12,6 +18,9 @@ mod radio_edit;
 mod theme;
 
 use color::Color;
+use media_asr::MediaAsr;
+use media_audio::MediaAudio;
+use media_video::MediaVideo;
 use plugin::Plugin;
 use quickjs::QuickJs;
 use radio::Radio;
@@ -31,7 +40,10 @@ fn native(registry: &mut Registry) {
         .module::<RadioEdit>()
         .module::<Theme>()
         .module::<Plugin>()
-        .module::<QuickJs>();
+        .module::<QuickJs>()
+        .module::<MediaAudio>()
+        .module::<MediaVideo>()
+        .module::<MediaAsr>();
 }
 
 /// 稳定哈希与文件名工具（FNV-1a 64 位）。

@@ -5,9 +5,10 @@
 ## 1. 结果摘要
 
 - **一份界面代码**：Windows、Android、Web 共用 `nsh/App.tsx` 与 `nsh/src/**`（TSX + TypeScript），不再维护 Kotlin Compose 与 GPUI 两套 UI。
-- **Rust 核心复用**：`nsh/ext/myt-core` 通过 nsh 原生模块（nshm）包装原 `crates/mt-core`，已接入 Hash/Text/Format/Lyrics/Color/Radio/RadioEdit/Theme/Plugin 模块，并新增基于真实 QuickJS 的 `QuickJs` 运行时模块（`src/quickjs.rs` / `quickjs_engine.rs` / `quickjs_stub.rs`），类型声明由 `nsh check` 生成到 `nsh/.nsh/types/myt-core.d.ts`。
+- **Rust 核心复用**：`nsh/ext/myt-core` 通过 nsh 原生模块（nshm）包装原 `crates/mt-core`，已接入 Hash/Text/Format/Lyrics/Color/Radio/RadioEdit/Theme/Plugin 以及媒体模块 MediaAudio/MediaVideo/MediaAsr，并新增基于真实 QuickJS 的 `QuickJs` 运行时模块（`src/quickjs.rs` / `quickjs_engine.rs` / `quickjs_stub.rs`）；类型声明由 `nsh check` 生成到 `nsh/.nsh/types/myt-core.d.ts`。
 - **Android 原生宿主**：`nsh/android-host/` 提供 Kotlin 宿主库（AAR）+ TS 适配层 `src/platform/android.ts`，接入前台服务、MediaSession/通知播控、桌面小组件、锁屏/灵动岛/AOD 歌词桥接、深链、通知权限、文件选择与分享。
 - **桌面壳**：`src/desktop.ts` 接入原生应用菜单、托盘、全局快捷键、窗口标题、任务栏进度与单实例。
+- **媒体能力**：`src/media` 接入 Rust/symphonia 音频解码分析与 16 kHz 单声道采样、MP4/MOV/WebM/WAV/MP3/FLAC/OGG 元数据探测、ffmpeg 单帧抽取、faster-whisper 后台转写与 SRT 字幕；缺失 ffmpeg/Python 的平台明确降级，详见 `nsh/src/media/README.md`。
 - **业务能力**：电台目录与同步、播客 RSS/OPML、音乐首页与 provider 契约、播放队列/倍速/定时关闭、主题 schema v2 与在线样式仓库、插件平台（本地导入/权限/签名/声明式运行时）、AI/转写/学习工具全部在 nsh 端有对应模块与页面。
 - **全端产物**：Windows 安装器/便携包、Android APK、Web 静态站点均可由 `nsh package` 构建；Linux/macOS/iOS 目标 nsh CLI 支持但本轮未产出。
 - **并行方式**：本轮按 `docs/nsh-rewrite/PLAN.md` 拆成 core/plugins/content/ai/themes/android 六个独立 worktree 工作流并行开发，最终在 `nsh/integration` 汇总并解决共享文件冲突。
@@ -20,8 +21,8 @@ nsh/
 ├── nsh.lock                      # myt-core 依赖锁文件
 ├── App.tsx                       # 根组件：启动、桌面/安卓宿主桥、主题同步、Sidebar/BottomTabs/MiniPlayer/Toast
 ├── assets/                       # 图标与内置试听「夜航」
-├── ext/myt-core/                 # Rust nshm 扩展：包装 crates/mt-core
-│   └── src/{lib,color,plugin,radio,radio_edit,theme}.rs
+├── ext/myt-core/                 # Rust nshm 扩展：包装 crates/mt-core + 媒体能力
+│   └── src/{lib,color,plugin,radio,radio_edit,theme,media_util,media_probe,media_audio,media_video,media_asr}.rs
 ├── android-host/                 # Kotlin Android 宿主库与预构建 AAR、Gradle wrapper、构建脚本
 │   ├── host/src/main/java/com/myt/nshhost/*.kt
 │   ├── prebuilt/{nsh-android-host.aar,kotlin-stdlib.jar}
@@ -33,6 +34,7 @@ nsh/
     ├── pages/                    # 16 个页面（Home/Radio/Library/Me/Player/Themes/Plugins/About/Appearance/
     │                             #   MusicHome/Podcasts + 6 个 AI/转写/学习页面）
     ├── content/                  # 电台领域层、播客 RSS/OPML、LRC、mock provider
+    ├── media/                    # 音频图/波形/采样、视频探测/抽帧、ASR 适配、SRT（见 README）
     ├── contracts/media.ts        # 音乐 provider / 曲目 / 搜索契约
     ├── theme/                    # schema v2 运行时、内置主题、资产、字体、主题包 zip/JSON
     ├── repos/                    # 多仓库在线主题/样式画廊、缓存、镜像与校验
@@ -69,9 +71,10 @@ nsh/
 
 ### 3.2 Rust 核心（`ext/myt-core`）
 
-- 真实调用原 `mt-core`，不是 TS 重写占位；当前暴露 Hash/Text/Format/Lyrics 以及 Color/Radio/RadioEdit/Theme/Plugin/QuickJs 模块。`QuickJs` 在桌面目标（Windows / macOS / Linux）编入真实 QuickJS 引擎（复用 nsh 自身的 `quickjs-jit` 0.15.5，别名 `rquickjs`），其余目标编译为 stub（`available()` 返回 false 并给出明确不可用错误）。
-- `nsh check` 检查并构建 Rust crate，生成 TS 类型声明；`nsh test src/core-native.test.ts` 验证基础调用与新增模块，`src/plugins/quickjs-native.test.ts` 验证真实 QuickJS 执行、权限撤销、超时与错误隔离。
-- 注意：Rust 扩展当前是“可调用的核心能力库”，尚未把原 Android JNI/GPUI 的所有音频解码、ASR、下载、FLAC/转码路径全部搬进 TS 主流程。
+- 真实调用原 `mt-core`，不是 TS 重写占位；当前暴露 Hash/Text/Format/Lyrics、Color/Radio/RadioEdit/Theme/Plugin、`QuickJs` 以及 MediaAudio/MediaVideo/MediaAsr 模块。
+- `QuickJs` 在桌面目标（Windows / macOS / Linux）编入真实 QuickJS 引擎（复用 nsh 自身的 `quickjs-jit` 0.15.5，别名 `rquickjs`），其余目标编译为 stub（`available()` 返回 false 并给出明确不可用错误）。
+- `nsh check` 检查并构建 Rust crate，生成 TS 类型声明；`nsh test src/core-native.test.ts` 验证基础调用，`src/plugins/quickjs-native.test.ts` 验证真实 QuickJS 执行、权限撤销、超时与错误隔离，`src/media/media.test.ts` 验证媒体能力。
+- 媒体模块（`media_*.rs`）会读取本地媒体、在系统临时目录落盘，并调用本机 ffmpeg/Python 的本地子进程，但仍不联网、不碰 UI；纯计算模块保持零 IO。原 Android JNI/GPUI 的下载与在线音源仍未迁入。
 
 ### 3.3 内容与播放（`src/content`、`src/pages/MusicHome.tsx`、`Podcasts.tsx`）
 
@@ -104,7 +107,7 @@ nsh/
 完整能力矩阵见 `docs/nsh-rewrite/workstream-ai-capabilities.md`。摘要：
 
 - AI：7 个服务商/OpenAI·Claude·Gemini 协议、仅 HTTPS/本机 loopback 的 URL 策略、单集与跨集问答检索、概览、思维导图、广告扫描、学习 AI 解析、智能规则；设置页配置模型/Key；无 Key 时明确空态不伪造回答。
-- 转写：JSON/VTT 解析、双语合并、时间轴、说话人、翻译 4 引擎与缓存、词典、SRT/VTT/纯文本/Word(docx)/ZIP 导出、Markdown/Obsidian 知识库构建、1080 分享卡片 SVG 与保存；入口为播放器转写页与 `Transcript` 页，导入走剪贴板字幕。
+- 转写：JSON/VTT/SRT 解析（SRT 支持 BOM/CRLF/双语/标签清洗）、双语合并、时间轴、说话人、翻译 4 引擎与缓存、词典、SRT/VTT/纯文本/Word(docx)/ZIP 导出、Markdown/Obsidian 知识库构建、1080 分享卡片 SVG 与保存；入口为播放器转写页与 `Transcript` 页，导入走剪贴板字幕；`Transcript` 页「转写音频」接入本地 ASR 后台作业（见 3.8）。
 - 学习：生词 SRS 阶梯/到期队列/统计/CSV、练习判分、摘录定位与 Markdown 分组、年度回顾；存储键 `mt.nsh.*`（AI 配置/缓存/问答/历史、study、excerpts、transcript、yearReview）。
 - 页面：`Ai`、`AiSettings`、`Transcript`、`Study`、`YearEnd`、`ShareCard`；入口在「我的」与播放器。
 
@@ -117,6 +120,15 @@ nsh/
 - 歌词桥接：`LyricsPublisher` + `HostLyricRules` 支持 HyperOS 焦点通知协议（legacy / focus_v3 探测）及兼容降级；状态接口返回能力与 limitations。
 - TS 桥：`App.tsx` 中 `useAndroidHostBridge()` 同步播放会话与歌词、监听 transport/深链、首次播放请求通知权限；`store.ts` 在原生宿主激活时让出 `MediaSession` 所有权，避免与原生会话冲突；非安卓目标无害回退。
 - 原生侧 JVM 单测（`HostLyricRulesTest` 等）已由 Android 工作流跑通；真机手感仍需回归。
+
+### 3.8 媒体（`src/media`、`ext/myt-core` 的 `Media*`）
+
+详见 `nsh/src/media/README.md`。摘要：
+
+- nshm 原生面：`MediaAudio`（symphonia 解码 + 与原 `audiograph.rs` 同口径的 RMS 包络/均值/峰值/静音区间；流式线性重采样为 16 kHz 单声道 16-bit WAV，symphonia 解不了且本机有 ffmpeg 时回退转码）、`MediaVideo`（纯 Rust 解析 MP4/MOV/M4A/M4V/WebM/MKV/WAV/MP3/FLAC/OGG；ffmpeg 提取单帧 JPEG 并解析实际宽高；无 ffmpeg 返回 `ffmpeg_unavailable`）、`MediaAsr`（探测 Python 3.10 + faster-whisper，单并发后台线程作业，轮询进度/分段、可取消并终止子进程，`HF_HUB_OFFLINE=1` 离线模型）。
+- TS 层：`audio.ts/video.ts/asr.ts/subtitles.ts`，输入统一支持 bytes/base64/file，失败统一 `{ ok:false, error:{ code, message } }`；`setAudioBackend/setVideoBackend/setAsrBackend` 可注入平台后端；`waveformFromPcm16` 与 `loudnessGain` 提供纯 TS 后备；ASR 失败区分 `engine_unavailable`/`busy`/`cancelled`/`transcription_failed` 等，不返回假识别结果。
+- 平台矩阵：Windows 全可用（纯 Rust 探测/解码 + 本机 ffmpeg/Python）；Android 上纯 Rust 探测与 symphonia 覆盖的音频解码可用，但无 ffmpeg/Python，抽帧与 ASR 明确降级为 `ffmpeg_unavailable`/`engine_unavailable`（后续以 MediaCodec/MediaMetadataRetriever、Vosk 或远程后端注入对应后端接口（`AudioBackend`/`VideoBackend`/`AsrBackend`））；Web 无子进程，抽帧/ASR 降级，纯 TS 波形与 SRT 可用，含 symphonia 的 wasm 打包尚未验证。
+- 页面接入：`Transcript` 页「转写音频」「取消转写」「导入字幕（SRT/VTT/JSON）」已接；播放器页波形与视频预览的 API/接入点已导出并记录在 README（当前 nsh 播放器无 PCM tap，未接播放器页面）。
 
 ## 4. 数据与迁移
 
@@ -148,10 +160,11 @@ nsh check
 nsh test                 # 全量 headless 测试
 ```
 
-2027-01-01 第二轮工作流 1（QuickJS 原生执行）在本 worktree 执行全量 `nsh test`：**130 项全部通过（0 失败，约 10s）**。此前集成工程执行 `nsh test`：**126 项全部通过（0 失败，约 1m13s）**。覆盖：
+2027-01-01 第二轮并行工作流各自在独立 worktree 验证：工作流 1（QuickJS 原生执行）`nsh test` **130 项全部通过（0 失败，约 10s）**；工作流 3（媒体，`CARGO_TARGET_DIR=D:\gpui-target-media`）`nsh test` **158 项（157 通过、0 失败、1 跳过，约 43s）**，其中媒体新增 15 项。此前集成工程执行 `nsh test`：**126 项全部通过（0 失败，约 1m13s）**。覆盖：
 
 - 页面/流程：`App.test.tsx`、`Themes.test.tsx`、`Content.test.tsx`、`AiFlow.test.tsx`、`PluginsPage.test.tsx`（启动/导航/播放器/主题/插件/外观/宽屏布局、主题仓库与导入导出、内容与音乐宿主、AI/转写/学习流程、插件页迁移与 QuickJS 插件启用/重启恢复）。
 - 领域逻辑：`Theme.test.ts`、`src/ai/ai.test.ts`、`src/study/study.test.ts`、`src/transcript/transcript.test.ts`、`src/content/radio.test.ts`、`src/content/podcast.test.ts`、`src/plugins/core.test.ts`、`packaging.test.ts`、`platform.test.ts`、`src/platform/android.test.ts`。
+- 媒体：`src/media/media.test.ts`（15 项：PCM16 波形/静音/响度增益、原生 WAV 分析与 44.1k 立体声→16k 单声道重采样、真实 MP4/WAV 探测、ffmpeg 抽帧或明确 `ffmpeg_unavailable`、SRT 解析、ASR 可注入后端的成功/失败/忙/取消/无模型、原生引擎检测）；Rust 扩展 `cargo test --manifest-path nsh/ext/myt-core/Cargo.toml --offline` 24 项通过（媒体 11 项；`live_transcribe_file` 默认 ignore，已用真实 faster-whisper 手动跑通）。
 - 原生：`src/core-native.test.ts` 真实调用 `myt-core` nshm 的 Hash/Text/Format/Lyrics/Color/Radio/RadioEdit/Theme/Plugin；`src/plugins/quickjs-native.test.ts` 验证真实 QuickJS 引擎、本地 zip 插件执行 `media.home.search` / `sources.getStream`、权限撤销拒绝、超时与坏插件错误隔离。
 - Android 宿主 Kotlin JVM 单测：`HostLyricRulesTest` 等（`nsh/android-host/build.ps1 -Tests`）。
 - 桌面工作流补充：`Desktop.test.tsx`（更新面板降级/检查/下载/退出时安装/重启未退出报错/错误重试/打开发布页、菜单·托盘·快捷键表、`GlobalShortcut.register` 绑定、Ctrl+Alt+M/E/H 实际效果、悬浮字幕窗开关）、`src/desktopUpdate.test.ts`（更新状态文案、字节/百分比、错误分类）、`src/desktopNative.test.ts`（字幕取行与摘录边界、SMTC 元数据/状态、WorkerW 与 SMTC 原生桥契约的 no-op 与桥接行为）。
@@ -200,7 +213,7 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a,x86_64 --out dist\andro
 
 1. **QuickJS 脚本执行**：桌面端（Windows / macOS / Linux）已由 `myt-core` 原生 QuickJS + `src/plugins/quickjs.ts` 真正执行 QuickJS 清单插件，支持本地导入 zip / 洛雪 `.js`、启用、`media.home` 与 `sources.getStream` 调用、权限撤销与重启恢复；Web / Android / iOS 目标仍为 stub 降级（`available=false`，页面显示“需 QuickJS 运行时 · quickjs”），后续若需在 Android/Web 执行脚本需为对应目标引入 QuickJS 编译产物或宿主侧 JS 引擎桥。真实第三方洛雪脚本的网络请求与宿主桥（`fetch` / 账号登录）仍待按需补齐。
 2. **AI/网络外部依赖**：LLM/翻译/词典/问答需要运行时网络与用户 Key，测试只注入假传输；真实网络在 nsh 各平台的可用性需真机验证。
-3. **ASR 与音视频解码**：原 `src/asr.rs`、`audiograph.rs`、`video.rs` 等本地解码/语音识别路径未迁；转写目前通过剪贴板字幕与示例数据工作。
+3. **ASR 与音视频解码**：Windows 端已迁入 `src/media`（见 3.8）：symphonia 音频分析与 16k 采样、容器探测、ffmpeg 抽帧、faster-whisper 后台转写与 SRT 字幕，并已对真实语音 WAV 跑通转写。剩余：Android 宿主尚未实现 ffmpeg/MediaCodec 抽帧与本地 ASR 桥（当前降级为 `ffmpeg_unavailable`/`engine_unavailable`）；Web 未做含 symphonia 的打包/wasm 验证且无子进程；播放器页尚未接 PCM tap 波形与视频预览 UI；base64/文件输入上限 320 MB，ASR 同时仅 1 个作业。
 4. **桌面高级特性**：悬浮字幕窗已用 `nsh/desktop` 的 overlay 窗口真实实现；Ctrl+Alt+M/E/H 已补齐并接到摘录/字幕/窗口逻辑；SMTC 的 title/artist 与 play/pause/stop 经 nsh MediaSession 生效，时间轴/封面/上下首仍缺 nsh API；桌面壁纸 WorkerW 因 nsh 0.12 无窗口句柄/嵌入接口只建立 `src/desktopNative.ts` 契约适配器（无桥明确 no-op，不声称已实现），缺口与后续接入点见 3.1.1。自动更新已接入 nsh updater 并在「关于 → 软件更新」、帮助与托盘提供入口，但 `.github/workflows/release.yml` 尚未产出 Windows 归档与 `latest.json`/签名，正式启用前需按 `docs/auto-update.md` 补齐，否则已安装端检查更新会如实报「检查失败」。
 5. **分享卡片**：仅 SVG/文本与文件保存，未做 PNG 光栅化；年度回顾当前显示明确标注的示例数据，真实收听历史需接入主流程聚合。
 6. **AI 纯逻辑未接 UI**：跨集问答资料库、智能规则、广告自动跳过、说话人重命名、知识库导出规则已实现并有单测，但缺对应真实数据源/界面。
