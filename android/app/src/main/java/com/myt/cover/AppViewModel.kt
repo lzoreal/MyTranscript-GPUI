@@ -1847,6 +1847,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         getApplication<Application>().registerComponentCallbacks(memoryCallbacks)
         // 明确的进度跳转（拖动/跳句/广告跳过/循环）→ 实时识别重锚解码与识别器；不做位置差值猜测，避免缓冲追赶误判。
         playback.onSeek = { posMs -> liveAsrController.onSeek(posMs) }
+        // 系统通知 / 锁屏 / 蓝牙切歌键：MediaSession 只有单个 MediaItem，由宿主队列接手上一首/下一首。
+        PlaybackService.transportSkipHandler = { delta ->
+            mainHandler.post { skipFromTransport(delta) }
+        }
         val app = getApplication<Application>()
         // 目录加载不依赖偏好水合，尽早启动；PlaybackService 改为首次起播/切台时由 PlaybackController 惰性连接。
         reload()
@@ -2853,18 +2857,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playEpisode(list[target])
     }
 
-    /** 底栏展开态胶囊右侧的「下一集」：直播时切到下一家电台，点播时切到下一集。 */
-    fun skipFromDock() {
+    /** 通知栏 / 锁屏 / 蓝牙上一首、下一首：电台在所有电台间切换，其余按既定单集/音乐队列语义切歌。 */
+    fun skipFromTransport(delta: Int) {
         val station = activeStation
         if (station != null) {
             val list = radioStations.ifEmpty { radioFavorites }
-            if (list.isEmpty()) return
+            if (list.size <= 1) return
             val idx = list.indexOfFirst { it.id == station.id }
-            val next = list[((idx.coerceAtLeast(0) + 1) + list.size) % list.size]
+            val next = list[((idx.coerceAtLeast(0) + delta) + list.size) % list.size]
             playStation(next)
             return
         }
-        skipEpisode(1)
+        skipEpisode(delta)
+    }
+
+    /** 底栏展开态胶囊右侧的「下一集」：直播时切到下一家电台，点播时切到下一集。 */
+    fun skipFromDock() {
+        skipFromTransport(1)
     }
 
     /** 当前活动网络是否 Wi-Fi 或以太网（耳机/未联网时返回 false，由下载策略决定是否拦截）。 */

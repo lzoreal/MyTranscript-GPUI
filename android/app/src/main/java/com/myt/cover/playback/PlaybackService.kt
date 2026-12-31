@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.audiofx.LoudnessEnhancer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Metadata
 import androidx.media3.common.Player
@@ -113,7 +114,7 @@ class PlaybackService : MediaSessionService() {
         this.player = player
         instance = this
         applyAudioPrefs()
-        mediaSession = MediaSession.Builder(this, player).build()
+        mediaSession = MediaSession.Builder(this, QueueForwardingPlayer(player)).build()
     }
 
     /** 从本机偏好读取静音跳过 / 响度增强并套到服务内 ExoPlayer（同进程直连，无需重建会话）。 */
@@ -184,6 +185,66 @@ class PlaybackService : MediaSessionService() {
         /** 偏好改动后即时同步到正在运行的服务（未运行时下次 onCreate 会按偏好初始化）。 */
         fun syncAudioEnhancements(context: Context) {
             instance?.applyAudioPrefs()
+        }
+
+        /**
+         * 宿主注入的上一首/下一首处理（delta=+1 下一首，-1 上一首）。
+         * ExoPlayer 始终只持有当前单个 MediaItem，系统通知/蓝牙会因「没有下一项」把切歌键置灰；
+         * 由 [QueueForwardingPlayer] 对这些命令宣告可用并转交给宿主自己的播放队列。
+         */
+        @Volatile
+        var transportSkipHandler: ((Int) -> Unit)? = null
+    }
+
+    /**
+     * 把系统媒体会话的「上一首/下一首」命令桥接到宿主播放编排：
+     * 不改变 ExoPlayer 单 MediaItem 播放方式，只补全命令可用性并转交 skip 回调，
+     * 让通知栏、锁屏与蓝牙的切歌键保持点亮可用。
+     */
+    private class QueueForwardingPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
+        private fun hostCanSkip(): Boolean =
+            exo.currentMediaItem != null && transportSkipHandler != null
+
+        override fun getAvailableCommands(): Player.Commands {
+            val base = super.getAvailableCommands()
+            if (!hostCanSkip()) return base
+            return base.buildUpon()
+                .add(Player.COMMAND_SEEK_TO_NEXT)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                .build()
+        }
+
+        override fun isCommandAvailable(command: Int): Boolean {
+            if (command == Player.COMMAND_SEEK_TO_NEXT ||
+                command == Player.COMMAND_SEEK_TO_PREVIOUS ||
+                command == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ||
+                command == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
+            ) {
+                return hostCanSkip()
+            }
+            return super.isCommandAvailable(command)
+        }
+
+        override fun hasNextMediaItem(): Boolean = hostCanSkip() || super.hasNextMediaItem()
+
+        override fun hasPreviousMediaItem(): Boolean = hostCanSkip() || super.hasPreviousMediaItem()
+
+        override fun seekToNext() {
+            transportSkipHandler?.invoke(1)
+        }
+
+        override fun seekToPrevious() {
+            transportSkipHandler?.invoke(-1)
+        }
+
+        override fun seekToNextMediaItem() {
+            transportSkipHandler?.invoke(1)
+        }
+
+        override fun seekToPreviousMediaItem() {
+            transportSkipHandler?.invoke(-1)
         }
     }
 }
