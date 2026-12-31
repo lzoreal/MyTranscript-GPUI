@@ -373,6 +373,46 @@ impl AppState {
             ),
         )
     }
+    /// 本地 MCP 接入（原在「数据管理」，现归入「开发者选项」）。
+    pub(crate) fn mcp_row(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        row(
+            p,
+            "本地 MCP · AI 客户端接入",
+            "",
+            div()
+                .id("data-mcp-config")
+                .flex_none()
+                .px(px(12.))
+                .py(px(7.))
+                .rounded(p.r(6.))
+                .border_1()
+                .border_color(self.rt.motion().hover_color("set-MCP 配置", p.line, p.ink))
+                .text_size(crate::ui::fs(11.5))
+                .cursor_pointer()
+                .relative()
+                .child(self.rt.motion().hover_probe("set-MCP 配置", "set-MCP 配置"))
+                .child("复制配置")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let mcp = std::env::current_exe()
+                        .ok()
+                        .and_then(|p| p.parent().map(|d| d.join("mcp.exe")));
+                    let Some(path) = mcp else {
+                        this.toast("找不到当前程序目录，无法定位 mcp.exe。", cx);
+                        return;
+                    };
+                    if !path.exists() {
+                        this.toast(
+                            format!("未找到 {}；请先构建 mcp 可执行文件。", path.display()),
+                            cx,
+                        );
+                        return;
+                    }
+                    let cfg = mt_core::mcp::client_config(&path.to_string_lossy());
+                    crate::app::copy_to_clipboard(&cfg);
+                    this.toast("已复制 MCP 客户端配置。", cx);
+                })),
+        )
+    }
     pub(crate) fn pane_data(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();
         out = out.child(row(
@@ -492,43 +532,6 @@ impl AppState {
         );
         out = out.child(row(
             p,
-            "本地 MCP · AI 客户端接入",
-            "",
-            div()
-                .id("data-mcp-config")
-                .flex_none()
-                .px(px(12.))
-                .py(px(7.))
-                .rounded(p.r(6.))
-                .border_1()
-                .border_color(self.rt.motion().hover_color("set-MCP 配置", p.line, p.ink))
-                .text_size(crate::ui::fs(11.5))
-                .cursor_pointer()
-                .relative()
-                .child(self.rt.motion().hover_probe("set-MCP 配置", "set-MCP 配置"))
-                .child("复制配置")
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let mcp = std::env::current_exe()
-                        .ok()
-                        .and_then(|p| p.parent().map(|d| d.join("mcp.exe")));
-                    let Some(path) = mcp else {
-                        this.toast("找不到当前程序目录，无法定位 mcp.exe。", cx);
-                        return;
-                    };
-                    if !path.exists() {
-                        this.toast(
-                            format!("未找到 {}；请先构建 mcp 可执行文件。", path.display()),
-                            cx,
-                        );
-                        return;
-                    }
-                    let cfg = mt_core::mcp::client_config(&path.to_string_lossy());
-                    crate::app::copy_to_clipboard(&cfg);
-                    this.toast("已复制 MCP 客户端配置。", cx);
-                })),
-        ));
-        out = out.child(row(
-            p,
             "清除本地数据",
             "",
             div()
@@ -601,18 +604,29 @@ impl AppState {
             .flex_col()
             .child(kv("站点", "MyTranscript"))
             .child(kv("应用版本", concat!("v", env!("CARGO_PKG_VERSION"))))
-            .child(kv(
-                "构建",
-                if cfg!(debug_assertions) {
-                    "调试构建"
-                } else {
-                    "发布构建"
-                },
-            ))
-            .child(kv("界面引擎", "GPUI 0.3"))
-            .child(kv("数据来源", "非官方 transcript 增强 RSS"))
+            .child(kv("数据来源", "你订阅的播客与文字稿"))
             .child(kv("播放与订阅", "全部保存在本机"))
-            .child(note(p, ""))
+            .child(row(
+                p,
+                "数据目录",
+                "",
+                div()
+                    .id("about-open-dir")
+                    .px(px(12.))
+                    .py(px(7.))
+                    .rounded(p.r(6.))
+                    .border_1()
+                    .border_color(p.line)
+                    .text_size(crate::ui::fs(11.5))
+                    .text_color(p.muted)
+                    .cursor_pointer()
+                    .child("打开文件夹")
+                    .on_click(|_, _, _| {
+                        let dir = crate::store::dir();
+                        let _ = std::fs::create_dir_all(&dir);
+                        let _ = std::process::Command::new("explorer").arg(&dir).spawn();
+                    }),
+            ))
             .child(note(p, ""))
     }
 }

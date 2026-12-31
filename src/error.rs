@@ -42,6 +42,19 @@ impl AppError {
         Self::Other(msg.into())
     }
 
+    /// 给人看的正文：不带 `ai:` / `net:` 这类分类前缀，界面提示优先用它。
+    pub fn message(&self) -> &str {
+        match self {
+            Self::Io(_) => "读写本地文件失败",
+            Self::Net(m)
+            | Self::Parse(m)
+            | Self::Audio(m)
+            | Self::Ai(m)
+            | Self::NotFound(m)
+            | Self::Other(m) => m,
+        }
+    }
+
     /// 稳定分类名：日志与门禁里用它做聚合，别依赖 `Display` 文案。
     pub fn kind(&self) -> &'static str {
         match self {

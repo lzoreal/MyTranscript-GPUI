@@ -131,7 +131,7 @@ impl AppState {
                             .id("ov-goto-settings")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 *this.ui.page_mut() = crate::app::Page::Settings;
-                                *this.ui.set_sec_mut() = 3;
+                                *this.ui.set_sec_mut() = crate::settings::sec_index("study");
                                 cx.notify();
                             })),
                         ),

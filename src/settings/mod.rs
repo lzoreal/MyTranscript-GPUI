@@ -7,22 +7,26 @@ use gpui::*;
 use crate::theme::{Kind, Palette};
 use crate::ui;
 
-/// 官方面板顺序（`#settingsMenu button[data-pane]`）；桌面端没有手机底栏，
-/// 参考壳的「底栏」面板没有可配项，这里不展示。
-pub const PANES: [(&str, &str); 12] = [
+/// 设置面板顺序。桌面端没有手机底栏（不展示「底栏」）；转写模型、插件和
+/// AI 客户端接入这些开发向内容合并进「开发者选项」，普通用户的主菜单只留日常项。
+pub const PANES: [(&str, &str); 11] = [
     ("play", "播放设置"),
     ("modules", "模块开关"),
     ("sidebar", "侧边栏"),
     ("study", "AI 接口"),
-    ("models", "模型管理"),
-    ("plugins", "插件"),
     ("reader", "文字稿与字幕"),
     ("theme", "外观与主题"),
     ("auto", "订阅自动化"),
     ("rss", "RSS 与订阅"),
     ("data", "数据管理"),
+    ("dev", "开发者选项"),
     ("about", "关于"),
 ];
+
+/// 按面板 key 取下标：跳转到某个设置分区时用它，别在调用点写死数字。
+pub fn sec_index(key: &str) -> usize {
+    PANES.iter().position(|(k, _)| *k == key).unwrap_or(0)
+}
 
 /// 页面模块（可开关，关闭后侧栏入口与整页一起隐藏）。
 /// id 与真壳 `data-module` 一一对应，落盘 `off_modules` 与真壳同义。

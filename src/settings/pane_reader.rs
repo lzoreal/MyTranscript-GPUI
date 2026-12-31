@@ -68,9 +68,9 @@ impl AppState {
                 .cursor_pointer()
                 .relative()
                 .child(self.rt.motion().hover_probe("set-模型管理", "set-模型管理"))
-                .child("模型管理")
+                .child("转写模型")
                 .on_click(cx.listener(|this, _, _, cx| {
-                    *this.ui.set_sec_mut() = 4;
+                    *this.ui.set_sec_mut() = crate::settings::sec_index("dev");
                     cx.notify();
                 })),
         ));

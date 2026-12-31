@@ -19,7 +19,7 @@ impl AppState {
         let ok = crate::task::spawn("ai-probe", move || {
             let msg = match crate::ai::test_connection(&cfg) {
                 Ok(ok) => ok,
-                Err(e) => format!("连接失败：{e}"),
+                Err(e) => format!("连接失败：{}", e.message()),
             };
             let _ = tx.send(crate::events::AppEvent::AiProbe(msg));
         });

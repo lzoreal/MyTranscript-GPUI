@@ -43,7 +43,8 @@ const pages = [
   { page: 'reader', ref: 'player', limit: 16 },
   { page: 'episode', ref: 'episode', limit: 16 },
   { page: 'subs', ref: 'subs4', limit: 16 },
-  // 设置页 13 个 pane（真壳 shots/set-<key>-1120.png，按左侧菜单顺序）
+  // 设置页 11 个 pane（真壳 shots/set-<key>-1120.png；「底栏」桌面端不展示，
+  // 「模型管理/插件/MCP」合并为「开发者选项」：没有对应的真壳单帧，暂不入叠图门禁）
   { page: 'settings', sec: 0, ref: 'set-play', limit: 14 },
   // 下拉弹层（自基线）：真壳参考帧要靠点击才能出，本机合成点击进不了窗口，
   // 用 `MYT_SEL=0` 让第一个下拉自开，只守「菜单里每行文案/高亮/宽度」不回归。
@@ -51,17 +52,12 @@ const pages = [
   { page: 'settings', sec: 1, ref: 'set-modules', limit: 14 },
   { page: 'settings', sec: 2, ref: 'set-nav', limit: 14 },
   { page: 'settings', sec: 3, ref: 'set-sidebar', limit: 14 },
-  { page: 'settings', sec: 4, ref: 'set-study', limit: 14 },
-  // set-models 会扫模型目录，冷盘首跑常在 6.5s 时列表还没出来（历史上两次批量首项都是
-  // 29.51，单独复跑 10.05）。给这一项更长的 settle，别把冷盘抖动当成回归。
-  { page: 'settings', sec: 5, ref: 'set-models', limit: 14, settle: 11000 },
-  { page: 'settings', sec: 6, ref: 'set-plugins', limit: 14 },
-  { page: 'settings', sec: 7, ref: 'set-reader', limit: 14 },
-  { page: 'settings', sec: 8, ref: 'set-theme', limit: 24 },
-  { page: 'settings', sec: 9, ref: 'set-auto', limit: 14 },
-  { page: 'settings', sec: 10, ref: 'set-rss', limit: 14 },
-  { page: 'settings', sec: 11, ref: 'set-data', limit: 14 },
-  { page: 'settings', sec: 12, ref: 'set-about', limit: 14 },
+  { page: 'settings', sec: 4, ref: 'set-reader', limit: 14 },
+  { page: 'settings', sec: 5, ref: 'set-theme', limit: 24 },
+  { page: 'settings', sec: 6, ref: 'set-auto', limit: 14 },
+  { page: 'settings', sec: 7, ref: 'set-rss', limit: 14 },
+  { page: 'settings', sec: 8, ref: 'set-data', limit: 14 },
+  { page: 'settings', sec: 10, ref: 'set-about', limit: 14 },
   // 视频页（真壳 shots/video-1120.png）：画面内容不同，只比页头骨架与页脚那条
   { page: 'video', ref: 'video', limit: 14, crop: '0,0,1120,230' },
   { page: 'video', ref: 'video-foot', limit: 20, crop: '0,596,1120,700' },

@@ -44,7 +44,7 @@ pub const PICK_SPECS: [PickSpec; 12] = [
         ],
     },
     PickSpec {
-        title: "音量上限（均衡）",
+        title: "音量上限",
         sub: "",
         opts: &[
             ("100%", "1"),
@@ -54,12 +54,12 @@ pub const PICK_SPECS: [PickSpec; 12] = [
         ],
     },
     PickSpec {
-        title: "跳过级别",
+        title: "跳过范围",
         sub: "",
         opts: &[
-            ("1 · 只跳广告", "1"),
-            ("2 · 广告 + 推广", "2"),
-            ("3 · 再加寒暄", "3"),
+            ("只跳广告", "1"),
+            ("广告和推广", "2"),
+            ("广告、推广和寒暄", "3"),
         ],
     },
     PickSpec {
@@ -71,12 +71,12 @@ pub const PICK_SPECS: [PickSpec; 12] = [
         title: "实时字幕提前量",
         sub: "",
         opts: &[
-            ("0 秒（跟随播放）", "0"),
+            ("跟随播放", "0"),
             ("15 秒", "15"),
             ("30 秒", "30"),
-            ("60 秒（1 分钟）", "60"),
-            ("120 秒（2 分钟）", "120"),
-            ("300 秒（5 分钟）", "300"),
+            ("1 分钟", "60"),
+            ("2 分钟", "120"),
+            ("5 分钟", "300"),
         ],
     },
     PickSpec {
@@ -277,10 +277,10 @@ pub fn togg_spec(t: &Togg) -> Option<(&'static str, &'static str)> {
     Some(match t {
         Togg::AutoNext => ("自动连续播放", ""),
         Togg::Remember => ("记住播放位置", ""),
-        Togg::SkipAds => ("自动跳过广告（实验）", ""),
-        Togg::SkipChapterAds => ("跳过广告章节（实验）", ""),
-        Togg::SkipSilence => ("跳过静音（实验）", ""),
-        Togg::Loudness => ("响度均衡（实验）", ""),
+        Togg::SkipAds => ("自动跳过广告", ""),
+        Togg::SkipChapterAds => ("跳过广告章节", ""),
+        Togg::SkipSilence => ("跳过静音", ""),
+        Togg::Loudness => ("响度均衡", ""),
         Togg::SingleStream => ("单流播放", ""),
         Togg::Bilingual => ("双语对照", ""),
         Togg::Subtitles => ("实时字幕", ""),

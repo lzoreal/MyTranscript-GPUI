@@ -204,7 +204,7 @@ impl AppState {
                         .cursor_pointer()
                         .child("去设置 · 模块开关")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            *this.ui.set_sec_mut() = 1;
+                            *this.ui.set_sec_mut() = crate::settings::sec_index("modules");
                             this.go(Page::Settings, cx);
                             cx.notify();
                         })),

@@ -57,6 +57,18 @@ fn asr_btn(
 }
 
 impl AppState {
+    /// 「开发者选项」：把转写模型、插件平台和本地 MCP 收在一处，主菜单不再满屏工程术语。
+    pub(crate) fn pane_dev(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .child(self.pane_models(p, cx))
+            .child(div().mt(px(26.)).child(section(p, "插件", "")))
+            .child(self.pane_plugins(p, cx))
+            .child(div().mt(px(26.)).child(section(p, "AI 客户端接入", "")))
+            .child(self.mcp_row(p, cx))
+    }
+
     /// 「AI 学英语」pane：7 家服务商 + 地址 / Key / 模型 + 拉模型列表 + 测试连接 + 讲解语言。
     pub(crate) fn pane_study(&mut self, p: &Palette, cx: &mut Context<Self>) -> Div {
         let mut out = div().flex().flex_col();

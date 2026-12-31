@@ -15,13 +15,12 @@ impl AppState {
             "modules" => self.pane_modules(p, cx),
             "sidebar" => self.pane_sidebar(p, cx),
             "study" => self.pane_study(p, cx),
-            "models" => self.pane_models(p, cx),
-            "plugins" => self.pane_plugins(p, cx),
             "reader" => self.pane_reader(p, cx),
             "theme" => self.pane_theme(p, cx),
             "auto" => self.pane_auto(p, cx),
             "rss" => self.pane_rss(p, cx),
             "data" => self.pane_data(p, cx),
+            "dev" => self.pane_dev(p, cx),
             _ => Self::pane_about(p),
         }
     }
