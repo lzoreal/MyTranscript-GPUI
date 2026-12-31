@@ -14,6 +14,8 @@ import {
 import { checkCloze, cloze, dictationPct, normText, targetWord } from "./practice";
 import { addVocab, AiCache, KEYS, defaultSettings, memoryKV, parseSettings, saveJSON, loadJSON, studyFromRaw, vocabCsv } from "./store";
 import { buildYearReview, sampleListening, yearReviewText } from "./yearreview";
+import { captureExcerpt } from "./excerpts";
+import { buildKbInputFromLocal, kbMarkdownBundle, kbZip } from "../ai/kbexport";
 import {
   addSeconds,
   emptyLog,
@@ -169,4 +171,23 @@ test("listening: tracker counts only real forward playback and marks finished on
   expect(parseListeningLog({ entries: [{ episodeId: "x", month: "bad", seconds: 5 }] }).entries.length).toBe(0);
   expect(listenMetaOf({ id: "demo:night-flight", title: "夜航", subtitle: "MyTranscript Studio · 内置试听", kind: "demo" })).toEqual({ episodeId: "demo:night-flight", show: "MyTranscript Studio", title: "夜航" });
   expect(listenMetaOf({ id: "music:1", title: "歌", subtitle: "歌手 · 专辑", kind: "music" }).show).toBe("歌手 · 专辑");
+});
+
+test("kb export: builds a markdown vault from transcript meta, excerpts and vocab", () => {
+  const cues = [{ t: 0, end: 4, en: "Hello from the night flight." }];
+  const ex = captureExcerpt({ episodeId: "demo:night-flight", episodeTitle: "夜航", show: "MyTranscript Studio" }, cues, 0, 100)!;
+  ex.note = "";
+  const v = { ...newVocabItem("resilient", 100), meaning: "有韧性的", episode_id: "demo:night-flight", episode_title: "夜航", start: 0 };
+  const input = buildKbInputFromLocal({ title: "夜航", show: "MyTranscript Studio", date: "" }, "demo:night-flight", [ex], [v]);
+  const bundle = kbMarkdownBundle(input);
+  expect(bundle).toContain("index.md");
+  expect(bundle).toContain("夜航");
+  expect(bundle).toContain("resilient");
+  const zip = kbZip(input);
+  expect(zip[0]).toBe(0x50);
+  expect(zip[1]).toBe(0x4b);
+  expect(zip.length).toBeGreaterThan(200);
+  const nonEmptyVocab = { ...v, meaning: "有韧性的", episode_id: "other-ep", episode_title: "另一集" };
+  const bundle2 = kbMarkdownBundle(buildKbInputFromLocal({ title: "夜航", show: "MyTranscript Studio", date: "2026-01-02" }, "demo:night-flight", [], [nonEmptyVocab]));
+  expect(bundle2).toContain("另一集");
 });

@@ -14,7 +14,7 @@ import {
 } from "./document";
 import { displayName, jsonSpeaker, overrideKey, resolveSpeakers, vttVoiceName } from "./speaker";
 import { TranslateCache, targetCode, translateBatch, translateOne } from "./translate";
-import { aiLookup, meaningOf, parseAiWord, parseDictionary, smartLookup, wordSystem, wordUser } from "./word";
+import { aiLookup, meaningOf, parseAiWord, parseDictionary, smartLookup, splitWordTokens, wordSystem, wordUser } from "./word";
 import { shareCardSvg, shareCardText, wrapText } from "./sharecard";
 import { buildKb, crc32, docText, kbEpisodeStem, kbFileStem, markdownExport, srt, transcriptDocx, vocabCsvLines, vtt, zipStore } from "./export";
 import { fakeTransport } from "../ai/http";
@@ -260,4 +260,15 @@ test("excerpts: cue index, window, dedupe and markdown grouping", () => {
   expect(ex.id).toBe(excerptId("ep", 0, "one two three"));
   expect(excerptMarkdown([ex])).toContain("## S · T");
   expect(excerptMarkdown([ex])).toContain("- [0:00] one two three");
+});
+
+test("word: splitWordTokens marks English words clickable and keeps punctuation plain", () => {
+  const toks = splitWordTokens("Hello, resilient world!");
+  expect(toks.map((t) => t.text).join("")).toBe("Hello, resilient world!");
+  expect(toks.filter((t) => t.word !== null).map((t) => t.word)).toEqual(["hello", "resilient", "world"]);
+  const zh = splitWordTokens("欢迎收听夜航");
+  expect(zh.length).toBe(1);
+  expect(zh[0].word).toBeNull();
+  const mixed = splitWordTokens("用 GPUI 做 podcast 播放器");
+  expect(mixed.filter((t) => t.word !== null).map((t) => t.text)).toEqual(["GPUI", "podcast"]);
 });

@@ -5,8 +5,10 @@ import { Chip, ScreenHeader, Txt, pressMotion } from "../ui";
 import { STATUS_KNOWN, cleanWord, dueLabel, Study } from "../study/srs";
 import { addVocab, vocabCsv, vocabCsvFilename } from "../study/store";
 import { checkCloze, cloze, dictationPct, targetWord } from "../study/practice";
-import { commitExcerpts, commitStudy, copyText, excerptStore, studyStore, transcriptDoc } from "../ai/state";
+import { commitExcerpts, commitStudy, copyText, currentEpisodeId, excerptStore, studyStore, transcriptDoc, transcriptMeta } from "../ai/state";
 import { saveBytesFile } from "../ai/files";
+import { buildKbInputFromLocal, kbMarkdownBundle, kbZip } from "../ai/kbexport";
+import { WordLookupPanel, isWordLookupOpen, openWordLookup } from "./Dictionary";
 
 const tab = signal<"words" | "practice" | "excerpts">("words");
 const wordInput = signal("");
@@ -36,6 +38,7 @@ export function StudyPage() {
     const sentence = cue ? cue.en || cue.zh || "" : "";
     const target = sentence ? targetWord((cue?.words ?? []).map((w) => w.text), sentence) : "";
     const checkedNow = checked();
+    const looking = isWordLookupOpen();
 
     const addWord = () => {
       const raw = wordInput();
@@ -45,7 +48,8 @@ export function StudyPage() {
         showToast("输入英文单词");
         return;
       }
-      if (!addVocab(next, { word, source: "本集", episode_id: "demo:night-flight", episode_title: "夜航" }, now)) {
+      const meta = transcriptMeta();
+      if (!addVocab(next, { word, source: "本集", episode_id: currentEpisodeId(), episode_title: meta.title }, now)) {
         showToast("已在生词本中");
         return;
       }
@@ -74,6 +78,12 @@ export function StudyPage() {
       if (!ok) await copyText("生词 CSV", csv);
     };
 
+    const exportKb = async () => {
+      const input = buildKbInputFromLocal(transcriptMeta(), currentEpisodeId(), excerptStore().items, studyStore().vocab);
+      const ok = await saveBytesFile("MyTranscript-知识库.zip", kbZip(input));
+      if (!ok) await copyText("知识库", kbMarkdownBundle(input));
+    };
+
     const saveNote = (id: string, value: string) => {
       noteDrafts.set({ ...noteDrafts(), [id]: value });
       const next = excerptStore();
@@ -91,6 +101,8 @@ export function StudyPage() {
               <Chip label="练习" selected={active === "practice"} testID="study-tab-practice" onPress={() => tab.set("practice")} />
               <Chip label="摘录" selected={active === "excerpts"} testID="study-tab-excerpts" onPress={() => tab.set("excerpts")} />
             </View>
+
+            {looking ? <WordLookupPanel /> : null}
 
             {active === "words" ? (
               <View style={{ gap: 16 }}>
@@ -126,7 +138,9 @@ export function StudyPage() {
                   {study.vocab.map((v) => (
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 }} testID={`study-vocab-${cleanWord(v.word)}`}>
                       <View style={{ flex: 1, gap: 2 }}>
-                        <Txt size={15} weight={600}>{v.word}</Txt>
+                        <View role="button" accessibilityLabel={`查词 ${v.word}`} testID={`study-vocab-open-${cleanWord(v.word)}`} onPress={() => openWordLookup(v.word, v.example)} style={{ alignSelf: "flex-start" }}>
+                          <Txt size={15} weight={600}>{v.word}</Txt>
+                        </View>
                         <Txt size={12.5} tone="muted">{v.meaning || v.example || "—"}</Txt>
                       </View>
                       <Txt size={12} tone="dim">{Study.statusLabel(v.status)} · {dueLabel(v.due, now)}</Txt>
@@ -136,8 +150,13 @@ export function StudyPage() {
                     </View>
                   ))}
                 </View>
-                <View role="button" accessibilityLabel="导出 CSV" testID="study-export-csv" onPress={() => void exportCsv()} style={{ alignSelf: "flex-start", height: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center", ...pressMotion(r) } as any}>
-                  <Txt size={12.5} weight={600} tone="soft">导出 CSV</Txt>
+                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                  <View role="button" accessibilityLabel="导出 CSV" testID="study-export-csv" onPress={() => void exportCsv()} style={{ height: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center", ...pressMotion(r) } as any}>
+                    <Txt size={12.5} weight={600} tone="soft">导出 CSV</Txt>
+                  </View>
+                  <View role="button" accessibilityLabel="导出知识库" testID="study-export-kb" onPress={() => void exportKb()} style={{ height: 32, paddingHorizontal: 12, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center", ...pressMotion(r) } as any}>
+                    <Txt size={12.5} weight={600} tone="soft">导出知识库</Txt>
+                  </View>
                 </View>
               </View>
             ) : null}

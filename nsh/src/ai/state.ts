@@ -30,6 +30,8 @@ export const transcriptSavedAt = signal<number | null>(null);
 export const transcriptSaveError = signal<string | null>(null);
 /** Transcripts replaced by a newer import, kept for cross-episode library Q&A. */
 export const archivedTranscripts = signal<ArchivedEp[]>([]);
+/** Custom speaker display names keyed by `overrideKey(episodeId, speakerId)`. */
+export const speakerNames = signal<Record<string, string>>({});
 export const aiOverview = signal<Overview | null>(null);
 export const aiMindmap = signal<MindMap | null>(null);
 export const aiBusy = signal(false);
@@ -72,6 +74,34 @@ export async function bootstrapAiState(): Promise<void> {
   try {
     await bootstrapRules();
   } catch {}
+  try {
+    const rawSp = await loadJSON<any>(kv, KEYS.speakers, null);
+    if (rawSp && typeof rawSp === "object" && !Array.isArray(rawSp)) {
+      const clean: Record<string, string> = {};
+      for (const [k, v] of Object.entries(rawSp)) {
+        if (typeof v === "string" && v.trim()) clean[k] = v.trim().slice(0, 24);
+      }
+      speakerNames.set(clean);
+    }
+  } catch {}
+}
+
+/** Episode id used by local study/excerpt/speaker records. */
+export function currentEpisodeId(): string {
+  const meta = transcriptMeta();
+  if (meta.title === "夜航" && meta.show === "MyTranscript Studio" && !meta.date) return "demo:night-flight";
+  return `local:${meta.show}|${meta.title}|${meta.date}`;
+}
+
+/** Set or clear a custom speaker name for the current episode and persist `mt.nsh.speakers`. */
+export function renameSpeaker(episodeId: string, speakerId: number, rawName: string): void {
+  const key = `${episodeId}:${speakerId}`;
+  const next = { ...speakerNames() };
+  const name = Array.from(rawName.trim()).slice(0, 24).join("");
+  if (name) next[key] = name;
+  else delete next[key];
+  speakerNames.set(next);
+  void saveJSON(kv, KEYS.speakers, next);
 }
 
 function persistSoon(): void {

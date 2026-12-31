@@ -43,6 +43,7 @@ export const KEYS = {
   listening: "mt.nsh.listening",
   library: "mt.nsh.library",
   rules: "mt.nsh.rules",
+  speakers: "mt.nsh.speakers",
 };
 
 export interface AiSettings {

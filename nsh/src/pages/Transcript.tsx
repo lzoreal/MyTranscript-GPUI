@@ -1,18 +1,24 @@
 import { Scroll, View, signal } from "nsh";
 import { Clipboard, Picker } from "nsh";
+import { Input } from "nsh/base";
 import { goBack, openScreen, resolvedTheme, showToast } from "../store";
 import { ScreenHeader, Txt, pressMotion } from "../ui";
 import { docStats, clockLabel } from "../transcript/document";
+import { displayName } from "../transcript/speaker";
 import { TranslateCache, translateBatch } from "../transcript/translate";
 import { docText, markdownExport, safeFilename, srt, transcriptDocx, vtt } from "../transcript/export";
 import { saveBytesFile } from "../ai/files";
+import { WordLookupPanel, WordTokens, isWordLookupOpen } from "./Dictionary";
 import {
   captureLineExcerpt,
   commitTranscript,
+  currentEpisodeId,
   excerptStore,
   copyText,
   importTranscriptText,
+  renameSpeaker,
   settings,
+  speakerNames,
   transcriptDoc,
   transcriptMeta,
   transcriptSavedAt,
@@ -22,6 +28,26 @@ import {
 const error = signal<string | null>(null);
 const busy = signal(false);
 const translateCache = new TranslateCache();
+const speakerTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Debounced speaker rename keeps typing (IME composition) uninterrupted; Enter/submit commits at once. */
+function scheduleSpeakerRename(episodeId: string, speakerId: number, name: string, immediate = false): void {
+  const key = `${episodeId}:${speakerId}`;
+  const pending = speakerTimers.get(key);
+  if (pending !== undefined) clearTimeout(pending);
+  if (immediate) {
+    speakerTimers.delete(key);
+    renameSpeaker(episodeId, speakerId, name);
+    return;
+  }
+  speakerTimers.set(
+    key,
+    setTimeout(() => {
+      speakerTimers.delete(key);
+      renameSpeaker(episodeId, speakerId, name);
+    }, 450),
+  );
+}
 
 function Action(props: { label: string; testID?: string; onPress: () => void }) {
   return () => {
@@ -49,6 +75,9 @@ export function TranscriptPage() {
     const meta = transcriptMeta();
     const st = docStats(doc);
     const err = error();
+    const epId = currentEpisodeId();
+    const customNames = speakerNames();
+    const looking = isWordLookupOpen();
 
     const importFromClipboard = async () => {
       error.set(null);
@@ -137,12 +166,36 @@ export function TranscriptPage() {
             </View>
             {err ? <Txt size={13} tone="danger" testID="transcript-error">{err}</Txt> : null}
 
+            {looking ? <WordLookupPanel /> : null}
+
+            {doc.speakers.length > 0 ? (
+              <View style={{ gap: 8 }} testID="transcript-speakers">
+                <Txt size={12.5} tone="muted">说话人</Txt>
+                {doc.speakers.map((sp) => (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }} testID={`speaker-row-${sp.id}`}>
+                    <Txt size={12} tone="dim" style={{ width: 64 }}>{`说话人 ${sp.id + 1}`}</Txt>
+                    <Input
+                      testID={`speaker-input-${sp.id}`}
+                      defaultValue={displayName(customNames, epId, sp)}
+                      placeholder={sp.name}
+                      onChange={(e: { value: string }) => scheduleSpeakerRename(epId, sp.id, e.value)}
+                      onSubmit={(e: { text: string }) => scheduleSpeakerRename(epId, sp.id, e.text, true)}
+                      style={{ flex: 1, height: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: p.panel2, color: p.ink, placeholderColor: p.dim, caretColor: p.accent, fontSize: 13.5, fontFamily: r.typography.ui }}
+                    />
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
             <View style={{ gap: 6 }}>
               {doc.cues.map((c, i) => (
                 <View style={{ flexDirection: "row", gap: 10, paddingVertical: 8 }} testID={`transcript-row-${i}`}>
                   <Txt size={12} font="mono" tone="dim" style={{ width: 40, paddingTop: 2 }}>{clockLabel(c.t)}</Txt>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Txt size={14.5} leading={21} tone="soft">{c.en || c.zh}</Txt>
+                    {c.speaker != null && doc.speakers[c.speaker] ? (
+                      <Txt size={11.5} tone="dim" testID={`transcript-speaker-${i}`}>{displayName(customNames, epId, doc.speakers[c.speaker])}</Txt>
+                    ) : null}
+                    <WordTokens text={c.en || c.zh || ""} context={c.en || c.zh || ""} testIDPrefix={`transcript-word-${i}`} />
                     {c.zh && c.en && c.zh !== c.en ? <Txt size={13} leading={20} tone="muted">{c.zh}</Txt> : null}
                   </View>
                   <View

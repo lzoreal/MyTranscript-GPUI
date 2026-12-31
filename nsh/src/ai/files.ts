@@ -10,6 +10,7 @@ function filterFor(name: string): Array<{ name: string; extensions: string[] }> 
   if (name.endsWith(".vtt")) return [{ name: "WebVTT", extensions: ["vtt"] }];
   if (name.endsWith(".svg")) return [{ name: "SVG 图片", extensions: ["svg"] }];
   if (name.endsWith(".csv")) return [{ name: "CSV", extensions: ["csv"] }];
+  if (name.endsWith(".zip")) return [{ name: "ZIP 压缩包", extensions: ["zip"] }];
   if (name.endsWith(".txt")) return [{ name: "文本", extensions: ["txt"] }];
   return null;
 }

@@ -69,6 +69,10 @@ test("transcript & share card pages: stats, export actions and preview", async (
   expect(app.texts("id:transcript-title")[0]).toBe("夜航");
   expect(app.viewStyle("id:transcript-row-0")).not.toBeNull();
   expect(app.viewStyle("id:transcript-pick-file")).not.toBeNull();
+  expect(app.viewStyle("id:transcript-speakers")).not.toBeNull();
+  await app.type("id:speaker-input-0", "阿杰");
+  await app.submit("id:speaker-input-0");
+  expect(app.texts("id:transcript-speaker-0")[0]).toBe("主持人阿杰");
 
   await app.press("id:transcript-copy-srt");
   await app.press("id:transcript-copy-text");
@@ -93,6 +97,11 @@ test("study page: add vocab, practice and CSV action", async () => {
   await app.waitFor("id:study-vocab-resilient");
   expect(app.texts("id:study-stats")[0]).toContain("生词 1");
   expect(app.viewStyle("id:study-due-word")).not.toBeNull();
+  expect(app.viewStyle("id:study-export-kb")).not.toBeNull();
+  await app.press("id:study-vocab-open-resilient");
+  await app.waitFor("id:word-panel-title");
+  expect(app.texts("id:word-panel-title")[0]).toBe("resilient");
+  await app.press("id:word-panel-close");
 
   await app.press("id:study-tab-practice");
   await app.waitFor("id:study-practice-cloze");
