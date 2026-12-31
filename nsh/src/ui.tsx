@@ -14,10 +14,12 @@ import { lighten } from "./theme/color";
 import type { ResolvedPalette, ResolvedTheme } from "./theme/types";
 import type { RadioStation } from "./data/radio";
 import {
+  favorites,
   followed,
   playback,
   playStation,
   resolvedTheme,
+  toggleFavorite,
   toggleFollow,
   track,
 } from "./store";
@@ -537,6 +539,7 @@ export interface StationRowProps {
   station: RadioStation;
   onPlay: (station: RadioStation) => void;
   showFollow?: boolean;
+  showFavorite?: boolean;
   testID?: string;
 }
 
@@ -544,10 +547,11 @@ export function StationRow(props: StationRowProps) {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const { station, onPlay, showFollow = true, testID } = props;
+    const { station, onPlay, showFollow = true, showFavorite = showFollow, testID } = props;
     const isCurrent = track()?.stationId === station.id;
     const isPlaying = isCurrent && (playback().status === "playing" || playback().status === "loading");
     const isFollowed = followed().includes(station.id);
+    const isFavorite = favorites().includes(station.id);
     const sub = [station.country || station.countryCode, station.tags].filter(Boolean).join(" · ");
     return (
       <View
@@ -572,6 +576,17 @@ export function StationRow(props: StationRowProps) {
             </Txt>
           </View>
         </View>
+        {showFavorite ? (
+          <IconButton
+            icon={isFavorite ? "heart-filled" : "heart"}
+            label={isFavorite ? `取消收藏 ${station.name}` : `收藏 ${station.name}`}
+            testID={`station-favorite-${station.id}`}
+            size={34}
+            iconSize={17}
+            color={isFavorite ? p.accent : p.dim}
+            onPress={() => toggleFavorite(station.id)}
+          />
+        ) : null}
         {showFollow ? (
           <IconButton
             icon={isFollowed ? "check" : "plus"}

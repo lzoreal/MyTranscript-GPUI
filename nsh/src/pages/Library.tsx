@@ -1,6 +1,6 @@
 import { Scroll, View } from "nsh";
 import { CATEGORIES } from "../data/content";
-import { RADIO_STATIONS } from "../data/radio";
+import type { RadioStation } from "../data/radio";
 import {
   followed,
   history,
@@ -10,19 +10,23 @@ import {
   playDemo,
   playStation,
   playerTab,
+  podcastSubscriptions,
   resolvedTheme,
   stationById,
+  stations,
 } from "../store";
 import { Chip, Cover, Icon, StationRow, Txt } from "../ui";
+import { PodcastLibrary } from "./Podcasts";
 
 export function LibraryPage() {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
     const mode = libraryTab();
-    const followedList = followed().map(stationById).filter(Boolean) as typeof RADIO_STATIONS;
-    const historyList = history().map(stationById).filter(Boolean) as typeof RADIO_STATIONS;
-    const rows = mode === "followed" ? followedList : historyList;
+    const followedList = followed().map(stationById).filter((s): s is RadioStation => Boolean(s));
+    const historyList = history().map(stationById).filter((s): s is RadioStation => Boolean(s));
+    const rows = mode === "followed" ? followedList : mode === "recent" ? historyList : [];
+    const catalog = stations();
 
     return (
       <Scroll style={{ flex: 1 }} contentStyle={{ alignItems: "stretch" }}>
@@ -31,7 +35,7 @@ export function LibraryPage() {
             资料库
           </Txt>
 
-          <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             <Chip
               label={`订阅 ${followedList.length}`}
               selected={mode === "followed"}
@@ -44,26 +48,36 @@ export function LibraryPage() {
               testID="library-tab-recent"
               onPress={() => libraryTab.set("recent")}
             />
+            <Chip
+              label={`播客 ${podcastSubscriptions().length}`}
+              selected={mode === "podcasts"}
+              testID="library-tab-podcasts"
+              onPress={() => libraryTab.set("podcasts")}
+            />
           </View>
 
-          <View style={{ gap: 2 }}>
-            {rows.length === 0 ? (
-              <View style={{ paddingVertical: 28, alignItems: "center", gap: 14 }}>
-                <Txt size={15.5} weight={600} tone="soft">
-                  {mode === "followed" ? "还没有订阅电台" : "还没有收听记录"}
-                </Txt>
-                <Chip label="去电台看看" testID="library-go-radio" onPress={() => navigateTab("radio")} />
-              </View>
-            ) : (
-              rows.map((s) => (
-                <StationRow
-                  station={s}
-                  onPlay={(st) => playStation(st, rows, { openPlayer: true })}
-                  showFollow={mode === "followed"}
-                />
-              ))
-            )}
-          </View>
+          {mode === "followed" || mode === "recent" ? (
+            <View style={{ gap: 2 }}>
+              {rows.length === 0 ? (
+                <View style={{ paddingVertical: 28, alignItems: "center", gap: 14 }}>
+                  <Txt size={15.5} weight={600} tone="soft">
+                    {mode === "followed" ? "还没有订阅电台" : "还没有收听记录"}
+                  </Txt>
+                  <Chip label="去电台看看" testID="library-go-radio" onPress={() => navigateTab("radio")} />
+                </View>
+              ) : (
+                rows.map((s) => (
+                  <StationRow
+                    station={s}
+                    onPlay={(st) => playStation(st, rows, { openPlayer: true })}
+                    showFollow={mode === "followed"}
+                  />
+                ))
+              )}
+            </View>
+          ) : null}
+
+          {mode === "podcasts" ? <PodcastLibrary /> : null}
 
           <View style={{ gap: 12 }}>
             <Txt font="title" size={20} weight={700}>
@@ -96,7 +110,7 @@ export function LibraryPage() {
             </Txt>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
               {CATEGORIES.map((c) => {
-                const count = RADIO_STATIONS.filter((s) => s.categories.includes(c.id)).length;
+                const count = catalog.filter((s) => s.categories.includes(c.id)).length;
                 return (
                   <View
                     role="button"

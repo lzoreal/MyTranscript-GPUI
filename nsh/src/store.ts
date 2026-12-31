@@ -16,6 +16,39 @@ import {
 import demoAudioUrl from "../assets/night-flight.mp3";
 import { RADIO_STATIONS, type RadioStation } from "./data/radio";
 import {
+  filterRadioStations,
+  findStationById,
+  migrateStationIds,
+  matchesStationQuery,
+  normalizeStations,
+  sortRadioStations,
+  syncRadioCatalogRemote,
+  type RadioFilterState,
+  type RadioGroupBy,
+  type RadioSort,
+} from "./content/radio";
+import {
+  fetchPodcastFeed,
+  fetchPodcastSource,
+  findEpisode,
+  normalizeFeedUrl,
+  opmlFromSubscriptions,
+  parseOpml,
+  subscriptionFromFeed,
+  updateSubscriptionFromFeed,
+  type PodcastSubscription,
+  type RssItem,
+} from "./content/podcast";
+import {
+  hasInstalledMediaProvider,
+  installMediaProvider,
+  mediaTrackKey,
+  type MediaProvider,
+  type MediaTrack,
+} from "./contracts/media";
+import { parseLrc } from "./content/lrc";
+import { mockMediaProvider } from "./content/mockMediaProvider";
+import {
   BUILTIN_PLUGINS,
   DEMO_LYRICS,
   DEMO_TRANSCRIPT,
@@ -44,7 +77,7 @@ import { validatePluginManifest } from "./plugins";
 // ---------- Navigation ----------
 
 export type TabId = "home" | "radio" | "library" | "me";
-export type ScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about";
+export type ScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about" | "music";
 export type Appearance = "system" | "light" | "dark";
 
 export const tab = signal<TabId>("home");
@@ -300,41 +333,154 @@ export function removePlugin(id: string): { ok: boolean; message: string } {
   return { ok: true, message: `已移除「${plugin.manifest.name}」` };
 }
 
-// ---------- Radio filter state ----------
+// ---------- Radio catalog and filters ----------
 
+export type RadioScope = "all" | "favorites" | "history";
+
+export interface RadioSyncState {
+  status: "idle" | "syncing" | "up-to-date" | "updated" | "error";
+  version: string;
+  appliedDeltas: number;
+  source: "none" | "delta" | "full";
+  error: string | null;
+}
+
+export const stations = signal<RadioStation[]>([...RADIO_STATIONS]);
 export const radioCategory = signal<string>("all");
 export const radioQuery = signal<string>("");
+export const radioCountry = signal<string>("all");
+export const radioLanguage = signal<string>("all");
+export const radioTag = signal<string>("all");
+export const radioScope = signal<RadioScope>("all");
+export const radioSort = signal<RadioSort>("default");
+export const radioGroup = signal<RadioGroupBy>("none");
+export const radioFiltersOpen = signal<boolean>(false);
+export const radioSync = signal<RadioSyncState>({
+  status: "idle",
+  version: "",
+  appliedDeltas: 0,
+  source: "none",
+  error: null,
+});
 export const homeQuery = signal<string>("");
-export const libraryTab = signal<"followed" | "recent">("followed");
+export const libraryTab = signal<"followed" | "recent" | "podcasts" | "downloads">("followed");
+
+let radioCatalogVersion = "";
+let radioSyncGeneration = 0;
 
 export function stationById(id: string): RadioStation | undefined {
-  return RADIO_STATIONS.find((s) => s.id === id);
+  return findStationById(stations(), id);
 }
 
 export function matchesStation(station: RadioStation, query: string, category: string): boolean {
   if (category !== "all" && !station.categories.includes(category)) return false;
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    station.name.toLowerCase().includes(q) ||
-    station.tags.toLowerCase().includes(q) ||
-    station.country.toLowerCase().includes(q) ||
-    station.city.toLowerCase().includes(q) ||
-    station.countryCode.toLowerCase().includes(q) ||
-    station.codec.toLowerCase().includes(q)
-  );
+  return matchesStationQuery(station, query);
+}
+
+export function currentRadioFilter(): RadioFilterState {
+  return {
+    query: radioQuery(),
+    category: radioCategory(),
+    country: radioCountry(),
+    language: radioLanguage(),
+    tag: radioTag(),
+  };
 }
 
 export function filteredStations(): RadioStation[] {
-  const q = radioQuery();
-  const cat = radioCategory();
-  return RADIO_STATIONS.filter((s) => matchesStation(s, q, cat));
+  const scope = radioScope();
+  let pool: RadioStation[];
+  if (scope === "favorites") {
+    pool = favorites().map((id) => stationById(id)).filter((s): s is RadioStation => Boolean(s));
+  } else if (scope === "history") {
+    pool = history().map((id) => stationById(id)).filter((s): s is RadioStation => Boolean(s));
+  } else {
+    pool = stations();
+  }
+  const filtered = filterRadioStations(pool, currentRadioFilter());
+  return sortRadioStations(filtered, radioSort());
+}
+
+export function radioFilterCount(): number {
+  let count = 0;
+  if (radioCategory() !== "all") count++;
+  if (radioCountry() !== "all") count++;
+  if (radioLanguage() !== "all") count++;
+  if (radioTag() !== "all") count++;
+  if (radioScope() !== "all") count++;
+  if (radioQuery().trim()) count++;
+  return count;
+}
+
+export function clearRadioFilters(): void {
+  radioCategory.set("all");
+  radioQuery.set("");
+  radioCountry.set("all");
+  radioLanguage.set("all");
+  radioTag.set("all");
+  radioScope.set("all");
 }
 
 export function jumpToCategory(category: string): void {
   radioCategory.set(category);
   radioQuery.set("");
+  radioCountry.set("all");
+  radioLanguage.set("all");
+  radioTag.set("all");
+  radioScope.set("all");
   navigateTab("radio");
+}
+
+function applyRadioCatalog(list: RadioStation[], version: string): void {
+  stations.set(list);
+  radioCatalogVersion = version;
+  followed.set(migrateStationIds(followed(), list));
+  favorites.set(migrateStationIds(favorites(), list));
+  history.set(migrateStationIds(history(), list).slice(0, 24));
+  const state = radioSync();
+  if (state.version !== version) {
+    radioSync.set({ ...state, version });
+  }
+}
+
+export async function syncRadioCatalog(): Promise<boolean> {
+  const generation = ++radioSyncGeneration;
+  const previous = radioSync();
+  radioSync.set({
+    status: "syncing",
+    version: radioCatalogVersion || previous.version,
+    appliedDeltas: 0,
+    source: previous.source,
+    error: null,
+  });
+  try {
+    const outcome = await syncRadioCatalogRemote({
+      stations: stations(),
+      localVersion: radioCatalogVersion,
+    });
+    if (generation !== radioSyncGeneration) return false;
+    if (outcome.stations) applyRadioCatalog(outcome.stations, outcome.version);
+    else if (outcome.version) radioCatalogVersion = outcome.version;
+    radioSync.set({
+      status: outcome.kind,
+      version: outcome.version,
+      appliedDeltas: outcome.appliedDeltas,
+      source: outcome.source,
+      error: null,
+    });
+    persistState();
+    return true;
+  } catch (err) {
+    if (generation !== radioSyncGeneration) return false;
+    radioSync.set({
+      status: "error",
+      version: radioCatalogVersion || previous.version,
+      appliedDeltas: 0,
+      source: previous.source,
+      error: err instanceof Error ? err.message : "目录同步失败",
+    });
+    return false;
+  }
 }
 
 // ---------- Library state ----------
@@ -357,11 +503,283 @@ export function toggleFavorite(id: string): void {
   persistState();
 }
 
+// ---------- Podcasts ----------
+
+export const podcastSubscriptions = signal<PodcastSubscription[]>([]);
+export const podcastLoading = signal<boolean>(false);
+export const podcastError = signal<string | null>(null);
+export const podcastNotice = signal<string | null>(null);
+export const podcastRefreshingId = signal<string | null>(null);
+
+export function reportPodcastError(message: string): void {
+  podcastError.set(message);
+  podcastNotice.set(null);
+}
+
+function errorText(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (err && typeof err === "object" && "message" in err) {
+    const message = String((err as any).message);
+    if (message) return message;
+  }
+  return fallback;
+}
+
+function upsertSubscription(
+  list: PodcastSubscription[],
+  feed: Awaited<ReturnType<typeof fetchPodcastFeed>>["feed"],
+  feedUrl: string,
+  now = Date.now(),
+): { list: PodcastSubscription[]; subscription: PodcastSubscription; added: boolean } {
+  const index = list.findIndex((s) => s.feedUrl === feedUrl);
+  if (index >= 0) {
+    const subscription = updateSubscriptionFromFeed(list[index], feed, now);
+    const next = list.slice();
+    next[index] = subscription;
+    return { list: next, subscription, added: false };
+  }
+  const subscription = subscriptionFromFeed(feed, feedUrl, now);
+  return { list: [subscription, ...list], subscription, added: true };
+}
+
+export async function addPodcastFeedByUrl(rawUrl: string): Promise<PodcastSubscription | null> {
+  const normalized = normalizeFeedUrl(rawUrl);
+  if (!normalized) {
+    podcastError.set("请输入有效的 RSS 地址");
+    return null;
+  }
+  podcastLoading.set(true);
+  podcastError.set(null);
+  podcastNotice.set(null);
+  try {
+    const source = await fetchPodcastSource(normalized);
+    if (source.kind === "opml") {
+      const result = await importPodcastOpmlText(source.xml);
+      return result.subscriptionIds.length > 0
+        ? podcastSubscriptions().find((s) => s.id === result.subscriptionIds[0]) ?? null
+        : null;
+    }
+    const result = upsertSubscription(podcastSubscriptions(), source.feed, source.feedUrl);
+    podcastSubscriptions.set(result.list);
+    podcastNotice.set(result.added ? "已添加订阅" : "已更新订阅");
+    persistState();
+    return result.subscription;
+  } catch (err) {
+    podcastError.set(errorText(err, "订阅失败"));
+    return null;
+  } finally {
+    podcastLoading.set(false);
+  }
+}
+
+export interface OpmlImportResult {
+  total: number;
+  added: number;
+  updated: number;
+  failed: number;
+  subscriptionIds: string[];
+}
+
+export async function importPodcastOpmlText(xml: string): Promise<OpmlImportResult> {
+  podcastError.set(null);
+  podcastNotice.set(null);
+  let feeds;
+  try {
+    feeds = parseOpml(xml);
+  } catch (err) {
+    podcastError.set(errorText(err, "OPML 解析失败"));
+    return { total: 0, added: 0, updated: 0, failed: 0, subscriptionIds: [] };
+  }
+  if (feeds.length === 0) {
+    podcastError.set("OPML 中没有订阅源");
+    return { total: 0, added: 0, updated: 0, failed: 0, subscriptionIds: [] };
+  }
+  podcastLoading.set(true);
+  let list = podcastSubscriptions().slice();
+  let added = 0;
+  let updated = 0;
+  let failed = 0;
+  let lastError = "";
+  const importedIds: string[] = [];
+  try {
+    for (const entry of feeds) {
+      try {
+        const normalized = normalizeFeedUrl(entry.xmlUrl);
+        if (!normalized) throw new Error("订阅地址无效");
+        const { feed, feedUrl } = await fetchPodcastFeed(normalized);
+        const result = upsertSubscription(list, feed, feedUrl);
+        list = result.list;
+        if (!importedIds.includes(result.subscription.id)) importedIds.push(result.subscription.id);
+        if (result.added) added++;
+        else updated++;
+      } catch (err) {
+        failed++;
+        lastError = errorText(err, "订阅失败");
+      }
+    }
+    if (added > 0 || updated > 0) {
+      podcastSubscriptions.set(list);
+      persistState();
+    }
+    if (added === 0 && updated === 0 && failed > 0) podcastError.set(lastError || "OPML 导入失败");
+    else podcastNotice.set(failed > 0 ? `已导入 ${added + updated} · 失败 ${failed}` : `已导入 ${added + updated}`);
+    return { total: feeds.length, added, updated, failed, subscriptionIds: importedIds };
+  } finally {
+    podcastLoading.set(false);
+  }
+}
+
+export async function refreshPodcastSubscription(id: string): Promise<boolean> {
+  const current = podcastSubscriptions().find((s) => s.id === id);
+  if (!current) return false;
+  podcastRefreshingId.set(id);
+  podcastError.set(null);
+  podcastNotice.set(null);
+  try {
+    const { feed } = await fetchPodcastFeed(current.feedUrl);
+    const list = podcastSubscriptions().slice();
+    const index = list.findIndex((s) => s.id === id);
+    if (index >= 0) {
+      list[index] = updateSubscriptionFromFeed(list[index], feed);
+      podcastSubscriptions.set(list);
+      persistState();
+    }
+    podcastNotice.set("订阅已刷新");
+    return true;
+  } catch (err) {
+    podcastError.set(errorText(err, "刷新失败"));
+    return false;
+  } finally {
+    podcastRefreshingId.set(null);
+  }
+}
+
+export function removePodcastSubscription(id: string): void {
+  podcastSubscriptions.update((list) => list.filter((s) => s.id !== id));
+  podcastNotice.set(null);
+  podcastError.set(null);
+  persistState();
+}
+
+export function exportPodcastOpmlText(): string {
+  return opmlFromSubscriptions(podcastSubscriptions());
+}
+
+export async function copyPodcastOpml(): Promise<boolean> {
+  try {
+    const result = await Clipboard.writeText(exportPodcastOpmlText());
+    if (result === "failed") {
+      podcastError.set("复制失败");
+      return false;
+    }
+    podcastError.set(null);
+    podcastNotice.set("已复制 OPML");
+    return true;
+  } catch (err) {
+    podcastError.set(errorText(err, "复制失败"));
+    return false;
+  }
+}
+
+function podcastItemTrack(sub: PodcastSubscription, item: RssItem): Track | null {
+  const source = item.audioUrl || item.videoUrl;
+  if (!source) return null;
+  return {
+    id: `episode:${sub.id}:${item.guid}`,
+    kind: "podcast",
+    podcastId: sub.id,
+    episodeGuid: item.guid,
+    title: item.title,
+    subtitle: sub.title,
+    source,
+    artwork: item.imageUrl || sub.imageUrl || undefined,
+    isLive: false,
+    durationSec: item.durationSec || undefined,
+    tone: stationTone(`podcast:${sub.id}:${item.guid}`),
+  };
+}
+
+export function episodeToTrack(sub: PodcastSubscription, item: RssItem): Track | null {
+  return podcastItemTrack(sub, item);
+}
+
+export function playEpisode(subscriptionId: string, episodeGuid: string, opts: StartOptions = {}): boolean {  const found = findEpisode(podcastSubscriptions(), subscriptionId, episodeGuid);
+  if (!found) return false;
+  const { subscription, item } = found;
+  const chosen = podcastItemTrack(subscription, item);
+  if (!chosen) {
+    podcastError.set("该单集没有可播放的音频");
+    return false;
+  }
+  podcastError.set(null);
+  const tracks = subscription.items
+    .map((it) => podcastItemTrack(subscription, it))
+    .filter((t): t is Track => Boolean(t));
+  const index = Math.max(0, tracks.findIndex((t) => t.id === chosen.id));
+  startTrack(chosen, { queue: tracks, index, openPlayer: opts.openPlayer ?? true });
+  return true;
+}
+
+// ---------- Music provider bridge ----------
+
+export function mediaTrackToTrack(provider: MediaProvider, media: MediaTrack): Track {
+  const key = mediaTrackKey(media);
+  return {
+    id: `music:${provider.id}:${key}`,
+    kind: "music",
+    providerId: provider.id,
+    mediaTrackId: key,
+    title: media.title || "未命名曲目",
+    subtitle: [media.artist, media.album].filter(Boolean).join(" · ") || "音乐",
+    source: "",
+    artwork: media.coverUrl || undefined,
+    isLive: false,
+    durationSec: media.duration > 0 ? media.duration : undefined,
+    tone: stationTone(`music:${key}`),
+    resolveSource: async () => {
+      const stream = await provider.resolveStream(media);
+      if (!stream) throw new Error("音源未返回播放地址");
+      return stream;
+    },
+  };
+}
+
+export function playMediaTracks(
+  provider: MediaProvider,
+  list: readonly MediaTrack[],
+  startIndex: number,
+  opts: StartOptions = {},
+): boolean {
+  if (list.length === 0) return false;
+  const index = Math.max(0, Math.min(list.length - 1, startIndex));
+  const tracks = list.map((media) => mediaTrackToTrack(provider, media));
+  const chosen = tracks[index];
+  startTrack(chosen, { queue: tracks, index, openPlayer: opts.openPlayer ?? true });
+  const media = list[index];
+  void provider
+    .lyrics(media)
+    .then((raw) => {
+      const lines = parseLrc(raw);
+      if (lines.length === 0) return;
+      if (track()?.id === chosen.id) track.update((t) => (t ? { ...t, lyrics: lines } : t));
+      queue.update((q) => q.map((t) => (t.id === chosen.id ? { ...t, lyrics: lines } : t)));
+    })
+    .catch(() => {
+      /* lyrics are optional */
+    });
+  return true;
+}
+
 // ---------- Playback ----------
 
 export interface Track {
   id: string;
+  kind?: "radio" | "demo" | "podcast" | "music";
   stationId?: string;
+  podcastId?: string;
+  episodeGuid?: string;
+  providerId?: string;
+  mediaTrackId?: string;
   title: string;
   subtitle: string;
   source: string;
@@ -369,9 +787,12 @@ export interface Track {
   isLive: boolean;
   codec?: string;
   bitrate?: number;
+  durationSec?: number;
   lyrics?: LyricLine[];
   transcript?: TranscriptLine[];
   tone?: string;
+  /** Lazy plugin stream resolution used by music/queue tracks without a source yet. */
+  resolveSource?: () => Promise<string>;
 }
 
 export type PlaybackStatus = "idle" | "loading" | "playing" | "paused" | "ended" | "error";
@@ -396,6 +817,7 @@ export const playerTab = signal<"lyrics" | "transcript">("lyrics");
 let activePlayer: AudioPlayer | null = null;
 let playerUnsubs: Array<() => void> = [];
 let mediaBound = false;
+let playbackGeneration = 0;
 
 function stationTone(seed: string): string {
   // Stable hue from station id for cover placeholders.
@@ -407,6 +829,7 @@ function stationTone(seed: string): string {
 export function stationToTrack(station: RadioStation): Track {
   return {
     id: `station:${station.id}`,
+    kind: "radio",
     stationId: station.id,
     title: station.name,
     subtitle: [station.country || station.countryCode, station.tags].filter(Boolean).join(" · "),
@@ -422,6 +845,7 @@ export function stationToTrack(station: RadioStation): Track {
 export function demoTrack(): Track {
   return {
     id: "demo:night-flight",
+    kind: "demo",
     title: "夜航",
     subtitle: "MyTranscript Studio · 内置试听",
     source: demoAudioUrl,
@@ -517,6 +941,7 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
       queueIndex.set(idx);
     }
   }
+  const generation = ++playbackGeneration;
   track.set(nextTrack);
   queueOpen.set(false);
   if (!nextTrack.lyrics && playerTab() === "transcript") playerTab.set("lyrics");
@@ -530,7 +955,7 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
   setPlaybackState({
     status: "loading",
     current: 0,
-    duration: nextTrack.isLive ? Infinity : 0,
+    duration: nextTrack.isLive ? Infinity : nextTrack.durationSec ?? 0,
     buffering: false,
     error: null,
   });
@@ -544,67 +969,87 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
     /* ignore */
   }
 
-  let player: AudioPlayer;
-  try {
-    player = new AudioPlayer(nextTrack.source, { volume: 0.9, loop: false });
-  } catch (err) {
-    failPlayback(err instanceof Error ? err.message : "播放器不可用");
-    return;
-  }
-  activePlayer = player;
+  const begin = (source: string) => {
+    if (generation !== playbackGeneration) return;
+    if (!source) {
+      failPlayback("无法播放该音频源");
+      return;
+    }
+    let player: AudioPlayer;
+    try {
+      player = new AudioPlayer(source, { volume: 0.9, loop: false });
+    } catch (err) {
+      failPlayback(err instanceof Error ? err.message : "播放器不可用");
+      return;
+    }
+    activePlayer = player;
 
-  const isCurrent = () => activePlayer === player;
-  playerUnsubs = [
-    player.on("load", (ev) => {
-      if (!isCurrent()) return;
-      playback.update((p) => ({ ...p, duration: ev.duration }));
-    }),
-    player.on("progress", (ev) => {
-      if (!isCurrent()) return;
-      playback.update((p) => ({
-        ...p,
-        current: ev.currentTime,
-        duration: Number.isFinite(ev.duration) || ev.duration === Infinity ? ev.duration : p.duration,
-      }));
-    }),
-    player.on("buffer", (ev) => {
-      if (!isCurrent()) return;
-      playback.update((p) => ({ ...p, buffering: ev.buffering }));
-    }),
-    player.on("end", () => {
-      if (!isCurrent()) return;
-      if (repeat() === "one") {
-        try {
-          player.seek(0);
-          void player.play();
-        } catch {
-          /* ignore */
+    const isCurrent = () => activePlayer === player && generation === playbackGeneration;
+    playerUnsubs = [
+      player.on("load", (ev) => {
+        if (!isCurrent()) return;
+        playback.update((p) => ({ ...p, duration: ev.duration }));
+      }),
+      player.on("progress", (ev) => {
+        if (!isCurrent()) return;
+        playback.update((p) => ({
+          ...p,
+          current: ev.currentTime,
+          duration: Number.isFinite(ev.duration) || ev.duration === Infinity ? ev.duration : p.duration,
+        }));
+      }),
+      player.on("buffer", (ev) => {
+        if (!isCurrent()) return;
+        playback.update((p) => ({ ...p, buffering: ev.buffering }));
+      }),
+      player.on("end", () => {
+        if (!isCurrent()) return;
+        if (repeat() === "one") {
+          try {
+            player.seek(0);
+            void player.play();
+          } catch {
+            /* ignore */
+          }
+          return;
         }
-        return;
-      }
-      if (repeat() === "all" || queueIndex() + 1 < queue().length) {
-        advance(1, true);
-      } else {
-        setPlaybackState({ ...playback(), status: "ended", current: playback().duration || 0 });
-      }
-    }),
-    player.on("error", (err) => {
-      if (!isCurrent()) return;
-      failPlayback(err?.message || "无法播放该音频源");
-    }),
-  ];
+        if (repeat() === "all" || queueIndex() + 1 < queue().length) {
+          advance(1, true);
+        } else {
+          setPlaybackState({ ...playback(), status: "ended", current: playback().duration || 0 });
+        }
+      }),
+      player.on("error", (err) => {
+        if (!isCurrent()) return;
+        failPlayback(err?.message || "无法播放该音频源");
+      }),
+    ];
 
-  void player
-    .play()
-    .then(() => {
-      if (!isCurrent()) return;
-      setPlaybackState({ ...playback(), status: "playing", error: null });
-    })
-    .catch((err: unknown) => {
-      if (!isCurrent()) return;
-      const message = err && typeof err === "object" && "message" in err ? String((err as any).message) : "无法播放该音频源";
-      failPlayback(message);
-    });
+    void player
+      .play()
+      .then(() => {
+        if (!isCurrent()) return;
+        setPlaybackState({ ...playback(), status: "playing", error: null });
+      })
+      .catch((err: unknown) => {
+        if (!isCurrent()) return;
+        const message = err && typeof err === "object" && "message" in err ? String((err as any).message) : "无法播放该音频源";
+        failPlayback(message);
+      });
+  };
+
+  if (nextTrack.source) {
+    begin(nextTrack.source);
+  } else if (nextTrack.resolveSource) {
+    void nextTrack.resolveSource()
+      .then((source) => begin(source))
+      .catch((err) => {
+        if (generation !== playbackGeneration) return;
+        failPlayback(errorText(err, "无法播放该音频源"));
+      });
+  } else {
+    failPlayback("无法播放该音频源");
+  }
 }
 
 export function playStation(station: RadioStation, list?: RadioStation[], opts: StartOptions = {}): void {
@@ -666,6 +1111,7 @@ export function togglePlayback(): void {
 }
 
 export function stopPlayback(): void {
+  playbackGeneration++;
   disposePlayer();
   track.set(null);
   setPlaybackState({ status: "idle", current: 0, duration: 0, buffering: false, error: null }, false);
@@ -750,9 +1196,13 @@ export function playFromQueue(index: number): void {
 
 // ---------- Persistence ----------
 
-const STATE_KEY = "myt.nsh.state.v1";
+export const STATE_KEY_V1 = "myt.nsh.state.v1";
+export const STATE_KEY = "myt.nsh.state.v2";
+export const STATE_VERSION = 2;
+const RADIO_CACHE_MAX_CHARS = 1_200_000;
 
 interface PersistedState {
+  schemaVersion: number;
   appearance: Appearance;
   a11y: A11ySettings;
   activeThemeId: string;
@@ -763,10 +1213,31 @@ interface PersistedState {
   favorites: string[];
   history: string[];
   plugins: InstalledPlugin[];
+  radioSort: RadioSort;
+  radioGroup: RadioGroupBy;
+  radioCatalogVersion: string;
+  radioCatalogCache?: RadioStation[];
+  podcastSubscriptions: PodcastSubscription[];
 }
 
 function snapshot(): PersistedState {
-  return {
+  const catalog = stations();
+  const hasCache = radioCatalogVersion !== "" || catalog.length !== RADIO_STATIONS.length;
+  let cache: RadioStation[] | undefined;
+  let cacheVersion = "";
+  if (hasCache) {
+    try {
+      const text = JSON.stringify(catalog);
+      if (text.length <= RADIO_CACHE_MAX_CHARS) {
+        cache = catalog;
+        cacheVersion = radioCatalogVersion;
+      }
+    } catch {
+      /* keep metadata sync fresh on next launch */
+    }
+  }
+  const state: PersistedState = {
+    schemaVersion: STATE_VERSION,
     appearance: appearance(),
     a11y: { ...a11y() },
     activeThemeId: activeThemeId(),
@@ -777,7 +1248,16 @@ function snapshot(): PersistedState {
     favorites: favorites(),
     history: history(),
     plugins: plugins(),
+    radioSort: radioSort(),
+    radioGroup: radioGroup(),
+    radioCatalogVersion: cacheVersion,
+    podcastSubscriptions: podcastSubscriptions().map((sub) => ({
+      ...sub,
+      items: sub.items.slice(0, 100),
+    })),
   };
+  if (cache) state.radioCatalogCache = cache;
+  return state;
 }
 
 let persistTimer: number | undefined;
@@ -833,14 +1313,77 @@ function applyPersisted(raw: any): void {
     const s = themeSpecs().find((t) => t.id === raw.lyricStyleSlot);
     lyricStyleSlot.set(s && themeHasLyricStyle(s) ? s.id : null);
   }
+  if (Array.isArray(raw.radioCatalogCache)) {
+    const restored = normalizeStations(raw.radioCatalogCache);
+    if (restored.length > 0) {
+      stations.set(restored);
+      radioCatalogVersion = typeof raw.radioCatalogVersion === "string" ? raw.radioCatalogVersion : "";
+      radioSync.set({ ...radioSync(), version: radioCatalogVersion });
+    }
+  }
+  if (raw.radioSort === "default" || raw.radioSort === "name" || raw.radioSort === "bitrate" || raw.radioSort === "quality") {
+    radioSort.set(raw.radioSort);
+  }
+  if (raw.radioGroup === "none" || raw.radioGroup === "country" || raw.radioGroup === "language" || raw.radioGroup === "category") {
+    radioGroup.set(raw.radioGroup);
+  }
+  const idList = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((id: unknown): id is string => typeof id === "string") : [];
   if (Array.isArray(raw.followed)) {
-    followed.set(raw.followed.filter((id: unknown): id is string => typeof id === "string" && Boolean(stationById(id))));
+    followed.set(migrateStationIds(idList(raw.followed), stations()));
   }
   if (Array.isArray(raw.favorites)) {
-    favorites.set(raw.favorites.filter((id: unknown): id is string => typeof id === "string" && Boolean(stationById(id))));
+    favorites.set(migrateStationIds(idList(raw.favorites), stations()));
   }
   if (Array.isArray(raw.history)) {
-    history.set(raw.history.filter((id: unknown): id is string => typeof id === "string" && Boolean(stationById(id))).slice(0, 24));
+    history.set(migrateStationIds(idList(raw.history), stations()).slice(0, 24));
+  }
+  if (Array.isArray(raw.podcastSubscriptions)) {
+    const restored: PodcastSubscription[] = [];
+    for (const sub of raw.podcastSubscriptions) {
+      if (!sub || typeof sub !== "object") continue;
+      const feedUrl = typeof (sub as any).feedUrl === "string" ? (sub as any).feedUrl : "";
+      const id = typeof (sub as any).id === "string" ? (sub as any).id : "";
+      if (!id || !feedUrl) continue;
+      const items: RssItem[] = [];
+      if (Array.isArray((sub as any).items)) {
+        for (const it of (sub as any).items) {
+          if (!it || typeof it !== "object") continue;
+          const guid = typeof it.guid === "string" ? it.guid : "";
+          const title = typeof it.title === "string" ? it.title : "";
+          if (!guid || !title) continue;
+          items.push({
+            guid,
+            title,
+            pubDateMillis: typeof it.pubDateMillis === "number" ? it.pubDateMillis : null,
+            durationSec: typeof it.durationSec === "number" ? it.durationSec : 0,
+            audioUrl: typeof it.audioUrl === "string" ? it.audioUrl : null,
+            videoUrl: typeof it.videoUrl === "string" ? it.videoUrl : null,
+            videoMime: typeof it.videoMime === "string" ? it.videoMime : null,
+            description: typeof it.description === "string" ? it.description : "",
+            link: typeof it.link === "string" ? it.link : "",
+            transcriptUrl: typeof it.transcriptUrl === "string" ? it.transcriptUrl : null,
+            chapters: Array.isArray(it.chapters) ? it.chapters : [],
+            chaptersUrl: typeof it.chaptersUrl === "string" ? it.chaptersUrl : null,
+            imageUrl: typeof it.imageUrl === "string" ? it.imageUrl : "",
+            persons: Array.isArray(it.persons) ? it.persons : [],
+            alternates: Array.isArray(it.alternates) ? it.alternates : [],
+          });
+        }
+      }
+      restored.push({
+        id,
+        title: typeof (sub as any).title === "string" ? (sub as any).title : "未命名播客",
+        feedUrl,
+        htmlUrl: typeof (sub as any).htmlUrl === "string" ? (sub as any).htmlUrl : "",
+        imageUrl: typeof (sub as any).imageUrl === "string" ? (sub as any).imageUrl : "",
+        description: typeof (sub as any).description === "string" ? (sub as any).description : "",
+        link: typeof (sub as any).link === "string" ? (sub as any).link : "",
+        lastFetchedAt: typeof (sub as any).lastFetchedAt === "number" ? (sub as any).lastFetchedAt : 0,
+        items,
+      });
+    }
+    podcastSubscriptions.set(restored);
   }
   if (Array.isArray(raw.plugins)) {
     const restored: InstalledPlugin[] = [];
@@ -864,9 +1407,18 @@ export async function bootstrap(): Promise<void> {
   if (bootstrapped) return;
   bootstrapped = true;
   bindMediaSession();
+  if (!hasInstalledMediaProvider()) installMediaProvider(mockMediaProvider);
   try {
-    const raw = await Storage.getItem(STATE_KEY);
-    if (raw) applyPersisted(JSON.parse(raw));
+    let raw = await Storage.getItem(STATE_KEY);
+    let fromLegacy = false;
+    if (!raw) {
+      raw = await Storage.getItem(STATE_KEY_V1);
+      fromLegacy = Boolean(raw);
+    }
+    if (raw) {
+      applyPersisted(JSON.parse(raw));
+      if (fromLegacy) persistState();
+    }
   } catch {
     /* ignore corrupt state */
   }
