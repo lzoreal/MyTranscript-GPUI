@@ -108,6 +108,22 @@ class PlaybackFlowControllerTest {
         assertTrue(h.played.isEmpty())
     }
 
+    @Test fun playbackEndedAdvancesToNextEpisodeOfSameShow() {
+        val h = Harness()
+        h.playback = PlaybackUiState(connected = true, ended = true, currentMediaId = "ep1", durationMs = 120_000)
+        h.controller.onPlaybackEnded()
+        assertEquals("ep2", h.played.single())
+        assertEquals(120_000L, h.progress["ep1"])
+    }
+
+    @Test fun playbackEndedStopsWhenAutoNextOff() {
+        val h = Harness()
+        h.autoNext = false
+        h.playback = PlaybackUiState(connected = true, ended = true, currentMediaId = "ep1", durationMs = 120_000)
+        h.controller.onPlaybackEnded()
+        assertTrue(h.played.isEmpty())
+    }
+
     @Test fun sleepAtEndStopsMusicQueueAndResetsSleep() {
         val h = Harness()
         val music = flowEp("music:qq:tx:mid1", "歌曲一")

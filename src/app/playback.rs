@@ -353,6 +353,30 @@ impl AppState {
     pub fn current_episode(&self) -> Option<&Episode> {
         self.library.queue().get(self.library.current())
     }
+    /// 顺序队列播到末尾时，接播当前节目（同一 podcast）的下一集。
+    /// 下一集已在队列里就直接跳过去，否则追加到队尾；返回是否找到了下一集。
+    fn play_next_in_same_show(&mut self) -> bool {
+        let Some(cur_id) = self.current_episode().map(|e| e.id.clone()) else {
+            return false;
+        };
+        let Some(next_ep) = mt_core::next_in_same_show(self.library.episodes(), &cur_id).cloned()
+        else {
+            return false;
+        };
+        let existing = self.library.queue().iter().position(|e| e.id == next_ep.id);
+        let index = match existing {
+            Some(i) => i,
+            None => {
+                self.library.queue_mut().push(next_ep);
+                self.library.queue().len() - 1
+            }
+        };
+        *self.library.current_mut() = index;
+        self.set_elapsed(0.);
+        self.play_current();
+        self.save();
+        true
+    }
     pub fn next_episode(&mut self) {
         let n = self.library.queue().len();
         if n == 0 {
@@ -397,8 +421,10 @@ impl AppState {
             *self.library.current_mut() = next;
             self.set_elapsed(0.);
             self.play_current();
+        } else if next >= n && self.play_next_in_same_show() {
+            // 顺序队列播完：同一 podcast 的下一集接上（已切好队列并起播）
         } else if next >= n && self.rule_auto_next() {
-            // 顺序队列播完：从开了「自动续播」的智能规则取下一集，追加到队尾接着播
+            // 顺序队列播完且同节目没有下一集：从开了「自动续播」的智能规则取下一集，追加到队尾接着播
             *self.library.current_mut() = self.library.queue().len() - 1;
             self.set_elapsed(0.);
             self.play_current();

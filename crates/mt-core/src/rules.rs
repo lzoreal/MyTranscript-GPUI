@@ -324,6 +324,16 @@ pub fn apply_rule(rule: &SmartRule, eps: &[Episode], ctx: &RuleCtx) -> Vec<Strin
     hit.into_iter().map(|e| e.id.clone()).collect()
 }
 
+/// 同一节目的下一集：沿单集列表顺序（通常新→旧）在当前集之后找同节目、且
+/// 带音频的单集。用于顺序队列播完后的「同节目连播」兜底；找不到返回 `None`。
+pub fn next_in_same_show<'a>(episodes: &'a [Episode], current_id: &str) -> Option<&'a Episode> {
+    let start = episodes.iter().position(|e| e.id == current_id)?;
+    let slug = episodes[start].slug.as_str();
+    episodes[start + 1..]
+        .iter()
+        .find(|e| e.slug == slug && !e.audio_url.is_empty())
+}
+
 /// 节目分组的应用：给定分组与全部已订阅节目 slug，返回组内节目 slug（保持原顺序）；
 /// `None` 表示不过滤。
 pub fn group_filter(group: Option<&ShowGroup>, slugs: &[String]) -> Vec<String> {
@@ -467,6 +477,33 @@ mod tests {
         r.downloaded_only = true;
         f.dl.insert("c".into());
         assert_eq!(apply_rule(&r, &f.eps, &f.ctx()), vec!["c"]);
+    }
+
+    #[test]
+    fn next_in_same_show_follows_list_order_and_skips_unplayable() {
+        let mut a = ep("a", "s1", 600, (2026, 12, 18));
+        let b = ep("b", "s2", 600, (2026, 12, 17));
+        let mut c = ep("c", "s1", 600, (2026, 12, 16));
+        let mut d = ep("d", "s1", 600, (2026, 12, 15));
+        a.audio_url = "https://cdn.example/a.mp3".into();
+        c.audio_url.clear(); // 没音频的跳过，别切过去又静音停住
+        d.audio_url = "https://cdn.example/d.mp3".into();
+        let eps = vec![a, b.clone(), c, d];
+
+        assert_eq!(
+            next_in_same_show(&eps, "a").map(|e| e.id.as_str()),
+            Some("d")
+        );
+        // 别的节目只有自己一集：没有下一集
+        assert!(next_in_same_show(&eps, "b").is_none());
+        // 从中间那集继续往后找同节目可播单集
+        assert_eq!(
+            next_in_same_show(&eps, "c").map(|e| e.id.as_str()),
+            Some("d")
+        );
+        // 最后一集、以及不在列表里的单集
+        assert!(next_in_same_show(&eps, "d").is_none());
+        assert!(next_in_same_show(&eps, "missing").is_none());
     }
 
     #[test]
