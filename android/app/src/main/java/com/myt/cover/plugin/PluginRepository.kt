@@ -6,7 +6,7 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.myt.cover.data.BoundedHttp
+import com.myt.cover.data.RepoHttp
 import com.myt.cover.data.RepoUrls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -17,8 +17,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 
 /**
@@ -53,11 +51,51 @@ data class PluginRepoState(
     val actionMessage: String? = null,
     val actionError: String? = null,
     val installedIds: Set<String> = emptySet(),
+    /** 已安装插件的规范化版本号（id→version）；宿主未上报版本或旧状态时缺省。 */
+    val installedVersions: Map<String, String> = emptyMap(),
     /** 目录最近一次成功拉取/缓存的时间（毫秒）。 */
     val lastUpdatedAt: Long = 0L,
     /** 安装成功/卸载等会改变宿主插件列表的操作后自增，供界面重新拉取插件列表。 */
     val revision: Int = 0,
 )
+
+/** 去掉显示用前缀 v/V，兼容仓库里把版本写成 `v1.0.0` 的情况（避免界面出现 `vv1.0.0`）。 */
+internal fun normalizePluginVersion(raw: String): String = raw.trim().trimStart('v', 'V').trim()
+
+private val PLUGIN_VERSION_RE = Regex("^(\\d+(?:\\.\\d+)*)(.*)$")
+
+/** 插件版本比较：数字段逐位比较，同版本时正式版高于带后缀的预发布版；无法解析时退回忽略大小写的字典序。 */
+internal fun comparePluginVersion(a: String, b: String): Int {
+    val na = normalizePluginVersion(a)
+    val nb = normalizePluginVersion(b)
+    if (na == nb) return 0
+    val ma = PLUGIN_VERSION_RE.matchEntire(na)
+    val mb = PLUGIN_VERSION_RE.matchEntire(nb)
+    if (ma != null && mb != null) {
+        val pa = ma.groupValues[1].split('.').map { it.toLongOrNull() ?: 0L }
+        val pb = mb.groupValues[1].split('.').map { it.toLongOrNull() ?: 0L }
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val cmp = pa.getOrElse(i) { 0L }.compareTo(pb.getOrElse(i) { 0L })
+            if (cmp != 0) return cmp
+        }
+        val sa = ma.groupValues[2]
+        val sb = mb.groupValues[2]
+        return when {
+            sa == sb -> 0
+            sa.isEmpty() -> 1
+            sb.isEmpty() -> -1
+            else -> sa.compareTo(sb, ignoreCase = true)
+        }
+    }
+    return na.compareTo(nb, ignoreCase = true)
+}
+
+/** 目录项是否有比本机更新的版本；从未安装、版本未知或目录不高于本机时返回 false（不提供降级）。 */
+internal fun pluginUpdateAvailable(item: PluginRepoItem, state: PluginRepoState): Boolean {
+    if (item.id !in state.installedIds) return false
+    val installed = state.installedVersions[item.id] ?: return false
+    return comparePluginVersion(item.version, installed) > 0
+}
 
 internal interface PluginRepoFetcher {
     suspend fun fetch(path: String, maxBytes: Long): ByteArray
@@ -66,35 +104,8 @@ internal interface PluginRepoFetcher {
 internal class HttpPluginRepoFetcher(
     private val mirrors: List<String>,
 ) : PluginRepoFetcher {
-    override suspend fun fetch(path: String, maxBytes: Long): ByteArray = withContext(Dispatchers.IO) {
-        var last: Throwable? = null
-        for (base in mirrors) {
-            val url = base.trimEnd('/') + "/" + path.trimStart('/')
-            try {
-                return@withContext get(url, maxBytes)
-            } catch (t: Throwable) {
-                last = t
-            }
-        }
-        throw last ?: IOException("无法连接插件仓库")
-    }
-
-    private fun get(rawUrl: String, maxBytes: Long): ByteArray {
-        val conn = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 6_000
-            readTimeout = 12_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "MyTranscript-Android")
-            setRequestProperty("Accept", "*/*")
-        }
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) throw IOException("HTTP $code")
-            return BoundedHttp.readBytes(conn, maxBytes)
-        } finally {
-            runCatching { conn.disconnect() }
-        }
-    }
+    override suspend fun fetch(path: String, maxBytes: Long): ByteArray =
+        RepoHttp.fetchFromMirrors(mirrors, path, maxBytes, "无法连接插件仓库")
 }
 
 /** 校验下载后的插件包并交给宿主插件管理器安装；测试可替换为内存实现。 */
@@ -293,6 +304,21 @@ object PluginRepoStore {
         return true
     }
 
+    /** 调整仓库优先级（delta = -1 上移 / +1 下移）；越界或地址不在列表中返回 false。 */
+    fun movePluginRepo(ctx: Context, raw: String, delta: Int): Boolean {
+        val ctx = ctx.applicationContext
+        val normalized = RepoUrls.normalizeRepoUrl(raw) ?: return false
+        val old = pluginRepos(ctx)
+        val index = old.indexOf(normalized)
+        if (index < 0) return false
+        val target = index + delta
+        if (delta == 0 || target !in old.indices) return false
+        val next = old.toMutableList().apply { add(target, removeAt(index)) }
+        writeRepos(ctx, next)
+        resetCatalog(ctx)
+        return true
+    }
+
     private fun resetCatalog(ctx: Context) {
         runCatching { catalogFile(ctx).delete() }
         runCatching { reposCacheDir(ctx).deleteRecursively() }
@@ -433,10 +459,11 @@ object PluginRepoStore {
         )
     }
 
-    /** 下载并安装目录项（从条目所属仓库取包）；成功后刷新宿主列表并返回 true。 */
+    /** 下载并安装目录项（从条目所属仓库取包）；已安装且目录版本更高时作为更新重新安装。 */
     suspend fun install(context: Context, item: PluginRepoItem): Boolean {
         val ctx = context.applicationContext
-        if (state.installingId != null || item.id in state.installedIds) return false
+        val updating = pluginUpdateAvailable(item, state)
+        if (state.installingId != null || (item.id in state.installedIds && !updating)) return false
         val repo = item.repoUrl.ifBlank { pluginRepo(ctx) }
         val active = activeFetcher(ctx, repo) ?: return false
         state = state.copy(installingId = item.id, actionMessage = null, actionError = null)
@@ -457,10 +484,12 @@ object PluginRepoStore {
             result.getOrThrow()
             val installedName = result.getOrNull().orEmpty().ifBlank { item.name }
             // 安装完成后若仓库已切换，仍标记已安装但不再污染新仓库目录。
+            val version = normalizePluginVersion(item.version).ifBlank { item.version }
             state = state.copy(
                 installingId = null,
                 installedIds = state.installedIds + item.id,
-                actionMessage = "已安装：$installedName",
+                installedVersions = state.installedVersions + (item.id to version),
+                actionMessage = if (updating) "已更新：$installedName" else "已安装：$installedName",
                 actionError = null,
                 revision = state.revision + 1,
             )
@@ -475,23 +504,41 @@ object PluginRepoStore {
         }
     }
 
-    /** 界面从宿主插件列表回填已安装状态，避免重复安装同一插件。 */
+    /** 界面从宿主插件列表回填已安装状态（只知道 id、没有版本时保留已有版本信息）。 */
     fun syncInstalled(ids: Set<String>) {
-        if (state.installedIds == ids) return
-        state = state.copy(installedIds = ids)
+        val versions = state.installedVersions.filterKeys { it in ids }
+        if (state.installedIds == ids && state.installedVersions == versions) return
+        state = state.copy(installedIds = ids, installedVersions = versions)
+    }
+
+    /** 从宿主插件列表回填已安装插件与版本（id→version），目录版本更高时界面给出「可更新」。 */
+    fun syncInstalled(versions: Map<String, String>) {
+        val normalized = buildMap {
+            for ((id, raw) in versions) {
+                val version = normalizePluginVersion(raw)
+                if (version.isNotEmpty()) put(id, version)
+            }
+        }
+        val ids = versions.keys
+        if (state.installedIds == ids && state.installedVersions == normalized) return
+        state = state.copy(installedIds = ids, installedVersions = normalized)
     }
 
     internal fun seedForTest(
         context: Context,
         catalog: List<PluginRepoItem> = emptyList(),
         installedIds: Set<String> = emptySet(),
+        installedVersions: Map<String, String> = emptyMap(),
+        failedRepos: List<String> = emptyList(),
     ) {
         resetForTest(context)
         val ctx = context.applicationContext
         state = PluginRepoState(
             catalog = catalog,
             repos = pluginRepos(ctx),
+            failedRepos = failedRepos,
             installedIds = installedIds,
+            installedVersions = installedVersions,
             lastUpdatedAt = System.currentTimeMillis(),
         )
     }

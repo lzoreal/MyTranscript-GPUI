@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.plugin.PluginHostClient
 import com.myt.cover.plugin.PluginRepoStore
+import com.myt.cover.plugin.normalizePluginVersion
+import com.myt.cover.plugin.pluginUpdateAvailable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -121,7 +123,7 @@ internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Un
             if (res?.optBoolean("ok") == true) {
                 platformPlugins = rows
                 platformError = null
-                PluginRepoStore.syncInstalled(rows.mapTo(HashSet()) { it.id })
+                PluginRepoStore.syncInstalled(rows.associate { it.id to it.version })
             } else {
                 platformError = res?.optString("error").orEmpty().ifBlank { "插件宿主未连接" }
             }
@@ -170,6 +172,7 @@ internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Un
         errorTag = "ex-plugin-repo-error",
         rowTagPrefix = "ex-plugin-repo-row",
         refreshing = repoState.refreshing,
+        failedRepos = repoState.failedRepos,
         onAdd = {
             if (PluginRepoStore.addPluginRepo(ctx, repoInput)) {
                 repoInput = ""
@@ -181,6 +184,12 @@ internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Un
         },
         onRemove = { repo ->
             if (PluginRepoStore.removePluginRepo(ctx, repo)) {
+                repoError = null
+                scope.launch { PluginRepoStore.refresh(ctx, force = true) }
+            }
+        },
+        onMove = { repo, delta ->
+            if (PluginRepoStore.movePluginRepo(ctx, repo, delta)) {
                 repoError = null
                 scope.launch { PluginRepoStore.refresh(ctx, force = true) }
             }
@@ -205,6 +214,7 @@ internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Un
         }
         repoState.catalog.forEach { item ->
             val installed = item.id in repoState.installedIds
+            val hasUpdate = pluginUpdateAvailable(item, repoState)
             val installing = repoState.installingId == item.id
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("ex-plugin-repo-${item.id}"),
@@ -213,7 +223,7 @@ internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Un
             ) {
                 Column(Modifier.weight(1f)) {
                     ExText(
-                        text = "${item.name} · v${item.version}",
+                        text = "${item.name} · v${normalizePluginVersion(item.version)}",
                         size = 15.sp,
                         weight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -232,11 +242,12 @@ internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Un
                 }
                 ExPrimaryPillButton(
                     label = when {
+                        installing -> if (hasUpdate) "更新中" else "安装中"
+                        hasUpdate -> "可更新"
                         installed -> "已安装"
-                        installing -> "安装中"
                         else -> "安装"
                     },
-                    enabled = !installed && !installing && repoState.installingId == null,
+                    enabled = (!installed || hasUpdate) && !installing && repoState.installingId == null,
                     onClick = {
                         scope.launch { PluginRepoStore.install(ctx, item) }
                     },
@@ -276,7 +287,7 @@ internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Un
         }
         platformPlugins.forEach { plugin ->
             ExSetSwitch(
-                label = "${plugin.name} · v${plugin.version}",
+                label = "${plugin.name} · v${normalizePluginVersion(plugin.version)}",
                 checked = plugin.enabled,
                 onCheckedChange = { checked ->
                     if (checked) {
@@ -344,7 +355,7 @@ internal fun ExPluginManagementSections(state: ExUiState, send: (ExIntent) -> Un
         if (state.installedPlugins.isNotEmpty()) {
             state.installedPlugins.forEach { plugin ->
                 ExSetSwitch(
-                    label = "${plugin.name} · v${plugin.version}",
+                    label = "${plugin.name} · v${normalizePluginVersion(plugin.version)}",
                     checked = plugin.enabled,
                     onCheckedChange = { send(ExIntent.ToggleInstalledPlugin(plugin.id)) },
                 )

@@ -152,6 +152,100 @@ class PluginRepoTest {
     }
 
     @Test
+    fun versionCompare_normalizesPrefixAndComparesNumericSegments() {
+        assertEquals("1.0.0", normalizePluginVersion("vv1.0.0"))
+        assertEquals("1.2.0", normalizePluginVersion("  v1.2.0 "))
+        assertTrue(comparePluginVersion("1.0.10", "1.0.9") > 0)
+        assertEquals(0, comparePluginVersion("v1.2.0", "1.2.0"))
+        assertTrue(comparePluginVersion("1.2.0", "1.2.0-beta") > 0)
+        assertTrue(comparePluginVersion("2.0", "1.9.9") > 0)
+        assertTrue(comparePluginVersion("1.0.0-beta.2", "1.0.0-beta.1") > 0)
+    }
+
+    @Test
+    fun store_marksUpdateOnlyWhenCatalogIsNewerAndAllowsReinstallAsUpdate() = runBlocking {
+        val zip = "PK\u0003\u0004demo-v9".toByteArray()
+        val item = PluginRepoItem(
+            id = "demo",
+            name = "示例插件",
+            version = "0.9.0",
+            download = "packages/demo.zip",
+            size = zip.size.toLong(),
+            sha256 = sha256(zip),
+        )
+        val fetcher = FakeFetcher(mutableMapOf("packages/demo.zip" to zip))
+        val installer = FakeInstaller()
+
+        // 目录版本不高于本机：不显示可更新，也不允许重装
+        PluginRepoStore.seedForTest(
+            app,
+            catalog = listOf(item),
+            installedIds = setOf("demo"),
+            installedVersions = mapOf("demo" to "0.9.0"),
+        )
+        assertFalse(pluginUpdateAvailable(item, PluginRepoStore.state))
+        assertFalse(PluginRepoStore.install(app, item))
+        assertTrue(installer.installed.isEmpty())
+
+        // 本机 0.7.0、目录 0.9.0：可更新，安装后版本跟进且不再提示
+        PluginRepoStore.seedForTest(
+            app,
+            catalog = listOf(item.copy(version = "0.7.0")),
+            installedIds = setOf("demo"),
+            installedVersions = mapOf("demo" to "0.7.0"),
+        )
+        PluginRepoStore.fetcher = fetcher
+        PluginRepoStore.installer = installer
+        assertFalse(pluginUpdateAvailable(PluginRepoStore.state.catalog.first(), PluginRepoStore.state))
+        assertTrue(pluginUpdateAvailable(item, PluginRepoStore.state))
+        assertTrue(PluginRepoStore.install(app, item))
+        assertEquals("已更新：示例插件", PluginRepoStore.state.actionMessage)
+        assertEquals(mapOf("demo" to "0.9.0"), PluginRepoStore.state.installedVersions)
+        assertFalse(pluginUpdateAvailable(item, PluginRepoStore.state))
+        assertFalse(PluginRepoStore.install(app, item))
+        assertEquals(1, installer.installed.size)
+    }
+
+    @Test
+    fun syncInstalled_tracksVersionsAndPreservesThemForIdOnlyRefresh() {
+        val zip = "PK\u0003\u0004demo".toByteArray()
+        val item = PluginRepoItem(
+            id = "demo",
+            name = "示例插件",
+            version = "1.0.0",
+            download = "packages/demo.zip",
+            size = zip.size.toLong(),
+            sha256 = sha256(zip),
+        )
+        PluginRepoStore.seedForTest(app, catalog = listOf(item))
+        PluginRepoStore.syncInstalled(mapOf("demo" to "v0.9.0", "blank" to " "))
+        assertEquals(setOf("demo", "blank"), PluginRepoStore.state.installedIds)
+        assertEquals(mapOf("demo" to "0.9.0"), PluginRepoStore.state.installedVersions)
+        assertTrue(pluginUpdateAvailable(item, PluginRepoStore.state))
+        // 只回填 id 时不清掉已知版本
+        PluginRepoStore.syncInstalled(setOf("demo"))
+        assertEquals(mapOf("demo" to "0.9.0"), PluginRepoStore.state.installedVersions)
+        PluginRepoStore.syncInstalled(setOf("other"))
+        assertTrue(PluginRepoStore.state.installedVersions.isEmpty())
+    }
+
+    @Test
+    fun repoSetting_movesRepositoryPriorityAndRejectsOutOfRange() {
+        val repoA = "https://github.com/owner/plugins-a"
+        val repoB = "https://mirror.example.com/plugins-b"
+        assertTrue(PluginRepoStore.savePluginRepo(app, repoA))
+        assertTrue(PluginRepoStore.addPluginRepo(app, repoB))
+        assertTrue(PluginRepoStore.movePluginRepo(app, repoB, -1))
+        assertEquals(listOf(repoB, repoA), PluginRepoStore.pluginRepos(app))
+        assertFalse(PluginRepoStore.movePluginRepo(app, repoB, -1))
+        assertTrue(PluginRepoStore.movePluginRepo(app, repoB, 1))
+        assertEquals(listOf(repoA, repoB), PluginRepoStore.pluginRepos(app))
+        assertFalse(PluginRepoStore.movePluginRepo(app, repoB, 1))
+        assertFalse(PluginRepoStore.movePluginRepo(app, "https://unknown.example.com/repo", 1))
+        assertFalse(PluginRepoStore.movePluginRepo(app, repoA, 0))
+    }
+
+    @Test
     fun repoSetting_normalizesValidatesPersistsAndResetsCatalog() = runBlocking {
         assertEquals("https://github.com/lzoreal/MyTranscript-Plugins", PluginRepoStore.pluginRepo(app))
         assertFalse(PluginRepoStore.savePluginRepo(app, "http://example.com/repo"))
