@@ -52,89 +52,11 @@ export const DEMO_TRANSCRIPT: TranscriptLine[] = [
   { time: 25, speaker: "主持人", text: "感谢收听，晚安。" },
 ];
 
-// ---- Declarative plugin protocol subset (mirrors docs/plugin-platform-design.md) ----
+// ---- 插件协议类型与内置插件由 src/plugins/ 统一提供 ----
 
-export interface DeclarativeSlotConfig {
-  slot: "home.picks" | "home.headlines";
-  title: string;
-  categories?: string[];
-  subcategories?: string[];
-  limit?: number;
-}
-
-export interface PluginManifest {
-  manifestVersion: 1;
-  id: string;
-  name: string;
-  version: string;
-  apiVersion: string;
-  runtime: "declarative" | "quickjs";
-  entry?: string;
-  permissions?: string[];
-  provides?: string[];
-  compatibility?: { minHostVersion?: string };
-  author?: string;
-  description?: string;
-  declarative?: DeclarativeSlotConfig;
-}
-
-export interface InstalledPlugin {
-  manifest: PluginManifest;
-  enabled: boolean;
-  builtin: boolean;
-}
-
-export const BUILTIN_PLUGINS: InstalledPlugin[] = [
-  {
-    builtin: true,
-    enabled: true,
-    manifest: {
-      manifestVersion: 1,
-      id: "myt.deep-night-radio",
-      name: "深夜爵士",
-      version: "1.0.0",
-      apiVersion: "1",
-      runtime: "declarative",
-      permissions: ["player.control"],
-      provides: ["home.picks"],
-      author: "MyTranscript",
-      description: "首页精选：深夜爵士、蓝调与古典。",
-      declarative: { slot: "home.picks", title: "深夜爵士", categories: ["music"], subcategories: ["jazz", "blues", "classical", "ambient"], limit: 4 },
-    },
-  },
-  {
-    builtin: true,
-    enabled: true,
-    manifest: {
-      manifestVersion: 1,
-      id: "myt.world-news",
-      name: "环球新闻",
-      version: "1.0.0",
-      apiVersion: "1",
-      runtime: "declarative",
-      permissions: ["player.control"],
-      provides: ["home.headlines"],
-      author: "MyTranscript",
-      description: "首页精选：国际与财经新闻电台。",
-      declarative: { slot: "home.headlines", title: "环球新闻", categories: ["news"], subcategories: ["world-news", "business", "news"], limit: 4 },
-    },
-  },
-  {
-    builtin: true,
-    enabled: false,
-    manifest: {
-      manifestVersion: 1,
-      id: "music-home",
-      name: "音乐首页",
-      version: "0.9.0",
-      apiVersion: "1",
-      runtime: "quickjs",
-      entry: "main.mjs",
-      permissions: ["audio.music", "network.http", "storage", "credentials"],
-      provides: ["media.home"],
-      compatibility: { minHostVersion: "0.1.0" },
-      author: "MyTranscript",
-      description: "网易云音乐 / QQ 音乐扫码登录与歌单、跨来源音乐搜索。",
-    },
-  },
-];
+export type {
+  DeclarativeSlotConfig,
+  InstalledPlugin,
+  PluginManifest,
+} from "../plugins";
+export { BUILTIN_PLUGINS } from "../plugins";
