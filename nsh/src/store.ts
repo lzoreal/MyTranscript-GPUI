@@ -210,7 +210,13 @@ export const resolvedTheme = computed<ResolvedTheme>(() => {
   });
 });
 
-/** Pushes the resolved theme into nsh's native token system and font scale. */
+/**
+ * Pushes the resolved theme into nsh's native token system and font scale.
+ *
+ * Call this from state mutators (event handlers) or after bootstrap restores state —
+ * never from inside an `effect`: the setters write nsh's own theme signals, and writing
+ * a signal inside an effect re-enters the reactive graph (nsh debug warning).
+ */
 export function syncRuntimeTheme(theme: ResolvedTheme, settings: A11ySettings, choice: Appearance): void {
   try {
     setTheme(toNshTheme(theme.spec, settings));
@@ -229,9 +235,15 @@ export function syncRuntimeTheme(theme: ResolvedTheme, settings: A11ySettings, c
   }
 }
 
+/** Applies the current theme / accessibility settings / appearance choice to nsh's runtime tokens. */
+function applyRuntimeTheme(): void {
+  syncRuntimeTheme(resolvedTheme(), a11y(), appearance());
+}
+
 export function setActiveTheme(id: string): void {
   if (!themeSpecs().some((t) => t.id === id)) return;
   activeThemeId.set(id);
+  applyRuntimeTheme();
   persistState();
 }
 
@@ -305,6 +317,7 @@ async function installThemeSpec(
   if (playerStyleSlot() === spec.id && !themeHasPlayerStyle(spec)) playerStyleSlot.set(null);
   if (lyricStyleSlot() === spec.id && !themeHasLyricStyle(spec)) lyricStyleSlot.set(null);
   if (opts.activate) activeThemeId.set(spec.id);
+  applyRuntimeTheme();
   persistState();
   return { ok: true, message: `已导入「${spec.name}」` };
 }
@@ -391,6 +404,7 @@ export function removeCustomTheme(id: string): { ok: boolean; message: string } 
   if (activeThemeId() === id) activeThemeId.set(DEFAULT_THEME_ID);
   if (playerStyleSlot() === id) playerStyleSlot.set(null);
   if (lyricStyleSlot() === id) lyricStyleSlot.set(null);
+  applyRuntimeTheme();
   persistState();
   return { ok: true, message: `已移除「${spec.name}」` };
 }
@@ -466,6 +480,7 @@ export async function activateGalleryTheme(item: GalleryItem): Promise<ThemeImpo
 
 export function setAppearance(choice: Appearance): void {
   appearance.set(choice);
+  applyRuntimeTheme();
   persistState();
 }
 
@@ -475,6 +490,7 @@ export function updateA11y(patch: Partial<A11ySettings>): void {
     next.fontScale = Math.max(0.8, Math.min(1.6, Math.round(next.fontScale * 100) / 100));
     return next;
   });
+  applyRuntimeTheme();
   persistState();
 }
 
@@ -485,6 +501,7 @@ export function resetAppearance(): void {
   lyricStyleSlot.set(null);
   clearRemotePlayer();
   clearRemoteLyric();
+  applyRuntimeTheme();
   persistState();
   showToast("已重置外观");
 }
@@ -1739,6 +1756,8 @@ export async function bootstrap(): Promise<void> {
   bootstrapped = true;
   bindMediaSession();
   if (!hasInstalledMediaProvider()) installMediaProvider(mockMediaProvider);
+  // Apply the default look before the first paint; storage restores may change it below.
+  applyRuntimeTheme();
   let legacyPlugins: unknown;
   try {
     const rawAssets = await Storage.getItem(THEME_ASSETS_KEY);
@@ -1784,6 +1803,8 @@ export async function bootstrap(): Promise<void> {
     const map = assets[spec.id];
     if (map) await registerThemeFonts(spec, map);
   }
+  // State restore may have changed theme / appearance / a11y: apply once, outside any effect.
+  applyRuntimeTheme();
 }
 
 export function appVersionLabel(): string {

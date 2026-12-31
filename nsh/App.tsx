@@ -1,6 +1,5 @@
 import { Image, View, effect, mount, windowSize } from "nsh";
 import {
-  a11y,
   appearance,
   bootstrap,
   navigateTab,
@@ -16,7 +15,6 @@ import {
   seekTo,
   stationById,
   stopPlayback,
-  syncRuntimeTheme,
   tab,
   toast,
   togglePlayback,
@@ -473,12 +471,6 @@ function App() {
   void bootstrap();
   void bootstrapAiState();
   useAndroidHostBridge();
-  effect(() => {
-    const theme = resolvedTheme();
-    const settings = a11y();
-    const choice = appearance();
-    syncRuntimeTheme(theme, settings, choice);
-  });
 
   return () => {
     const r = resolvedTheme();

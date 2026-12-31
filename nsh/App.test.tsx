@@ -244,6 +244,32 @@ test("appearance settings: mode, high contrast, eink, font scale reset", async (
   expect(app.texts("id:font-scale-value")[0]).toBe("100%");
 });
 
+test("appearance switches repaint the palette and reset restores it", async () => {
+  const app = await open("./App.tsx");
+  await app.waitFor("id:home-hero");
+  const lightAccent = (app.viewStyle("id:home-hero") as any).backgroundColor;
+
+  await app.press("id:nav-me");
+  await app.press("id:row-appearance");
+  await app.waitFor("id:appearance-mode-dark");
+  await app.press("id:appearance-mode-dark");
+  await app.press("id:a11y-eink");
+  await app.press("id:header-back");
+  await app.press("id:nav-home");
+  await app.waitFor("id:home-hero");
+  const darkAccent = (app.viewStyle("id:home-hero") as any).backgroundColor;
+  expect(darkAccent).not.toBe(lightAccent);
+
+  await app.press("id:nav-me");
+  await app.press("id:row-appearance");
+  await app.waitFor("id:reset-appearance");
+  await app.press("id:reset-appearance");
+  await app.press("id:header-back");
+  await app.press("id:nav-home");
+  await app.waitFor("id:home-hero");
+  expect((app.viewStyle("id:home-hero") as any).backgroundColor).toBe(lightAccent);
+});
+
 test("wide desktop layout uses sidebar instead of bottom tabs", async () => {
   const app = await open("./App.tsx", { width: 1200, height: 800, platform: "windows" });
   await app.waitFor("id:sidebar-theme");
