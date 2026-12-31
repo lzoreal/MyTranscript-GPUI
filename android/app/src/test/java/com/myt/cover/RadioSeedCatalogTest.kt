@@ -30,7 +30,8 @@ class RadioSeedCatalogTest {
         assertTrue(stations.all { it.homepage.isBlank() || RadioParsing.homepageUrl(it.homepage) != null })
         assertTrue(stations.any { it.id.startsWith("cooltv:") })
         assertTrue(stations.any { it.id.startsWith("deroverda:") })
-        assertTrue(stations.count { it.id.startsWith("iprd:") } >= 19000)
+        // iprd 直连源：目录扩到 7.9 万（Radio Browser 全量）后占比下降，从 1.9 万降到约 1.18 万。
+        assertTrue(stations.count { it.id.startsWith("iprd:") } >= 10_000)
         assertTrue(stations.any { it.country == "中国" })
         assertTrue("all stations need categories", stations.all { it.categories.isNotEmpty() })
         assertTrue("all stations need subcategories", stations.all { it.subcategories.isNotEmpty() })
