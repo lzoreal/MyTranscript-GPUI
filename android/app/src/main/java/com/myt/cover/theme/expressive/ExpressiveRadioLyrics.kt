@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myt.cover.data.RadioLyricAligner
 import com.myt.cover.ui.Motion
+import com.myt.cover.ui.MpIcon
 import com.myt.cover.ui.MpIconKind
 import kotlinx.coroutines.delay
 
@@ -85,9 +88,37 @@ internal fun ExRadioLyricsTranscript(
     val motionOn = LocalExpressiveMotion.current
     val theme = LocalExLyricTheme.current ?: LocalExTheme.current
     val look = ExpressivePrefs.look
-    val lyricVisual = remember(theme, look.highContrast, look.eink) {
-        resolveExLyricVisual(theme, look.highContrast, look.eink)
+    val remotePlayer = LocalExRemotePlayerStyle.current
+    val remoteLyric = LocalExRemoteLyricStyle.current
+    val effectivePlayer = effectiveExPlayerStyle(remotePlayer, state.playerStyle)
+    val baseLyricVisual = remember(theme, look.highContrast, look.eink, state.lyricStyle, effectivePlayer, remoteLyric) {
+        resolveExLyricVisual(
+            theme,
+            look.highContrast,
+            look.eink,
+            state.lyricStyle,
+            effectivePlayer,
+            remoteLyric,
+        )
     }
+    val lyricVisual = remember(
+        theme, look.highContrast, look.eink, look.lyricTuning, state.lyricStyle, effectivePlayer, remoteLyric,
+    ) {
+        resolveExLyricVisual(
+            theme,
+            look.highContrast,
+            look.eink,
+            state.lyricStyle,
+            effectivePlayer,
+            remoteLyric,
+            tuning = look.lyricTuning,
+        )
+    }
+    val lyricStyle = remember(state.lyricStyle, effectivePlayer, remoteLyric) {
+        effectiveExLyricStyle(remoteLyric, state.lyricStyle, effectivePlayer)
+    }
+    val immersive = lyricStyle == ExLyricStyle.Immersive && !sheetMode
+    var showTuning by remember { mutableStateOf(false) }
     val lyricFont = rememberExFontForAsset(
         theme,
         LocalExLyricAssetsDir.current ?: LocalExThemeAssetsDir.current,
@@ -219,23 +250,34 @@ internal fun ExRadioLyricsTranscript(
 
     if ((state.trFocus || lyricVisual.layout == ExLyricLayout.Focus) && !sheetMode) {
         CompositionLocalProvider(LocalExFontFamily provides lyricFont) {
-            RadioLyricsFocus(
-                state = state,
-                send = send,
-                bass = bass,
-                lines = lines,
-                active = active,
-                synced = synced,
-                liveMode = showLiveLines,
-                lookup = showLiveLines,
-                marks = shownMarks,
-                onWordTap = wordTap,
-                onLineClick = alignToLine,
-                wordBaseMs = posMs,
-                wordPlaying = rp?.playing == true,
-                visual = lyricVisual,
-                modifier = modifier,
-            )
+            Box(modifier.fillMaxSize()) {
+                RadioLyricsFocus(
+                    state = state,
+                    send = send,
+                    bass = bass,
+                    lines = lines,
+                    active = active,
+                    synced = synced,
+                    liveMode = showLiveLines,
+                    lookup = showLiveLines,
+                    marks = shownMarks,
+                    onWordTap = wordTap,
+                    onLineClick = alignToLine,
+                    wordBaseMs = posMs,
+                    wordPlaying = rp?.playing == true,
+                    visual = lyricVisual,
+                    onOpenTuning = { showTuning = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (showTuning) {
+                    ExLyricTuningOverlay(
+                        visible = true,
+                        baseVisual = baseLyricVisual,
+                        onDismiss = { showTuning = false },
+                        keepImmersive = immersive,
+                    )
+                }
+            }
         }
         return
     }
@@ -243,81 +285,113 @@ internal fun ExRadioLyricsTranscript(
     val listState = rememberLazyListState()
     Box(modifier.fillMaxSize()) {
         ExAmbient(ExAmbientMode.Transcript, Modifier.matchParentSize(), bass = bass)
+        ExLyricStyleBackdrop(lyricStyle, Modifier.matchParentSize())
         if (!look.eink) {
             ExLyricEffectLayer(lyricVisual.effect, lyricVisual.effectIntensity, Modifier.matchParentSize())
         }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (sheetMode) Modifier else Modifier.statusBarsPadding())
+                .then(if (sheetMode || immersive) Modifier else Modifier.statusBarsPadding())
         ) {
-            // 顶栏：与播客文字稿 TranscriptHeader 同款结构（透明底图标键，渐变上不压深色圆块）。
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp).height(56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ExIconButton(
-                    icon = MpIconKind.Back,
-                    contentDescription = if (sheetMode) "关闭歌词" else "返回电台播放器",
-                    onClick = { send(if (sheetMode) ExIntent.CloseSheet else ExIntent.CloseTranscript) },
-                    size = 44.dp,
-                    iconSize = 20.dp,
-                    glass = false,
-                    tint = p.onSurface,
-                )
-                Column(Modifier.weight(1f).padding(start = 2.dp)) {
-                    ExText(
-                        text = if (showLiveLines) "字幕与歌词 · 实时" else "歌词",
-                        size = 10.5.sp,
-                        weight = FontWeight.SemiBold,
-                        color = if (showLiveLines) p.primary else p.onSurfaceVariant,
-                        letterSpacing = 0.8.sp,
-                    )
-                    if (showLiveLines) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (!state.live.err) {
-                                ExLivePulseDot(active = !state.live.paused)
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            ExLiveStatusText(
-                                live = state.live,
-                                color = p.onSurface,
-                                size = 12.5.sp,
-                                weight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    } else {
-                        ExText(
-                            text = trackLine.ifBlank { "电台" },
-                            size = 12.5.sp,
-                            weight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (!sheetMode) {
-                    ExGlyphButton(
-                        glyph = ExGlyphKind.Expand,
-                        contentDescription = "全屏专注",
-                        onClick = { send(ExIntent.SetTrFocus(true)) },
+            if (!immersive) {
+                // 顶栏：与播客文字稿 TranscriptHeader 同款结构（透明底图标键，渐变上不压深色圆块）。
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp).height(56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExIconButton(
+                        icon = MpIconKind.Back,
+                        contentDescription = if (sheetMode) "关闭歌词" else "返回电台播放器",
+                        onClick = { send(if (sheetMode) ExIntent.CloseSheet else ExIntent.CloseTranscript) },
                         size = 44.dp,
                         iconSize = 20.dp,
                         glass = false,
                         tint = p.onSurface,
                     )
+                    Column(Modifier.weight(1f).padding(start = 2.dp)) {
+                        ExText(
+                            text = if (showLiveLines) "字幕与歌词 · 实时" else "歌词",
+                            size = 10.5.sp,
+                            weight = FontWeight.SemiBold,
+                            color = if (showLiveLines) p.primary else p.onSurfaceVariant,
+                            letterSpacing = 0.8.sp,
+                        )
+                        if (showLiveLines) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (!state.live.err) {
+                                    ExLivePulseDot(active = !state.live.paused)
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                ExLiveStatusText(
+                                    live = state.live,
+                                    color = p.onSurface,
+                                    size = 12.5.sp,
+                                    weight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        } else {
+                            ExText(
+                                text = trackLine.ifBlank { "电台" },
+                                size = 12.5.sp,
+                                weight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    ExIconButton(
+                        icon = MpIconKind.Sliders,
+                        contentDescription = "调整歌词排版",
+                        onClick = { showTuning = true },
+                        size = 44.dp,
+                        iconSize = 20.dp,
+                        glass = false,
+                        tint = p.onSurface,
+                    )
+                    if (!sheetMode) {
+                        ExGlyphButton(
+                            glyph = ExGlyphKind.Expand,
+                            contentDescription = "全屏专注",
+                            onClick = { send(ExIntent.SetTrFocus(true)) },
+                            size = 44.dp,
+                            iconSize = 20.dp,
+                            glass = false,
+                            tint = p.onSurface,
+                        )
+                    }
                 }
+            } else {
+                // 沉浸歌词：隐藏系统状态栏与标题栏，只保留顶角悬浮返回 / 排版 / 全屏入口。
+                Spacer(Modifier.height(64.dp))
             }
 
             when {
-                rp == null -> LyricsMessage("暂无在播歌曲")
-                rp.nowTitle.isBlank() && !liveHere -> LyricsMessage("暂无在播歌曲")
+                rp == null -> Box(
+                    Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LyricsEmptyState(icon = MpIconKind.Music, title = "暂无在播歌曲")
+                }
+                rp.nowTitle.isBlank() && !liveHere -> Box(
+                    Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LyricsEmptyState(icon = MpIconKind.Music, title = "暂无在播歌曲")
+                }
                 else -> {
-                    LyricsMetaRow(lyrics, send, alignHint = alignHint)
+                    // 空态已在正文中央给主行动胶囊，顶部不再重复放一枚「搜歌词」；
+                    // 搜索行展开时保留顶部切换按钮用于收起，避免空态态与顶部两处同义操作。
+                    LyricsMetaRow(
+                        lyrics = lyrics,
+                        send = send,
+                        alignHint = alignHint,
+                        showSearchChip = lines.isNotEmpty() || lyrics.searchOpen,
+                    )
                     AnimatedVisibility(
                         visible = lyrics.searchOpen,
                         enter = if (motionOn) {
@@ -355,11 +429,9 @@ internal fun ExRadioLyricsTranscript(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (state.live.err) {
-                                    ExText(
-                                        text = state.live.text.ifBlank { "实时识别不可用" },
-                                        color = p.onSurfaceFaint,
-                                        size = 13.sp,
-                                        weight = FontWeight.Medium,
+                                    LyricsEmptyState(
+                                        icon = MpIconKind.Mic,
+                                        title = state.live.text.ifBlank { "实时识别不可用" },
                                     )
                                 } else {
                                     ExThinkingText(
@@ -396,12 +468,16 @@ internal fun ExRadioLyricsTranscript(
                                 Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                ExText(
-                                    text = shown.message,
-                                    size = 13.sp,
-                                    weight = FontWeight.Medium,
-                                    color = p.onSurfaceFaint,
-                                    textAlign = TextAlign.Center,
+                                val miss = lyrics.miss
+                                LyricsEmptyState(
+                                    icon = MpIconKind.Search,
+                                    title = shown.message,
+                                    actionLabel = when {
+                                        lyrics.searchOpen -> null
+                                        miss -> "换个关键词"
+                                        else -> "搜歌词"
+                                    },
+                                    onAction = { send(ExIntent.ToggleRadioLyricSearch) },
                                 )
                             }
                             else -> CompositionLocalProvider(LocalExFontFamily provides lyricFont) {
@@ -441,19 +517,131 @@ internal fun ExRadioLyricsTranscript(
                 }
             }
         }
+        if (immersive) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 6.dp, top = 14.dp)
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExIconButton(
+                    icon = MpIconKind.Back,
+                    contentDescription = "返回电台播放器",
+                    onClick = { send(ExIntent.CloseTranscript) },
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    glass = false,
+                    tint = p.onSurface,
+                )
+                Spacer(Modifier.weight(1f))
+                ExIconButton(
+                    icon = MpIconKind.Sliders,
+                    contentDescription = "调整歌词排版",
+                    onClick = { showTuning = true },
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    glass = false,
+                    tint = p.onSurface,
+                )
+                ExGlyphButton(
+                    glyph = ExGlyphKind.Expand,
+                    contentDescription = "全屏专注",
+                    onClick = { send(ExIntent.SetTrFocus(true)) },
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    glass = false,
+                    tint = p.onSurface,
+                )
+            }
+        }
+        if (showTuning) {
+            ExLyricTuningOverlay(
+                visible = true,
+                baseVisual = baseLyricVisual,
+                onDismiss = { showTuning = false },
+                keepImmersive = immersive,
+            )
+        }
     }
 }
 
+/** 歌词空态：克制留白 + 大图标 + 标题；只有需要用户行动时才给一枚主色胶囊。 */
 @Composable
-private fun LyricsMessage(text: String) {
+internal fun LyricsEmptyState(
+    icon: MpIconKind,
+    title: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
     val p = exPalette()
-    Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
-        ExText(text, size = 13.5.sp, weight = FontWeight.Medium, color = p.onSurfaceFaint, textAlign = TextAlign.Center)
+    Column(
+        modifier = modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        MpIcon(icon, Modifier.size(34.dp), p.onSurfaceFaint.copy(alpha = 0.56f))
+        Spacer(Modifier.height(14.dp))
+        ExText(
+            text = title,
+            size = 16.sp,
+            weight = FontWeight.SemiBold,
+            color = p.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            modifier = Modifier.widthIn(max = 300.dp),
+        )
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(18.dp))
+            ExChip(
+                text = actionLabel,
+                onClick = onAction,
+                selected = true,
+                height = 36.dp,
+                horizontalPadding = 16.dp,
+            )
+        }
     }
 }
 
+/** 歌词样式底色：与设置里歌词预览的渐变底同口径，让应用后的整页与预览一致。 */
 @Composable
-private fun LyricsMetaRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit, alignHint: String? = null) {
+internal fun ExLyricStyleBackdrop(style: ExLyricStyle, modifier: Modifier = Modifier) {
+    val p = exPalette()
+    val brush = when (style) {
+        ExLyricStyle.Expressive -> Brush.linearGradient(
+            listOf(
+                p.primaryContainer.copy(alpha = if (p.dark) 0.34f else 0.22f),
+                p.surfaceLow,
+                p.surface,
+            )
+        )
+        ExLyricStyle.Circle -> Brush.verticalGradient(
+            listOf(
+                p.primaryContainer.copy(alpha = if (p.dark) 0.36f else 0.20f),
+                p.surfaceLow,
+                p.surface,
+            )
+        )
+        ExLyricStyle.Immersive -> Brush.radialGradient(
+            listOf(
+                p.primary.copy(alpha = if (p.dark) 0.28f else 0.16f),
+                p.surfaceLow,
+            )
+        )
+        else -> Brush.verticalGradient(listOf(p.surfaceLow, p.surface))
+    }
+    Box(modifier.background(brush))
+}
+
+@Composable
+private fun LyricsMetaRow(
+    lyrics: ExRadioLyrics,
+    send: (ExIntent) -> Unit,
+    alignHint: String? = null,
+    showSearchChip: Boolean = true,
+) {
     val p = exPalette()
     val picked = lyrics.current
     Row(
@@ -500,13 +688,15 @@ private fun LyricsMetaRow(lyrics: ExRadioLyrics, send: (ExIntent) -> Unit, align
                 horizontalPadding = 12.dp,
             )
         }
-        ExChip(
-            text = "搜歌词",
-            onClick = { send(ExIntent.ToggleRadioLyricSearch) },
-            selected = lyrics.searchOpen,
-            height = 32.dp,
-            horizontalPadding = 12.dp,
-        )
+        if (showSearchChip) {
+            ExChip(
+                text = "搜歌词",
+                onClick = { send(ExIntent.ToggleRadioLyricSearch) },
+                selected = lyrics.searchOpen,
+                height = 32.dp,
+                horizontalPadding = 12.dp,
+            )
+        }
     }
 }
 
@@ -589,12 +779,13 @@ private fun LyricsTranscriptLines(
     LaunchedEffect(lines.size, current, focus, motionOn) {
         if (current >= 0) runCatching { centerItem(listState, current, motionOn) }
     }
-    val gap = when {
+    val baseGap = when {
         visual.layout == ExLyricLayout.Paper -> 24.dp
         visual.layout == ExLyricLayout.Split -> 22.dp
         focus -> 20.dp
         else -> 18.dp
     }
+    val gap = baseGap * visual.lineGapScale.coerceIn(ExLyricTuning.GAP_MIN, ExLyricTuning.GAP_MAX)
     LazyColumn(
         state = listState,
         modifier = modifier,
@@ -619,7 +810,7 @@ private fun LyricsTranscriptLines(
                     onClick = { onLineClick(i) },
                     onLongClick = {},
                     onWordTap = { word -> onWordTap(line, word) },
-                    showTime = synced && !focus,
+                    showTime = synced && !focus && visual.layout != ExLyricLayout.Split,
                     // 未声明 lyric_style 时保持整行点亮；v2 word/word_sweep 才启用逐词高亮。
                     wordMode = isCurrent && synced && visual.wordHighlight,
                     wordBaseMs = wordBaseMs,
@@ -628,6 +819,7 @@ private fun LyricsTranscriptLines(
                     metrics = metrics,
                     lyricAlign = visual.align,
                     lyricHighlight = visual.highlight,
+                    lyricOtherAlpha = exLyricDimAlpha(visual),
                     wrapperModifier = exAnimateItem(),
                 )
             }
@@ -652,6 +844,7 @@ private fun RadioLyricsFocus(
     wordBaseMs: Long = 0L,
     wordPlaying: Boolean = false,
     visual: ExLyricVisual = resolveExLyricVisual(null),
+    onOpenTuning: (() -> Unit)? = null,
 ) {
     val p = exPalette()
     val look = ExpressivePrefs.look
@@ -660,6 +853,15 @@ private fun RadioLyricsFocus(
         val viewport = maxHeight
         val pad = viewport * 0.44f
         ExAmbient(ExAmbientMode.TranscriptFocus, Modifier.matchParentSize(), bass = bass)
+        val remotePlayer = LocalExRemotePlayerStyle.current
+        val remoteLyric = LocalExRemoteLyricStyle.current
+        val effectivePlayer = effectiveExPlayerStyle(remotePlayer, state.playerStyle)
+        ExLyricStyleBackdrop(
+            remember(state.lyricStyle, effectivePlayer, remoteLyric) {
+                effectiveExLyricStyle(remoteLyric, state.lyricStyle, effectivePlayer)
+            },
+            Modifier.matchParentSize(),
+        )
         if (!look.eink) {
             ExLyricEffectLayer(visual.effect, visual.effectIntensity, Modifier.matchParentSize())
         }
@@ -688,15 +890,279 @@ private fun RadioLyricsFocus(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(150.dp).navigationBarsPadding()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, p.surface.copy(alpha = 0.94f))))
         )
-        ExIconButton(
-            icon = MpIconKind.ChevronDown,
-            contentDescription = "退出专注",
-            onClick = { send(ExIntent.SetTrFocus(false)) },
-            size = 48.dp,
-            iconSize = 22.dp,
-            glass = false,
-            tint = p.onSurface,
-            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 14.dp, end = 16.dp),
-        )
+        val forcedByLayout = !state.trFocus && visual.layout == ExLyricLayout.Focus
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 10.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onOpenTuning != null) {
+                ExIconButton(
+                    icon = MpIconKind.Sliders,
+                    contentDescription = "调整歌词排版",
+                    onClick = onOpenTuning,
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    glass = false,
+                    tint = p.onSurface,
+                )
+            }
+            ExIconButton(
+                icon = if (forcedByLayout) MpIconKind.Back else MpIconKind.ChevronDown,
+                contentDescription = if (forcedByLayout) "返回正在播放" else "退出专注",
+                onClick = {
+                    if (state.trFocus) send(ExIntent.SetTrFocus(false)) else send(ExIntent.CloseTranscript)
+                },
+                size = 48.dp,
+                iconSize = 22.dp,
+                glass = false,
+                tint = p.onSurface,
+            )
+        }
     }
 }
+
+/**
+ * 插件音乐歌词整页：与电台歌词 / 播客文字稿共用 [LyricsTranscriptLines] 与专注页，
+ * 但应用当前歌词样式（底色、对齐、非当前句降调、逐词扫亮），避免应用后与设置预览不一致。
+ */
+@Composable
+internal fun ExMusicLyricsTranscript(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    bass: State<Float>?,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    val look = ExpressivePrefs.look
+    val theme = LocalExLyricTheme.current ?: LocalExTheme.current
+    val remotePlayer = LocalExRemotePlayerStyle.current
+    val remoteLyric = LocalExRemoteLyricStyle.current
+    val effectivePlayer = effectiveExPlayerStyle(remotePlayer, state.playerStyle)
+    val baseLyricVisual = remember(theme, look.highContrast, look.eink, state.lyricStyle, effectivePlayer, remoteLyric) {
+        resolveExLyricVisual(theme, look.highContrast, look.eink, state.lyricStyle, effectivePlayer, remoteLyric)
+    }
+    val lyricVisual = remember(
+        theme, look.highContrast, look.eink, look.lyricTuning, state.lyricStyle, effectivePlayer, remoteLyric,
+    ) {
+        resolveExLyricVisual(
+            theme,
+            look.highContrast,
+            look.eink,
+            state.lyricStyle,
+            effectivePlayer,
+            remoteLyric,
+            tuning = look.lyricTuning,
+        )
+    }
+    val lyricStyle = remember(state.lyricStyle, effectivePlayer, remoteLyric) {
+        effectiveExLyricStyle(remoteLyric, state.lyricStyle, effectivePlayer)
+    }
+    val immersive = lyricStyle == ExLyricStyle.Immersive
+    var showTuning by remember { mutableStateOf(false) }
+    val lyricFont = rememberExFontForAsset(
+        theme,
+        LocalExLyricAssetsDir.current ?: LocalExThemeAssetsDir.current,
+        lyricVisual.fontAsset,
+        ExFontFamily,
+    )
+    val lines = state.transcript
+    val active = state.transcriptActiveLine
+    val trackLine = listOf(
+        state.nowPlaying?.episode?.title.orEmpty(),
+        state.nowPlaying?.show?.name.orEmpty(),
+    ).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "歌曲" }
+    val seekTo: (Int) -> Unit = { i -> lines.getOrNull(i)?.let { send(ExIntent.Seek(it.startMs)) } }
+
+    if ((state.trFocus || lyricVisual.layout == ExLyricLayout.Focus) && lines.isNotEmpty()) {
+        CompositionLocalProvider(LocalExFontFamily provides lyricFont) {
+            Box(modifier.fillMaxSize()) {
+                RadioLyricsFocus(
+                    state = state,
+                    send = send,
+                    bass = bass,
+                    lines = lines,
+                    active = active,
+                    synced = true,
+                    onLineClick = seekTo,
+                    wordBaseMs = state.positionMs,
+                    wordPlaying = state.isPlaying,
+                    visual = lyricVisual,
+                    onOpenTuning = { showTuning = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (showTuning) {
+                    ExLyricTuningOverlay(
+                        visible = true,
+                        baseVisual = baseLyricVisual,
+                        onDismiss = { showTuning = false },
+                        keepImmersive = immersive,
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val listState = rememberLazyListState()
+    Box(modifier.fillMaxSize()) {
+        ExAmbient(ExAmbientMode.Transcript, Modifier.matchParentSize(), bass = bass)
+        ExLyricStyleBackdrop(lyricStyle, Modifier.matchParentSize())
+        if (!look.eink) {
+            ExLyricEffectLayer(lyricVisual.effect, lyricVisual.effectIntensity, Modifier.matchParentSize())
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (immersive) Modifier else Modifier.statusBarsPadding())
+        ) {
+            if (!immersive) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp).height(56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExIconButton(
+                        icon = MpIconKind.Back,
+                        contentDescription = "返回正在播放",
+                        onClick = { send(ExIntent.CloseTranscript) },
+                        size = 44.dp,
+                        iconSize = 20.dp,
+                        glass = false,
+                        tint = p.onSurface,
+                    )
+                    Column(Modifier.weight(1f).padding(start = 2.dp)) {
+                        ExText(
+                            text = "歌词",
+                            size = 10.5.sp,
+                            weight = FontWeight.SemiBold,
+                            color = p.onSurfaceVariant,
+                            letterSpacing = 0.8.sp,
+                        )
+                        ExText(
+                            text = trackLine,
+                            size = 12.5.sp,
+                            weight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                    ExIconButton(
+                        icon = MpIconKind.Sliders,
+                        contentDescription = "调整歌词排版",
+                        onClick = { showTuning = true },
+                        size = 44.dp,
+                        iconSize = 20.dp,
+                        glass = false,
+                        tint = p.onSurface,
+                    )
+                    ExGlyphButton(
+                        glyph = ExGlyphKind.Expand,
+                        contentDescription = "全屏专注",
+                        onClick = { send(ExIntent.SetTrFocus(true)) },
+                        size = 44.dp,
+                        iconSize = 20.dp,
+                        glass = false,
+                        tint = p.onSurface,
+                    )
+                }
+            } else {
+                Spacer(Modifier.height(64.dp))
+            }
+            when {
+                lines.isNotEmpty() -> CompositionLocalProvider(LocalExFontFamily provides lyricFont) {
+                    LyricsTranscriptLines(
+                        listState = listState,
+                        lines = lines,
+                        current = active,
+                        synced = true,
+                        focus = false,
+                        onLineClick = seekTo,
+                        wordBaseMs = state.positionMs,
+                        wordPlaying = state.isPlaying,
+                        visual = lyricVisual,
+                        contentPadding = PaddingValues(start = ExPageGutter, end = ExPageGutter, top = 6.dp, bottom = 14.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                state.transcriptLoading -> Box(
+                    Modifier
+                        .fillMaxSize()
+                        .testTag("ex-music-lyrics-loading")
+                        .semantics { contentDescription = "正在匹配歌词" },
+                ) {
+                    ExSkeletonLines(
+                        modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = ExPageGutter, top = 12.dp),
+                        lineCount = 8,
+                        lineHeight = 15.dp,
+                        lineSpacing = 18.dp,
+                        widths = listOf(0.76f, 0.92f, 0.54f, 0.84f, 0.66f, 0.88f, 0.48f, 0.72f),
+                        radius = 5.dp,
+                    )
+                }
+                else -> Box(
+                    Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val title = state.transcriptError
+                        ?.takeIf { it.isNotBlank() && it != "暂无歌词" }
+                        ?: "暂无歌词"
+                    LyricsEmptyState(
+                        icon = MpIconKind.Music,
+                        title = title,
+                        actionLabel = "重新匹配",
+                        onAction = { send(ExIntent.ReloadTranscript) },
+                    )
+                }
+            }
+        }
+        if (immersive) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 6.dp, top = 14.dp)
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExIconButton(
+                    icon = MpIconKind.Back,
+                    contentDescription = "返回正在播放",
+                    onClick = { send(ExIntent.CloseTranscript) },
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    glass = false,
+                    tint = p.onSurface,
+                )
+                Spacer(Modifier.weight(1f))
+                ExIconButton(
+                    icon = MpIconKind.Sliders,
+                    contentDescription = "调整歌词排版",
+                    onClick = { showTuning = true },
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    glass = false,
+                    tint = p.onSurface,
+                )
+                ExGlyphButton(
+                    glyph = ExGlyphKind.Expand,
+                    contentDescription = "全屏专注",
+                    onClick = { send(ExIntent.SetTrFocus(true)) },
+                    size = 44.dp,
+                    iconSize = 20.dp,
+                    glass = false,
+                    tint = p.onSurface,
+                )
+            }
+        }
+        if (showTuning) {
+            ExLyricTuningOverlay(
+                visible = true,
+                baseVisual = baseLyricVisual,
+                onDismiss = { showTuning = false },
+                keepImmersive = immersive,
+            )
+        }
+    }
+}
+

@@ -1,7 +1,5 @@
 package com.myt.cover.plugin
 
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
@@ -14,6 +12,8 @@ import android.os.Messenger
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 独立进程插件宿主：AndroidManifest 中声明 android:process=":plugin_host"。
@@ -23,18 +23,31 @@ import java.io.File
 class PluginHostService : Service() {
     private var started = false
 
+    /**
+     * 插件调用线程池：每个插件在 Rust 侧有独立 worker，但取链/歌词/歌单/扫码请求会同步阻塞很长时间。
+     * 全部压在 Service 主线程会让不同插件互相排队（例如歌词请求挡住下一首取链），这里按调用并发分发。
+     */
+    private val callExecutor = Executors.newFixedThreadPool(CALL_THREADS) { runnable ->
+        Thread(runnable, "mt-plugin-call-${callThreadSeq.incrementAndGet()}").apply { isDaemon = true }
+    }
+
     private val handler = Handler(Looper.getMainLooper()) { msg ->
         if (msg.what == MSG_CALL) {
             val method = msg.data.getString("method").orEmpty()
             val args = runCatching { JSONObject(msg.data.getString("args").orEmpty().ifBlank { "{}" }) }
                 .getOrDefault(JSONObject())
-            val out = runCatching { dispatch(method, args) }
-                .getOrElse { errorJson(it.message ?: "插件宿主调用失败") }
-            val reply = Message.obtain(null, MSG_REPLY).apply {
-                arg1 = msg.arg1
-                data = Bundle().apply { putString("json", out) }
+            val requestId = msg.arg1
+            val replyTo = msg.replyTo
+            // 只在主线程做消息拆包，真正的插件/网络调用放到独立线程，避免整个宿主被单次慢请求堵住。
+            callExecutor.execute {
+                val out = runCatching { dispatch(method, args) }
+                    .getOrElse { errorJson(it.message ?: "插件宿主调用失败") }
+                val reply = Message.obtain(null, MSG_REPLY).apply {
+                    arg1 = requestId
+                    data = Bundle().apply { putString("json", out) }
+                }
+                runCatching { replyTo?.send(reply) }
             }
-            runCatching { msg.replyTo?.send(reply) }
             true
         } else {
             false
@@ -46,8 +59,9 @@ class PluginHostService : Service() {
     private val triggerPump = object : Runnable {
         override fun run() {
             if (!started) return
-            runCatching { PluginPlatformBridge.nativePumpTriggers(0L) }
+            // 时钟在服务主线程排期，实际插件触发器执行也放到调用线程池，别让后台触发堵住主线程收包。
             handler.postDelayed(this, TRIGGER_PUMP_MS)
+            callExecutor.execute { runCatching { PluginPlatformBridge.nativePumpTriggers(0L) } }
         }
     }
 
@@ -63,35 +77,25 @@ class PluginHostService : Service() {
         started = true
         // 保留启动结果供 hostStatus 查询；失败不阻止 Service 存活，后续调用会返回明确错误。
         lastStart = start
-        // 常驻前台承载后台触发器：进程在播放/应用存活期间保持调度；被系统回收后仍由下次绑定重启。
-        runCatching { startForegroundCompat() }
+        // 插件宿主是被主进程 bindService(BIND_AUTO_CREATE) 拉起的绑定服务，不需要常驻前台通知；
+        // 后台定时触发器由 AlarmManager + WorkManager 唤醒（见 PluginTriggerAlarm / PluginTriggerWorker），
+        // 这里顺手清掉旧版遗留的「插件平台运行中」通知与渠道。
+        clearLegacyForegroundNotification()
         handler.postDelayed(triggerPump, TRIGGER_PUMP_MS)
         PluginTriggerAlarm.schedule(this)
     }
 
-    private fun startForegroundCompat() {
-        val manager = getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "插件后台任务", NotificationManager.IMPORTANCE_LOW).apply {
-                    setShowBadge(false)
-                },
-            )
-        }
-        val notification = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setContentTitle("插件平台运行中")
-            .setContentText("后台定时任务与触发器")
-            .setOngoing(true)
-            .build()
-        startForeground(NOTIFICATION_ID, notification)
+    private fun clearLegacyForegroundNotification() {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        runCatching { manager.cancel(NOTIFICATION_ID) }
+        runCatching { manager.deleteNotificationChannel(CHANNEL_ID) }
     }
 
     override fun onBind(intent: Intent?): IBinder = messenger.binder
 
     override fun onDestroy() {
         handler.removeCallbacks(triggerPump)
-        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        callExecutor.shutdownNow()
         runCatching { PluginPlatformBridge.nativeShutdown() }
         super.onDestroy()
     }
@@ -177,6 +181,8 @@ class PluginHostService : Service() {
         private const val TRIGGER_PUMP_MS = 15_000L
         private const val CHANNEL_ID = "plugin_host"
         private const val NOTIFICATION_ID = 0x504C
+        private const val CALL_THREADS = 6
+        private val callThreadSeq = AtomicInteger(0)
         @Volatile
         private var lastStart: String = ""
         @Suppress("unused")

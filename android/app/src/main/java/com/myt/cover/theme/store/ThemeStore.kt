@@ -776,7 +776,8 @@ object ThemeStore {
     private data class ArchiveEntry(val id: String, val specJson: String, val resolved: List<Pair<ThemeAsset, ByteArray>>)
 
     private fun importPayload(payload: BundlePayload): ThemeImportResult {
-        val check = ThemeSchema.check(payload.themeJson)
+        val p = payload.copy(themeJson = registerUndeclaredSkinAssets(payload.themeJson, payload.files))
+        val check = ThemeSchema.check(p.themeJson)
         if (!check.ok) {
             val message = formatIssues(check.errors)
             lastError = message
@@ -784,12 +785,12 @@ object ThemeStore {
         }
         val id = check.id
         if (theme(id)?.readonly == true) return fail("主题「$id」为作者只读，不能覆盖")
-        val assets = parseAssets(payload.themeJson)
+        val assets = parseAssets(p.themeJson)
         val missing = ArrayList<String>()
         val invalid = ArrayList<String>()
         val resolved = ArrayList<Pair<ThemeAsset, ByteArray>>()
         for (asset in assets) {
-            val data = payload.files["$ASSETS/${asset.path}"] ?: payload.files[asset.path]
+            val data = p.files["$ASSETS/${asset.path}"] ?: p.files[asset.path]
             if (data == null) {
                 missing.add("${asset.id} (${asset.path})")
             } else {
@@ -809,18 +810,18 @@ object ThemeStore {
         }
         val dir = root ?: return fail("主题目录不可用")
         if (!dir.exists() && !dir.mkdirs()) return fail("创建主题目录失败")
-        if (!installThemeFiles(dir, id, payload.themeJson, resolved)) {
+        if (!installThemeFiles(dir, id, p.themeJson, resolved)) {
             val message = lastError ?: "写入主题失败"
             return ThemeImportResult(ok = false, error = message)
         }
         val stored = StoredTheme(
             id = id,
             name = check.name.ifBlank { id },
-            author = runCatching { JSONObject(payload.themeJson).optString("author", "") }.getOrDefault(""),
-            themeJson = payload.themeJson,
+            author = runCatching { JSONObject(p.themeJson).optString("author", "") }.getOrDefault(""),
+            themeJson = p.themeJson,
             hasAssets = assets.isNotEmpty(),
             warnings = check.issues.filter { !it.isError },
-            readonly = runCatching { JSONObject(payload.themeJson).optBoolean("readonly", false) }.getOrDefault(false),
+            readonly = runCatching { JSONObject(p.themeJson).optBoolean("readonly", false) }.getOrDefault(false),
         )
         val next = state.themes.filterNot { it.id == id }.plus(stored).sortedBy { it.id }
         sp?.edit()?.putString(K_ACTIVE, id)?.apply()
@@ -891,6 +892,54 @@ object ThemeStore {
 
     private fun decodeText(bytes: ByteArray): String =
         bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+
+    /**
+     * 播放器场景资源自动登记：主题包里只要带上 `assets/skin/` 下的文件（如 `skin/scene.json`、分层贴图、glTF），
+     * 即使作者没在 theme.json 的 assets 里逐条声明，导入时也自动登记为 image 资源（路径/大小/sha256 仍走原有校验），
+     * 导出、同步、资源统计无需额外协议字段。
+     */
+    internal fun registerUndeclaredSkinAssets(themeJson: String, files: Map<String, ByteArray>): String {
+        val skinFiles = files.filterKeys { it.startsWith("assets/skin/") }
+        if (skinFiles.isEmpty()) return themeJson
+        val rootObj = runCatching { JSONObject(themeJson) }.getOrNull() ?: return themeJson
+        val assetsArr = rootObj.optJSONArray("assets") ?: JSONArray().also { rootObj.put("assets", it) }
+        val existingPaths = HashSet<String>()
+        val usedIds = HashSet<String>()
+        for (i in 0 until assetsArr.length()) {
+            val o = assetsArr.optJSONObject(i) ?: continue
+            existingPaths.add(o.optString("path", "").removePrefix("assets/"))
+            o.optString("id", "").takeIf { it.isNotBlank() }?.let { usedIds.add(it) }
+        }
+        var added = false
+        for ((fullPath, data) in skinFiles) {
+            val rel = fullPath.removePrefix("assets/")
+            if (rel in existingPaths) continue
+            val rawStem = rel.removePrefix("skin/").substringBeforeLast('.')
+            val cleaned = rawStem.replace(Regex("[^A-Za-z0-9_-]+"), "-").trim('-', '_').lowercase()
+                .ifEmpty { "asset" }
+                .take(40)
+            var base = "skinscene-$cleaned"
+            var assetId = base
+            var n = 2
+            while (assetId in usedIds) {
+                assetId = "${base.take(36)}-$n"
+                n += 1
+            }
+            usedIds.add(assetId)
+            val digest = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+            assetsArr.put(
+                JSONObject()
+                    .put("id", assetId)
+                    .put("kind", "image")
+                    .put("path", rel)
+                    .put("bytes", data.size)
+                    .put("sha256", digest)
+            )
+            existingPaths.add(rel)
+            added = true
+        }
+        return if (added) rootObj.toString(2) else themeJson
+    }
 
     /** 校验主题声明的 `bytes` 与 `sha256`（任一不符返回原因；未声明则跳过）。 */
     internal fun verifyAssetData(asset: ThemeAsset, data: ByteArray): String? {

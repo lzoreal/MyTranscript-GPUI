@@ -18,19 +18,20 @@ class SignatureMotionTest {
     }
 
     @Test
-    fun neighborFrameOnlyPeeksTwelveDpAtScreenEdge() {
+    fun neighborFramePeeksEnoughToReadAsAFullDisc() {
         val done = Signature.neighborFrame(1f, +1)
         assertEquals(0f, done.extraDp, 0.001f)
-        assertEquals(0.97f, done.scale, 0.001f)
+        assertEquals(0.94f, done.scale, 0.001f)
         assertEquals(1f, done.alpha, 0.001f)
-        // 推进起点退到屏外 18dp，方向随左右镜像
+        // 推进起点退到屏外，方向随左右镜像
         val start = Signature.neighborFrame(0f, +1)
         assertEquals(Signature.NEIGHBOR_TRAVEL_DP, start.extraDp, 0.001f)
         assertEquals(-Signature.NEIGHBOR_TRAVEL_DP, Signature.neighborFrame(0f, -1).extraDp, 0.001f)
-        // 克制：邻标始终小于主标、始终半透明，且幅度有界
+        // 克制：邻标始终小于主标、始终半透明；同时露出宽度要够看出是一枚圆标（≥ 30dp），不再只是一弯月牙
         assertTrue(done.scale < 1f)
         assertTrue(Signature.NEIGHBOR_ALPHA in 0.6f..0.9f)
-        assertEquals(Signature.NEIGHBOR_PEEK_DP, 12f, 0.001f)
+        assertEquals(Signature.NEIGHBOR_PEEK_DP, 34f, 0.001f)
+        assertTrue(Signature.NEIGHBOR_PEEK_DP >= 30f)
     }
 
     @Test

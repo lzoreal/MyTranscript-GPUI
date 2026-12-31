@@ -9,7 +9,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -259,7 +261,8 @@ class ExpressiveDockMenuUiTest {
             )
         )
         assertTrue(hasTexts("下载这一集"))
-        assertTrue(compose.onAllNodesWithText("已下载").fetchSemanticsNodes().isEmpty())
+        // 只看菜单本体：Hero 让位后首页快捷卡进入视口，页面上本来就有「已下载」文案
+        assertTrue(compose.onAllNodes(hasText("已下载") and hasAnyAncestor(hasTestTag("ex-dock-menu"))).fetchSemanticsNodes().isEmpty())
         clickRow("下载这一集")
         assertEquals(listOf<ExIntent>(ExIntent.CloseDockMenu, ExIntent.ToggleDownload), intents)
     }

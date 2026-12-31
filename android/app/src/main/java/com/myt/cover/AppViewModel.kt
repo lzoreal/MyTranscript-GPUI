@@ -31,6 +31,8 @@ import com.myt.cover.data.AtomicFiles
 import com.myt.cover.data.ExternalFeedMapper
 import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.HomeModule
+import com.myt.cover.data.DockItem
+import com.myt.cover.data.DockLayoutRules
 import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.AiChapterCodec
 import com.myt.cover.data.AiKeyRules
@@ -1082,7 +1084,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 description = track.album, latestDurationSec = 0, external = true,
                 imageUrl = track.coverUrl,
             ).also { audioPluginShowsById[showId] = it }
-        } else if (existingShow.imageUrl.isBlank() && track.coverUrl.isNotBlank()) {
+        } else if (existingShow.imageUrl != track.coverUrl) {
+            // 同一歌手的合集/歌单里每首歌封面可能不同，节目封面必须跟当前曲目刷新，
+            // 否则迷你条与播放页会一直停在第一次播放时的旧专辑封面。
             existingShow.copy(imageUrl = track.coverUrl).also { audioPluginShowsById[showId] = it }
         } else {
             existingShow
@@ -1349,6 +1353,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 表现力首页模块样式变体（只含非默认样式）。 */
     var homeModuleStyles by mutableStateOf(HomeLayoutRules.parseStyles(prefs.homeModuleStyles))
+        private set
+    /** 表现力底栏页签顺序（始终包含全部页签，含已隐藏项）。 */
+    var dockOrder by mutableStateOf(DockLayoutRules.parseOrder(prefs.dockOrder))
+        private set
+    /** 表现力底栏已隐藏的页签（播客固定显示，不进入隐藏集合）。 */
+    var dockHidden by mutableStateOf(DockLayoutRules.parseHidden(prefs.dockHidden))
+        private set
+    /** 表现力底栏独立搜索圆钮是否显示。 */
+    var dockSearchVisible by mutableStateOf(prefs.dockSearchVisible)
         private set
     var favorites by mutableStateOf(prefs.favorites)
         private set
@@ -2606,6 +2619,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun skipEpisode(delta: Int) {
         val ep = currentEpisode() ?: return
+        // 音乐单集不按播客节目内单集切歌，交给音乐首页队列（顺序 / 随机 / 单曲循环）。
+        if (ep.id.startsWith(com.myt.cover.feature.playback.MUSIC_EPISODE_PREFIX)) {
+            if (delta >= 0) musicHomeController.playNext() else musicHomeController.playPrevious()
+            return
+        }
         val list = episodesOf(ep.showId)
         val index = list.indexOfFirst { it.id == ep.id }
         if (index < 0) return
@@ -2882,6 +2900,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.homeModuleHidden = HomeLayoutRules.encodeHidden(HomeLayoutRules.DEFAULT_HIDDEN)
         prefs.homeModuleStyles = ""
         prefs.homeModuleDefaultsVersion = HomeLayoutRules.HIDDEN_DEFAULTS_VERSION
+    }
+
+    /** 表现力底栏当前可用页签（发现跟随模块开关、音乐跟随插件音源）。 */
+    private fun dockAvailable(): Set<DockItem> =
+        DockLayoutRules.available(moduleDiscover, musicHomeController.available)
+
+    /** 表现力底栏：开启 / 隐藏单个页签（播客固定显示；不可用页签忽略；即时落偏好）。 */
+    fun toggleDockItem(item: DockItem) {
+        val next = DockLayoutRules.toggleHidden(dockHidden, dockAvailable(), item)
+        if (next == dockHidden) return
+        dockHidden = next
+        prefs.dockHidden = DockLayoutRules.encodeHidden(next)
+    }
+
+    /** 表现力底栏：上移（delta < 0）/ 下移（delta > 0），越界忽略。 */
+    fun moveDockItem(item: DockItem, delta: Int) {
+        val next = DockLayoutRules.move(dockOrder, item, delta)
+        if (next == dockOrder) return
+        dockOrder = next
+        prefs.dockOrder = DockLayoutRules.encodeOrder(next)
+    }
+
+    /** 表现力底栏：显示 / 隐藏独立搜索圆钮（即时落偏好）。 */
+    fun applyDockSearchVisible(on: Boolean) {
+        if (dockSearchVisible == on) return
+        dockSearchVisible = on
+        prefs.dockSearchVisible = on
+    }
+
+    /** 表现力底栏：恢复默认顺序、全部页签显示与搜索圆钮显示。 */
+    fun resetDock() {
+        dockOrder = DockLayoutRules.DEFAULT_ORDER
+        dockHidden = DockLayoutRules.DEFAULT_HIDDEN
+        dockSearchVisible = DockLayoutRules.DEFAULT_SEARCH_VISIBLE
+        prefs.dockOrder = ""
+        prefs.dockHidden = emptySet()
+        prefs.dockSearchVisible = DockLayoutRules.DEFAULT_SEARCH_VISIBLE
     }
 
     fun toggleFavorite(episodeId: String) = toggleFavoriteAction(

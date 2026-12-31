@@ -73,6 +73,22 @@ import com.myt.cover.ui.Motion
 import com.myt.cover.ui.rememberRadioNowArtwork
 import kotlinx.coroutines.delay
 
+/** 电台播放页歌词条与歌词整页共用同一份歌词样式解析（显式预设 / 跟随播放器 / 主题槽位）。 */
+@Composable
+private fun rememberRadioLyricVisual(state: ExUiState): ExLyricVisual {
+    val theme = LocalExLyricTheme.current ?: LocalExTheme.current
+    val look = ExpressivePrefs.look
+    val remotePlayer = LocalExRemotePlayerStyle.current
+    val remoteLyric = LocalExRemoteLyricStyle.current
+    val playerStyle = effectiveExPlayerStyle(remotePlayer, state.playerStyle)
+    return remember(theme, look.highContrast, look.eink, look.lyricTuning, state.lyricStyle, playerStyle, remoteLyric) {
+        resolveExLyricVisual(
+            theme, look.highContrast, look.eink, state.lyricStyle, playerStyle, remoteLyric,
+            tuning = look.lyricTuning,
+        )
+    }
+}
+
 /**
  * 电台直播播放页（对应经典 RadioPlayerScreen）：
  * 顶栏（收起 / 正在直播·台名 / 更多）+ 大封面 + LIVE 状态 + 台名与副标题 + 实时识别区（仅直播会话属于本台时）+
@@ -86,7 +102,7 @@ fun ExRadioPlayerView(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    val apple = isApplePodcastStyle(state.playerStyle)
+    val apple = isApplePodcastStyle(effectiveExPlayerStyle(LocalExRemotePlayerStyle.current, state.playerStyle))
     if (apple) {
         ExApplePodcastTheme { ExRadioPlayerBody(state, send, contentPadding, modifier) }
     } else {
@@ -112,8 +128,9 @@ private fun ExRadioAppleBody(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    val white = Color.White
-    val secondary = Color.White.copy(alpha = 0.68f)
+    val p = exPalette()
+    val white = p.onSurface
+    val secondary = p.onSurfaceVariant
     val motionOn = LocalExpressiveMotion.current
     val air = rp.station
     val liveStatus = when {
@@ -140,11 +157,16 @@ private fun ExRadioAppleBody(
     val sleepText = if (sleepOn) state.sleepLabel?.takeIf { it.isNotBlank() } ?: "睡眠" else "睡眠"
     val coverLum = remember(coverArt) { coverArt?.exTopLuminance() ?: 0.55f }
     val lyricPreview = rememberRadioLyricPreview(state)
+    val lyricVisual = rememberRadioLyricVisual(state)
+    val lyricCenter = lyricVisual.align == ExLyricAlign.Center
+    val lyricCurrentSize = (14f * lyricVisual.currentScale.coerceIn(0.90f, 1.30f)).sp
+    val lyricNextSize = (12f * lyricVisual.otherScale.coerceIn(0.84f, 1.10f)).sp
+    val lyricAlign = if (lyricCenter) TextAlign.Center else TextAlign.Start
 
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .background(Color(0xFF090A0C))
+            .background(p.surface)
             .testTag("ex-radio-apple"),
     ) {
         val topInset = contentPadding.calculateTopPadding()
@@ -186,7 +208,7 @@ private fun ExRadioAppleBody(
                         .fillMaxSize()
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF2C2C30), Color(0xFF151517)),
+                                listOf(p.surfaceTop, p.surfaceLow),
                             )
                         )
                         .testTag("ex-radio-player-cover"),
@@ -220,10 +242,10 @@ private fun ExRadioAppleBody(
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.22f to Color(0xFF090A0C).copy(alpha = 0.52f),
-                        0.48f to Color(0xFF090A0C).copy(alpha = 0.86f),
-                        0.72f to Color(0xFF090A0C).copy(alpha = 0.94f),
-                        1f to Color(0xFF090A0C).copy(alpha = 0.97f),
+                        0.22f to p.surface.copy(alpha = 0.52f),
+                        0.48f to p.surface.copy(alpha = 0.86f),
+                        0.72f to p.surface.copy(alpha = 0.94f),
+                        1f to p.surface.copy(alpha = 0.97f),
                     )
                 )
         )
@@ -387,19 +409,23 @@ private fun ExRadioAppleBody(
                             // 官方歌词已匹配：播放页歌词条直接显示当前句 + 下一句，与播客播放页同位置。
                             ExText(
                                 text = lyricPreview.current,
-                                size = 14.sp,
+                                size = lyricCurrentSize,
                                 weight = FontWeight.SemiBold,
-                                color = white.copy(alpha = 0.92f),
+                                color = white.copy(alpha = 0.94f),
                                 maxLines = 2,
-                                lineHeight = 19.sp,
+                                lineHeight = (lyricCurrentSize.value * 1.32f).sp,
+                                textAlign = lyricAlign,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                             if (lyricPreview.next.isNotBlank()) {
                                 ExText(
                                     text = lyricPreview.next,
-                                    size = 12.sp,
+                                    size = lyricNextSize,
                                     weight = FontWeight.Medium,
                                     color = white.copy(alpha = 0.56f),
                                     maxLines = 1,
+                                    textAlign = lyricAlign,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         } else if (liveHere) {
@@ -664,6 +690,12 @@ private fun ExRadioPlayerBody(
     val air = rp.station
     val liveHere = state.live.on && state.live.here(rp.mediaId)
     val lyricPreview = rememberRadioLyricPreview(state)
+    val lyricVisual = rememberRadioLyricVisual(state)
+    val lyricCenter = lyricVisual.align == ExLyricAlign.Center
+    val lyricCurrentSize = (17f * lyricVisual.currentScale.coerceIn(0.90f, 1.34f)).sp
+    val lyricNextSize = (12.5f * lyricVisual.otherScale.coerceIn(0.84f, 1.12f)).sp
+    val lyricAlign = if (lyricCenter) TextAlign.Center else TextAlign.Start
+    val lyricCurrentColor = if (lyricVisual.gradient) p.primary else p.onSurface
     // 大封面：台方在播封面 → 按「艺人 + 歌名」在线匹配 → 台标 → 首字标渐变占位。
     val coverArt = rememberRadioNowArtwork(
         stationArtwork = rp.stationArtwork,
@@ -935,20 +967,25 @@ private fun ExRadioPlayerBody(
                     Spacer(Modifier.height(5.dp))
                     ExText(
                         text = lyricPreview.current,
-                        size = 17.sp,
+                        size = lyricCurrentSize,
                         weight = FontWeight.Bold,
-                        lineHeight = 22.sp,
+                        color = lyricCurrentColor,
+                        lineHeight = (lyricCurrentSize.value * 1.30f).sp,
                         maxLines = 3,
+                        textAlign = lyricAlign,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     if (lyricPreview.next.isNotBlank()) {
                         Spacer(Modifier.height(3.dp))
                         ExText(
                             text = lyricPreview.next,
-                            size = 12.5.sp,
+                            size = lyricNextSize,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceVariant,
                             maxLines = 2,
-                            lineHeight = 18.sp,
+                            lineHeight = (lyricNextSize.value * 1.40f).sp,
+                            textAlign = lyricAlign,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
@@ -1034,7 +1071,7 @@ private fun ExRadioPlayerBody(
                 label = "radioFavContainer",
             )
             val favTint by animateColorAsState(
-                targetValue = if (apple) Color.White else if (air.isFavorite) p.onPrimary else p.onSurface,
+                targetValue = if (apple) p.onSurface else if (air.isFavorite) p.onPrimary else p.onSurface,
                 animationSpec = colorSpec,
                 label = "radioFavTint",
             )
@@ -1044,7 +1081,7 @@ private fun ExRadioPlayerBody(
                 label = "radioSleepContainer",
             )
             val sleepTint by animateColorAsState(
-                targetValue = if (apple) Color.White else if (state.sleepKey != "off") p.onPrimary else p.onSurface,
+                targetValue = if (apple) p.onSurface else if (state.sleepKey != "off") p.onPrimary else p.onSurface,
                 animationSpec = colorSpec,
                 label = "radioSleepTint",
             )
@@ -1126,7 +1163,7 @@ private fun RadioPlayButton(playing: Boolean, apple: Boolean, buffering: Boolean
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
     val active = playing || buffering
-    val glyphTint = if (apple) Color.White else p.onPrimary
+    val glyphTint = if (apple) p.onSurface else p.onPrimary
     Box(
         modifier = Modifier
             .size(80.dp)

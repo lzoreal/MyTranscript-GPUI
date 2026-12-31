@@ -245,25 +245,22 @@ object PluginMusicHome {
                 .put("id", id)
                 .put("method", "sources.getStream")
                 .put("params", params)
-            // 洛雪脚本会按优先级依次尝试多个 upstream（单个超时 4~5 秒），给足总等待时间。
-            // 宿主 HTTP 是同步桥接，脚本里的并发竞速在慢网下会退化成串行；首个音源偶发超时后
-            // 脚本已把慢线路记入失败/冷却，再解析一次往往能命中仍可用的线路，因此超时自动重试一次。
-            for (attempt in 1..2) {
-                val startedAt = System.currentTimeMillis()
-                val res = client.call("invoke", args, 45_000)
-                if (res.optBoolean("ok")) {
-                    val value = res.opt("value") as? JSONObject ?: break
-                    val url = first(value, "url", "streamUrl")
-                    if (url.startsWith("https://")) return url
-                    if (url.isNotEmpty()) last = "音源返回的播放地址必须使用 HTTPS"
-                    break
+            // 洛雪脚本内部已按优先级逐个尝试多个 upstream（并带健康冷却），这里不做整轮重试：
+            // 慢网下一轮解析可能已跑十几秒，再重试一次会让切歌等待翻倍；失败直接交给上层提示/换曲。
+            val startedAt = System.currentTimeMillis()
+            val res = client.call("invoke", args, 20_000)
+            if (res.optBoolean("ok")) {
+                val value = res.opt("value") as? JSONObject ?: break
+                val url = first(value, "url", "streamUrl")
+                if (url.startsWith("https://")) {
+                    Log.w("MTMusicDebug", "resolve $id ok elapsed=${System.currentTimeMillis() - startedAt}ms track=${track.id}")
+                    return url
                 }
-                last = res.optString("error", last)
-                val elapsed = System.currentTimeMillis() - startedAt
-                Log.w("MTMusicDebug", "resolve $id attempt=$attempt elapsed=${elapsed}ms err=$last")
-                if (attempt < 2 && last.contains("超时")) continue
+                if (url.isNotEmpty()) last = "音源返回的播放地址必须使用 HTTPS"
                 break
             }
+            last = res.optString("error", last)
+            Log.w("MTMusicDebug", "resolve $id elapsed=${System.currentTimeMillis() - startedAt}ms err=$last")
         }
         error(last)
     }

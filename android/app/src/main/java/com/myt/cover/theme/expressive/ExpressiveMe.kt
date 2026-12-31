@@ -143,19 +143,19 @@ fun ExMeView(
                         ) {
                             val motionOn = LocalExpressiveMotion.current
                             val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
-                            val targetH = if (bar.fraction <= 0.001f) 4.dp else (8f + bar.fraction * 28f).dp
+                            val targetH = if (bar.fraction <= 0.001f) 4.dp else (10f + bar.fraction * 26f).dp
                             val h by animateDpAsState(
                                 targetValue = targetH,
                                 animationSpec = if (motionOn) tween(Motion.BASE, easing = Motion.Decel) else snap(),
                                 label = "meWeekBarHeight",
                             )
                             val barTint by animateColorAsState(
-                                targetValue = if (bar.today) p.primary else p.onSurface.copy(alpha = 0.16f),
+                                targetValue = if (bar.today) p.primary else p.onSurface.copy(alpha = 0.30f),
                                 animationSpec = colorSpec,
                                 label = "meWeekBarTint",
                             )
                             val labelTint by animateColorAsState(
-                                targetValue = if (bar.today) p.primary else p.onSurfaceFaint,
+                                targetValue = if (bar.today) p.primary else p.onSurfaceVariant,
                                 animationSpec = colorSpec,
                                 label = "meWeekLabelTint",
                             )
@@ -173,7 +173,7 @@ fun ExMeView(
                             Box(Modifier.height(36.dp), contentAlignment = Alignment.BottomCenter) {
                                 Box(
                                     Modifier
-                                        .width(5.dp)
+                                        .width(6.dp)
                                         .height(h)
                                         .clip(RoundedCornerShape(50))
                                         .background(barTint)
@@ -195,7 +195,7 @@ fun ExMeView(
                         me.weekLabel to "本周",
                         "${me.monthFinished} 集" to "听完",
                         "${me.streakDays} 天" to "连续",
-                        "${me.monthRead}" to "读过",
+                        "${me.monthRead} 集" to "已读",
                     ).forEachIndexed { index, (value, label) ->
                         // 「本周」统一为「X 小时 Y 分钟」比其他三项长，给更宽列并收一号字，避免截成省略号。
                         Column(Modifier.weight(if (index == 0) 1.6f else 1f)) {

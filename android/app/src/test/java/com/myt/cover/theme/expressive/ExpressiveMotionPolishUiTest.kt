@@ -178,7 +178,8 @@ class ExpressiveMotionPolishUiTest {
     @Test
     fun hero_crossfades_when_episode_changes() {
         compose.mainClock.autoAdvance = false
-        launch(baseState().copy(heroId = "ep-0"))
+        // 未在播状态（Hero 与迷你胶囊不重复）下测 Hero 换片交叉淡入
+        launch(baseState().copy(heroId = "ep-0", nowPlayingId = null))
         compose.mainClock.advanceTimeByFrame()
         compose.waitForIdle()
         compose.onAllNodesWithTag("ex-hero", useUnmergedTree = true).assertCountEquals(1)

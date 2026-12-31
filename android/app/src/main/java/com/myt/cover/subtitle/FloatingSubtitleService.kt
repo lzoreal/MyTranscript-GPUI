@@ -126,7 +126,7 @@ class FloatingSubtitleService : Service() {
         val wm = windowManager ?: return
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
-        val maxTextWidth = minOf((screenW * 0.88f).toInt(), dp(430))
+        val maxTextWidth = minOf((screenW * 0.92f).toInt(), dp(480))
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -148,11 +148,12 @@ class FloatingSubtitleService : Service() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             maxWidth = maxTextWidth - dp(28)
         }
+        // 当前句与译文都只占一行（超出末尾省略）：悬浮窗是一块轻量字幕条，长句不再撑成多行大框盖住对方应用。
         primaryView = TextView(this).apply {
             textSize = 16f
             setTextColor(Color.WHITE)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            maxLines = 3
+            maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setLineSpacing(0f, 1.12f)
             maxWidth = maxTextWidth - dp(28)
@@ -161,7 +162,7 @@ class FloatingSubtitleService : Service() {
         secondaryView = TextView(this).apply {
             textSize = 13f
             setTextColor(Color.parseColor("#D6FFFFFF"))
-            maxLines = 2
+            maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setLineSpacing(0f, 1.15f)
             maxWidth = maxTextWidth - dp(28)

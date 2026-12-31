@@ -119,7 +119,8 @@ class ExpressiveTranscriptPanelUiTest {
         }
         assertNoText("笔记")
         assertNoText("书签")
-        compose.onNode(hasText("文字稿") and hasClickAction()).assertDoesNotExist()
+        // 分段键现在图标下带小字，可点分段本身就是文字稿标签节点
+        compose.onNode(hasText("文字稿") and hasClickAction()).assertExists()
         compose.onNodeWithContentDescription("更多").assertExists()
     }
 

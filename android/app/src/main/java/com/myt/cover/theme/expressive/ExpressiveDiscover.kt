@@ -128,7 +128,7 @@ fun ExDiscoverView(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 MpIcon(MpIconKind.Search, Modifier.size(18.dp), p.onSurfaceVariant)
-                ExText("搜索节目、单集、主题", size = 14.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
+                ExText("搜索节目、单集、电台", size = 14.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
             }
         }
         item(key = "chips", contentType = "chips") {
@@ -151,8 +151,38 @@ fun ExDiscoverView(
                 }
             }
         }
-        // 年度榜单档案入口：对齐 Windows 发现页「年度档案」（原榜 / 节目 / 提及），点开整页档案。
-        item(key = "year-end", contentType = "year-end") {
+        // 分类筛选结果条：选中分类后整页（排行榜 / 精选合集 / 目录）都按该分类派生，这里给出明确的数量与清除入口。
+        state.discoverChip?.let { chip ->
+            item(key = "chip-filter", contentType = "section") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = ExPageGutter, end = 10.dp, top = 8.dp)
+                        .then(exAnimateItem()),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExText(
+                        text = if (discover.catalog.isEmpty()) "「$chip」暂未收录节目" else "已筛选「$chip」· ${discover.catalog.size} 个节目",
+                        size = 12.5.sp,
+                        weight = FontWeight.Medium,
+                        color = p.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ExText(
+                        text = "清除筛选",
+                        size = 12.5.sp,
+                        weight = FontWeight.SemiBold,
+                        color = p.primary,
+                        modifier = Modifier
+                            .exClick(onClick = { send(ExIntent.SetDiscoverChip(null)) }, pressScale = 0.94f, highlight = 0.05f)
+                            .semantics { contentDescription = "清除分类筛选" }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+        // 年度榜单档案入口：对齐 Windows 发现页「年度档案」（原榜 / 节目 / 提及），点开整页档案。分类筛选态下让位给筛选结果。
+        if (state.discoverChip == null) item(key = "year-end", contentType = "year-end") {
             val archive = state.yearEndArchive
             val years = archive?.years().orEmpty()
             val meta = if (archive != null && years.isNotEmpty()) {
@@ -191,7 +221,7 @@ fun ExDiscoverView(
                 )
             }
         }
-        if (randomYearShows.isNotEmpty() && archive != null) {
+        if (state.discoverChip == null && randomYearShows.isNotEmpty() && archive != null) {
             item(key = "year-end-row", contentType = "year-end-row") {
                 LazyRow(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp).testTag("ye-discover-random-row"),
@@ -207,7 +237,7 @@ fun ExDiscoverView(
         if (discover.ranked.isEmpty() && discover.collections.isEmpty() && discover.catalog.isEmpty()) {
             item(key = "empty") {
                 ExText(
-                    text = "目录里还没有节目",
+                    text = state.discoverChip?.let { "「$it」暂未收录节目" } ?: "目录里还没有节目",
                     size = 14.sp,
                     weight = FontWeight.Medium,
                     color = p.onSurfaceFaint,

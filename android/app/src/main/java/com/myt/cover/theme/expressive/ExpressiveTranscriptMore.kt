@@ -177,16 +177,22 @@ internal fun ReaderMoreSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             ReaderSheetRow(label = if (state.live.err) "关闭实时识别" else "停止实时识别") { send(ExIntent.LiveStop) }
         }
         ReaderSheetLabel("阅读")
+        // 译文相关只保留两个互不矛盾的开关：
+        // 「双语译文」= 是否显示译文（bilingual，与设置页「双语并排」同一个开关）；
+        // 「译文排版」= 显示译文时的排法（原文+译文上下 / 仅译文，trLang）。
+        // 旧版「字幕译文 简中」在已开双语但 trLang=En 时不勾选，看上去像坏了。
         ReaderSheetRow(
-            label = "字幕原文",
-            value = "EN",
-            selected = state.trLang == ExTrLang.En,
-        ) { send(ExIntent.SetTrLang(ExTrLang.En)) }
+            label = "双语译文",
+            value = if (state.bilingual) "开" else "关",
+            selected = state.bilingual,
+        ) { send(ExIntent.SetBilingual(!state.bilingual)) }
         ReaderSheetRow(
-            label = "字幕译文",
-            value = "简中",
-            selected = state.trLang == ExTrLang.Zh,
-        ) { send(ExIntent.SetTrLang(ExTrLang.Zh)) }
+            label = "译文排版",
+            value = if (!state.bilingual) "先开双语译文" else if (state.trLang == ExTrLang.Zh) "仅译文" else "上下对照",
+            selected = state.bilingual && state.trLang == ExTrLang.Zh,
+        ) {
+            if (state.bilingual) send(ExIntent.SetTrLang(if (state.trLang == ExTrLang.Zh) ExTrLang.En else ExTrLang.Zh))
+        }
         ReaderSheetRow(
             label = "逐词高亮",
             value = if (state.trWordMode) "逐词" else "逐句",

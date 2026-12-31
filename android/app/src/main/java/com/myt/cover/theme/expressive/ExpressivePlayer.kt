@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.feature.musichome.MusicPlayMode
 import com.myt.cover.model.Show
 import com.myt.cover.ui.Motion
 import com.myt.cover.ui.MpIcon
@@ -87,12 +89,16 @@ fun ExPlayerView(
     val motionOn = LocalExpressiveMotion.current
     val theme = LocalExPlayerTheme.current ?: LocalExTheme.current
     val look = ExpressivePrefs.look
-    val visual = remember(theme, state.playerStyle, look.highContrast, look.eink) {
-        resolveExPlayerVisual(theme, state.playerStyle, look.highContrast, look.eink)
+    val remotePlayer = LocalExRemotePlayerStyle.current
+    val visual = remember(theme, state.playerStyle, remotePlayer, look.highContrast, look.eink) {
+        resolveExPlayerVisual(theme, state.playerStyle, look.highContrast, look.eink, remotePlayer)
     }
     val effectiveStyle = visual.style
+    val playerSkin = LocalExPlayerSkin.current
     val content: @Composable (Modifier) -> Unit = { bodyModifier ->
-        if (!motionOn) {
+        if (playerSkin != null && !look.eink) {
+            ExPlayerSkinBody(state, ep, playerSkin, send, contentPadding, bodyModifier)
+        } else if (!motionOn) {
             PlayerStyleBody(effectiveStyle, state, ep, send, contentPadding, bodyModifier)
         } else {
             // 五套播放样式共用封面共享 key：交叉切换期间临时压制封面接力，切换完成后再交还新样式。
@@ -133,6 +139,131 @@ fun ExPlayerView(
         CompositionLocalProvider(LocalExPlayerVisual provides visual) {
             content(modifier)
         }
+    }
+}
+
+/** 声明式播放器皮肤页面：scene.json 舞台 + 原生标题/进度/播控/页脚（保证换肤后仍可操作、可读）。 */
+@Composable
+private fun ExPlayerSkinBody(
+    state: ExUiState,
+    ep: ExEpisode,
+    skin: PlayerSkinSource,
+    send: (ExIntent) -> Unit,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+) {
+    val p = exPalette()
+    val motionOn = LocalExpressiveMotion.current
+    val showLine = listOf(ep.show.name, ep.numberLabel).filter { it.isNotEmpty() }.joinToString(" · ")
+    val full = skin.scene.layout == SkinLayout.Full
+    Box(modifier.fillMaxSize().testTag("ex-player-skin-body")) {
+        ExAmbient(ExAmbientMode.Page, Modifier.matchParentSize())
+        if (full) {
+            // 全屏皮肤：场景铺满整页，控件叠在场景之上（底部加主题表面薄纱保证可读性）。
+            ExPlayerSkinStage(
+                source = skin,
+                show = ep.show,
+                title = ep.episode.title,
+                artist = showLine,
+                progress = state.progress,
+                isPlaying = state.isPlaying,
+                motionOn = motionOn,
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.48f to Color.Transparent,
+                        0.72f to p.surface.copy(alpha = 0.76f),
+                        1f to p.surface.copy(alpha = 0.94f),
+                    )
+                )
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            PlayerTopBar(state, send)
+            if (full) {
+                Spacer(Modifier.height(260.dp))
+            } else {
+                Spacer(Modifier.height(12.dp))
+                ExPlayerSkinStage(
+                    source = skin,
+                    show = ep.show,
+                    title = ep.episode.title,
+                    artist = showLine,
+                    progress = state.progress,
+                    isPlaying = state.isPlaying,
+                    motionOn = motionOn,
+                    modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth().aspectRatio(1f),
+                )
+                Spacer(Modifier.height(18.dp))
+            }
+            PlayerSkinInfoControls(state, ep, showLine, send, includeTranscript = false)
+        }
+    }
+}
+
+@Composable
+private fun PlayerSkinInfoControls(
+    state: ExUiState,
+    ep: ExEpisode,
+    showLine: String,
+    send: (ExIntent) -> Unit,
+    includeTranscript: Boolean,
+) {
+    val p = exPalette()
+    Box(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 38.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ExText(
+                text = ep.episode.title,
+                size = 20.sp,
+                weight = FontWeight.Bold,
+                maxLines = 2,
+                lineHeight = 25.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(4.dp))
+            ExText(showLine, size = 12.5.sp, weight = FontWeight.SemiBold, color = p.onSurfaceVariant, textAlign = TextAlign.Center)
+            if (state.live.here(ep.id)) {
+                Spacer(Modifier.height(4.dp))
+                ExLiveCaptionText(
+                    text = exLiveCaption(state.live),
+                    size = 14.sp,
+                    weight = FontWeight.SemiBold,
+                    color = if (state.live.err) p.onSurfaceVariant else p.primary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    lineHeight = 20.sp,
+                    alignment = Alignment.Center,
+                )
+            }
+        }
+        Box(Modifier.align(Alignment.TopEnd)) { HeartButton(state.liked, send, size = 40.dp, iconSize = 19.dp) }
+    }
+    Spacer(Modifier.height(18.dp))
+    Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
+        PlayerProgress(state, send)
+        Spacer(Modifier.height(12.dp))
+        if (state.musicPlayMode != null) {
+            PlayerMusicModeRow(state, send)
+            Spacer(Modifier.height(10.dp))
+        }
+        val controls = LocalExPlayerVisual.current?.takeIf { it.hasThemeStyle }?.controls
+        if (controls != null) {
+            ExThemeControlsRow(controls, state, send)
+        } else {
+            FiveKeyTransport(state, send)
+        }
+        Spacer(Modifier.height(12.dp))
+        FootRow(state, send, includeTranscript = includeTranscript)
+        Spacer(Modifier.height(10.dp))
     }
 }
 
@@ -461,6 +592,48 @@ private fun PlayerChapters(state: ExUiState, send: (ExIntent) -> Unit, modifier:
     }
 }
 
+/**
+ * 音乐单集播放页专属：当前播放模式胶囊（顺序循环 / 随机播放 / 单曲循环），点按循环切换。
+ * 播客单集 [ExUiState.musicPlayMode] 为 null，整行不渲染；Apple 深色页通过颜色参数接入同一枚胶囊。
+ */
+@Composable
+internal fun PlayerMusicModeRow(
+    state: ExUiState,
+    send: (ExIntent) -> Unit,
+    modifier: Modifier = Modifier,
+    container: Color? = null,
+    content: Color? = null,
+) {
+    val mode = state.musicPlayMode ?: return
+    val p = exPalette()
+    val bg = container ?: p.surfaceHigh
+    val fg = content ?: p.onSurfaceVariant
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .height(30.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(bg)
+                .exClick(onClick = { send(ExIntent.CycleMusicMode) }, pressScale = 0.94f, highlight = 0.05f)
+                .semantics { contentDescription = "播放模式：${mode.label}" }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            ExGlyph(
+                if (mode == MusicPlayMode.SHUFFLE) ExGlyphKind.Shuffle else ExGlyphKind.Repeat,
+                Modifier,
+                fg,
+                14.dp,
+            )
+            ExText(mode.label, size = 12.sp, weight = FontWeight.SemiBold, color = fg, maxLines = 1)
+        }
+    }
+}
+
 /** 连体胶囊槽位形状（对齐 SimpMusic ExpressiveConnectedGroup）：左端 24/6、中间 6、右端 6/24。 */
 private fun connectedSlotShape(index: Int, count: Int): RoundedCornerShape = when {
     count <= 1 -> RoundedCornerShape(24.dp)
@@ -491,14 +664,30 @@ private fun FootRow(
 ) {
     val p = exPalette()
     val ep = state.nowPlaying ?: return
-    val showTranscript = includeTranscript && state.moduleTranscript
+    val musicMode = state.nowPlayingId?.startsWith("music:") == true
+    // 播客仅沉浸样式额外给文字稿入口；音乐播放时所有播放器样式都要有明确的「歌词」入口。
+    val showTranscript = state.moduleTranscript && (includeTranscript || musicMode)
     val specs = buildList {
         if (showTranscript) {
-            add(FootSpec("文字稿", false, { send(ExIntent.OpenTranscript) }, glyph = ExGlyphKind.Captions))
+            add(
+                FootSpec(
+                    if (musicMode) "歌词" else "文字稿",
+                    false,
+                    { send(ExIntent.OpenTranscript) },
+                    glyph = ExGlyphKind.Captions,
+                )
+            )
         }
         add(FootSpec("倍速 ${ExFormat.speedLabel(state.speed)}", false, { send(ExIntent.CycleSpeed) }, mp = MpIconKind.Speed))
         add(FootSpec(state.sleepLabel ?: "睡眠定时", state.sleepLabel != null, { send(ExIntent.ToggleSleepTimer) }, mp = MpIconKind.Sleep))
-        add(FootSpec(if (state.bilingual) "译文" else "仅英文", state.bilingual, { send(ExIntent.SetBilingual(!state.bilingual)) }, mp = MpIconKind.Book))
+        add(
+            FootSpec(
+                if (state.bilingual) "译文" else if (musicMode) "原词" else "仅英文",
+                state.bilingual,
+                { send(ExIntent.SetBilingual(!state.bilingual)) },
+                mp = MpIconKind.Book,
+            )
+        )
         add(
             FootSpec(
                 if (ep.isDownloaded) "已下载" else "下载",
@@ -910,6 +1099,10 @@ private fun ExPlayerExpressive(
                     ExText("-" + ExFormat.clock(state.remainingMs), size = 13.sp, weight = FontWeight.Normal, color = p.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(6.dp))
+                if (state.musicPlayMode != null) {
+                    PlayerMusicModeRow(state, send)
+                    Spacer(Modifier.height(8.dp))
+                }
                 val controls = LocalExPlayerVisual.current?.takeIf { it.hasThemeStyle }?.controls
                 if (controls != null) {
                     ExThemeControlsRow(controls, state, send)
@@ -993,6 +1186,10 @@ private fun ExPlayerClassic(
             Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 PlayerProgress(state, send)
                 Spacer(Modifier.height(12.dp))
+                if (state.musicPlayMode != null) {
+                    PlayerMusicModeRow(state, send)
+                    Spacer(Modifier.height(10.dp))
+                }
                 val controls = LocalExPlayerVisual.current?.takeIf { it.hasThemeStyle }?.controls
                 if (controls != null) {
                     ExThemeControlsRow(controls, state, send)
@@ -1110,6 +1307,10 @@ private fun ExPlayerCircle(
             Column(Modifier.fillMaxWidth().padding(horizontal = ExPageGutter)) {
                 PlayerProgress(state, send)
                 Spacer(Modifier.height(12.dp))
+                if (state.musicPlayMode != null) {
+                    PlayerMusicModeRow(state, send)
+                    Spacer(Modifier.height(10.dp))
+                }
                 val controls = LocalExPlayerVisual.current?.takeIf { it.hasThemeStyle }?.controls
                 if (controls != null) {
                     ExThemeControlsRow(controls, state, send)
@@ -1246,6 +1447,10 @@ private fun ExPlayerImmersive(
                     showTotal = true,
                 )
                 Spacer(Modifier.height(8.dp))
+                if (state.musicPlayMode != null) {
+                    PlayerMusicModeRow(state, send)
+                    Spacer(Modifier.height(8.dp))
+                }
                 val controls = LocalExPlayerVisual.current?.takeIf { it.hasThemeStyle }?.controls
                 if (controls != null) {
                     ExThemeControlsRow(

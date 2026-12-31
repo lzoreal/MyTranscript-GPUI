@@ -1,0 +1,686 @@
+package com.myt.cover.theme.expressive
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import com.myt.cover.data.BoundedHttp
+import com.myt.cover.theme.schema.LyricStyleSpec
+import com.myt.cover.theme.schema.PlayerStyleSpec
+import com.myt.cover.theme.store.ThemeStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/**
+ * 在线样式与主题仓库：播放页样式 / 歌词样式 / 主题包从 GitHub 公开仓库拉取目录与预览图，
+ * 用户点击预览卡后再下载对应包到本地并应用；目录与预览图带磁盘缓存，离线可继续使用已下载内容。
+ *
+ * 仓库：https://github.com/lzoreal/MyTranscript-Themes
+ * 结构：
+ *   catalog.json                        清单（schema=1，内含 items）
+ *   previews/<kind>/<id>.webp           列表预览图（只用来展示，不参与渲染）
+ *   packages/player/<id>.json           播放页样式包（style + 可选 player_style）
+ *   packages/lyric/<id>.json            歌词样式包（style + follow_player + lyric_style）
+ *   packages/theme/<id>.zip             主题包（theme.json，schema v2）
+ */
+enum class GalleryKind(val key: String, val label: String) {
+    Player("player", "播放页样式"),
+    Lyric("lyric", "歌词样式"),
+    Theme("theme", "主题"),
+}
+
+data class GalleryItem(
+    val kind: GalleryKind,
+    val id: String,
+    val name: String,
+    val author: String = "",
+    val version: Int = 1,
+    val preview: String,
+    val download: String,
+    val size: Long = 0L,
+    val sha256: String = "",
+) {
+    val key: String get() = "${kind.key}:$id"
+    val previewKey: String get() = "${kind.key}:$id:v$version"
+}
+
+/** 远程播放页样式：`style` 决定五套原生播放页骨架；`spec` 可选，用来微调封面形状/进度样式/播控/取色/背景。 */
+data class RemotePlayerStyle(
+    val id: String,
+    val name: String,
+    val style: ExPlayerStyle,
+    val spec: PlayerStyleSpec? = null,
+)
+
+/** 远程歌词样式：`followPlayer=true` 表示跟随播放页样式（等价 Auto），否则按 `visual` 渲染。 */
+data class RemoteLyricStyle(
+    val id: String,
+    val name: String,
+    val style: ExLyricStyle,
+    val followPlayer: Boolean,
+    val visual: ExLyricVisual?,
+)
+
+data class RemoteGalleryState(
+    val catalog: List<GalleryItem> = emptyList(),
+    val refreshing: Boolean = false,
+    val catalogError: String? = null,
+    val lastUpdated: Long = 0L,
+    val downloadingKey: String? = null,
+    val installedStyleKeys: Set<String> = emptySet(),
+    val selectedPlayerId: String? = null,
+    val selectedLyricId: String? = null,
+    val playerPreset: RemotePlayerStyle? = null,
+    val lyricPreset: RemoteLyricStyle? = null,
+    val previews: Map<String, ImageBitmap> = emptyMap(),
+    val actionError: String? = null,
+    val actionErrorKind: GalleryKind? = null,
+) {
+    fun items(kind: GalleryKind): List<GalleryItem> = catalog.filter { it.kind == kind }
+}
+
+/** 网络取数抽象：真机走 GitHub / jsDelivr 镜像，单测可替换为内存假实现。 */
+internal interface GalleryFetcher {
+    suspend fun fetch(path: String, maxBytes: Long): ByteArray
+}
+
+internal class HttpGalleryFetcher(
+    private val mirrors: List<String> = DEFAULT_MIRRORS,
+) : GalleryFetcher {
+    override suspend fun fetch(path: String, maxBytes: Long): ByteArray = withContext(Dispatchers.IO) {
+        var last: Throwable? = null
+        for (base in mirrors) {
+            val url = base.trimEnd('/') + "/" + path.trimStart('/')
+            try {
+                return@withContext get(url, maxBytes)
+            } catch (t: Throwable) {
+                last = t
+            }
+        }
+        throw last ?: IOException("无法连接主题仓库")
+    }
+
+    private fun get(rawUrl: String, maxBytes: Long): ByteArray {
+        val conn = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 6_000
+            readTimeout = 12_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "MyTranscript-Android")
+            setRequestProperty("Accept", "*/*")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IOException("HTTP $code")
+            return BoundedHttp.readBytes(conn, maxBytes)
+        } finally {
+            runCatching { conn.disconnect() }
+        }
+    }
+
+    companion object {
+        val DEFAULT_MIRRORS = listOf(
+            "https://cdn.jsdelivr.net/gh/lzoreal/MyTranscript-Themes@main/",
+            "https://fastly.jsdelivr.net/gh/lzoreal/MyTranscript-Themes@main/",
+            "https://raw.githubusercontent.com/lzoreal/MyTranscript-Themes/main/",
+        )
+    }
+}
+
+/** 解析仓库清单；非法条目跳过，单条脏数据不影响整个目录。 */
+internal fun parseGalleryCatalog(text: String): List<GalleryItem> {
+    val root = JSONObject(text)
+    val schema = root.optInt("schema", 0)
+    if (schema != 1) throw IOException("目录版本不兼容")
+    val arr = root.optJSONArray("items") ?: JSONArray()
+    val out = ArrayList<GalleryItem>()
+    val seen = HashSet<String>()
+    for (i in 0 until arr.length()) {
+        val o = arr.optJSONObject(i) ?: continue
+        val kind = when (o.optString("kind").trim().lowercase()) {
+            "player" -> GalleryKind.Player
+            "lyric" -> GalleryKind.Lyric
+            "theme" -> GalleryKind.Theme
+            else -> continue
+        }
+        val id = o.optString("id").trim()
+        val name = o.optString("name").trim().ifBlank { id }
+        val preview = o.optString("preview").trim()
+        val download = o.optString("download").trim()
+        if (!isSafeGalleryId(id) || !isSafeGalleryPath(preview) || !isSafeGalleryPath(download)) continue
+        if (!seen.add("${kind.key}:$id")) continue
+        out += GalleryItem(
+            kind = kind,
+            id = id,
+            name = name,
+            author = o.optString("author").trim(),
+            version = o.optInt("version", 1).coerceAtLeast(1),
+            preview = preview,
+            download = download,
+            size = o.optLong("size", 0L).coerceAtLeast(0L),
+            sha256 = o.optString("sha256").trim(),
+        )
+    }
+    return out
+}
+
+internal fun parseRemotePlayerStyle(text: String, expectedId: String): RemotePlayerStyle {
+    val o = JSONObject(text)
+    if (o.optInt("schema", 0) != 1) throw IOException("内容校验失败")
+    if (o.optString("kind").trim().lowercase() != "player") throw IOException("内容校验失败")
+    val id = o.optString("id").trim()
+    if (id != expectedId) throw IOException("内容校验失败")
+    val style = parseExPlayerStyle(o.optString("style")) ?: throw IOException("内容校验失败")
+    val spec = o.optJSONObject("player_style")?.let { PlayerStyleSpec.fromJson(it) }
+    return RemotePlayerStyle(
+        id = id,
+        name = o.optString("name").trim().ifBlank { id },
+        style = style,
+        spec = spec,
+    )
+}
+
+internal fun parseRemoteLyricStyle(text: String, expectedId: String): RemoteLyricStyle {
+    val o = JSONObject(text)
+    if (o.optInt("schema", 0) != 1) throw IOException("内容校验失败")
+    if (o.optString("kind").trim().lowercase() != "lyric") throw IOException("内容校验失败")
+    val id = o.optString("id").trim()
+    if (id != expectedId) throw IOException("内容校验失败")
+    val styleRaw = parseExLyricStyle(o.optString("style")) ?: ExLyricStyle.Auto
+    val follow = o.optBoolean("follow_player", false) || styleRaw == ExLyricStyle.Auto
+    val visual: ExLyricVisual? = if (follow) {
+        null
+    } else {
+        val spec = o.optJSONObject("lyric_style")?.let { LyricStyleSpec.fromJson(it) }
+        if (spec != null) exLyricVisualFromSpec(spec) else builtinExLyricVisual(styleRaw)
+    }
+    return RemoteLyricStyle(
+        id = id,
+        name = o.optString("name").trim().ifBlank { id },
+        style = if (follow) ExLyricStyle.Auto else styleRaw,
+        followPlayer = follow,
+        visual = visual,
+    )
+}
+
+internal fun parseExPlayerStyle(raw: String?): ExPlayerStyle? = when (raw?.trim()?.lowercase()) {
+    "applemusic", "apple" -> ExPlayerStyle.AppleMusic
+    "expressive" -> ExPlayerStyle.Expressive
+    "classic" -> ExPlayerStyle.Classic
+    "circle" -> ExPlayerStyle.Circle
+    "immersive" -> ExPlayerStyle.Immersive
+    else -> null
+}
+
+internal fun parseExLyricStyle(raw: String?): ExLyricStyle? = when (raw?.trim()?.lowercase()) {
+    "auto" -> ExLyricStyle.Auto
+    "apple" -> ExLyricStyle.Apple
+    "expressive" -> ExLyricStyle.Expressive
+    "classic" -> ExLyricStyle.Classic
+    "circle" -> ExLyricStyle.Circle
+    "immersive" -> ExLyricStyle.Immersive
+    else -> null
+}
+
+internal fun ExPlayerStyle.galleryId(): String = when (this) {
+    ExPlayerStyle.AppleMusic -> "apple"
+    ExPlayerStyle.Expressive -> "expressive"
+    ExPlayerStyle.Classic -> "classic"
+    ExPlayerStyle.Circle -> "circle"
+    ExPlayerStyle.Immersive -> "immersive"
+}
+
+internal fun ExLyricStyle.galleryId(): String = when (this) {
+    ExLyricStyle.Auto -> "auto"
+    ExLyricStyle.Apple -> "apple"
+    ExLyricStyle.Expressive -> "expressive"
+    ExLyricStyle.Classic -> "classic"
+    ExLyricStyle.Circle -> "circle"
+    ExLyricStyle.Immersive -> "immersive"
+}
+
+private fun isSafeGalleryId(id: String): Boolean =
+    id.isNotEmpty() && id.length <= 64 && id.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' }
+
+private fun isSafeGalleryPath(path: String): Boolean =
+    path.isNotEmpty() && !path.startsWith("/") && !path.contains('\\') && !path.contains("..") &&
+        !path.contains("://") && path.length <= 240
+
+private fun sha256Hex(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+/**
+ * 在线仓库状态与本地落盘：Compose 单例状态，播放页/歌词页/设置页共同读取。
+ * `ensureLoaded` 只读取已下载预设与偏好（冷启动恢复），`refresh` / `useXxx` 在网络线程执行 I/O。
+ */
+object RemoteGalleryStore {
+    private const val PREFS = "myt_remote_gallery"
+    private const val K_PLAYER = "player_id"
+    private const val K_LYRIC = "lyric_id"
+    private const val CATALOG_TTL_MS = 6 * 60 * 60 * 1000L
+    private const val CATALOG_PATH = "catalog.json"
+    private const val MAX_CATALOG_BYTES = 2L * 1024 * 1024
+    private const val MAX_PACKAGE_BYTES = 2L * 1024 * 1024
+    private const val MAX_THEME_BYTES = 16L * 1024 * 1024
+    private const val MAX_PREVIEW_BYTES = 2L * 1024 * 1024
+    private const val PREVIEW_MEMORY_BYTES = 16 * 1024 * 1024
+
+    var state by mutableStateOf(RemoteGalleryState())
+        private set
+
+    /** 测试可注入的取数实现；真机为 HttpGalleryFetcher。 */
+    internal var fetcher: GalleryFetcher = HttpGalleryFetcher()
+
+    private var initialized = false
+    private val previewSemaphore = Semaphore(4)
+    private val previewCache = object : LruCache<String, ImageBitmap>(PREVIEW_MEMORY_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+    }
+
+    private fun prefs(ctx: Context): SharedPreferences =
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun galleryRoot(ctx: Context): File = File(ctx.applicationContext.filesDir, "gallery")
+
+    private fun catalogFile(ctx: Context): File = File(galleryRoot(ctx), CATALOG_PATH)
+
+    private fun styleDir(ctx: Context, kind: GalleryKind): File =
+        File(galleryRoot(ctx), "styles/" + kind.key)
+
+    private fun styleFile(ctx: Context, kind: GalleryKind, id: String): File =
+        File(styleDir(ctx, kind), "$id.json")
+
+    private fun previewDir(ctx: Context): File = File(galleryRoot(ctx), "previews")
+
+    private fun previewFile(ctx: Context, item: GalleryItem): File =
+        File(previewDir(ctx), "${item.kind.key}_${item.id}_v${item.version}.img")
+
+    /**
+     * 冷启动恢复：读已选远程样式偏好与本地预设文件。只做小文件读取，不联网。
+     */
+    fun ensureLoaded(context: Context) {
+        if (initialized) return
+        val ctx = context.applicationContext
+        val sp = prefs(ctx)
+        val installed = scanInstalledStyles(ctx)
+        var playerId = sp.getString(K_PLAYER, null)
+        var playerPreset: RemotePlayerStyle? = null
+        if (playerId != null) {
+            val file = styleFile(ctx, GalleryKind.Player, playerId)
+            val raw = runCatching { if (file.isFile) file.readText(Charsets.UTF_8) else null }.getOrNull()
+            playerPreset = raw?.let { runCatching { parseRemotePlayerStyle(it, playerId) }.getOrNull() }
+            if (playerPreset == null) {
+                runCatching { file.delete() }
+                sp.edit().remove(K_PLAYER).apply()
+                playerId = null
+            }
+        }
+        var lyricId = sp.getString(K_LYRIC, null)
+        var lyricPreset: RemoteLyricStyle? = null
+        if (lyricId != null) {
+            val file = styleFile(ctx, GalleryKind.Lyric, lyricId)
+            val raw = runCatching { if (file.isFile) file.readText(Charsets.UTF_8) else null }.getOrNull()
+            lyricPreset = raw?.let { runCatching { parseRemoteLyricStyle(it, lyricId) }.getOrNull() }
+            if (lyricPreset == null) {
+                runCatching { file.delete() }
+                sp.edit().remove(K_LYRIC).apply()
+                lyricId = null
+            }
+        }
+        state = state.copy(
+            installedStyleKeys = installed,
+            selectedPlayerId = playerId,
+            selectedLyricId = lyricId,
+            playerPreset = playerPreset,
+            lyricPreset = lyricPreset,
+        )
+        initialized = true
+    }
+
+    private fun scanInstalledStyles(ctx: Context): Set<String> {
+        val out = LinkedHashSet<String>()
+        for (kind in listOf(GalleryKind.Player, GalleryKind.Lyric)) {
+            val dir = styleDir(ctx, kind)
+            dir.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.endsWith(".json")) {
+                    val id = f.name.removeSuffix(".json")
+                    if (isSafeGalleryId(id)) out += "${kind.key}:$id"
+                }
+            }
+        }
+        return out
+    }
+
+    /** 拉取在线目录：首次进入先用磁盘缓存立即展示，过期或强制刷新时联网；失败保留已有目录。 */
+    suspend fun refresh(context: Context, force: Boolean = false) {
+        ensureLoaded(context)
+        val ctx = context.applicationContext
+        if (state.catalog.isEmpty()) {
+            val cached = withContext(Dispatchers.IO) {
+                val f = catalogFile(ctx)
+                if (!f.isFile) null else runCatching { parseGalleryCatalog(f.readText(Charsets.UTF_8)) to f.lastModified() }.getOrNull()
+            }
+            if (cached != null && state.catalog.isEmpty()) {
+                state = state.copy(catalog = cached.first, lastUpdated = cached.second, catalogError = null)
+            }
+        }
+        val now = System.currentTimeMillis()
+        if (!force && state.catalog.isNotEmpty() && now - state.lastUpdated in 0 until CATALOG_TTL_MS) return
+        if (state.refreshing || state.downloadingKey != null) return
+        // Robolectric 测试默认不联网；测试通过注入 fetcher 再显式 refresh。
+        if (isRobolectricRuntime() && fetcher is HttpGalleryFetcher) return
+        state = state.copy(refreshing = true, catalogError = null)
+        try {
+            val bytes = fetcher.fetch(CATALOG_PATH, MAX_CATALOG_BYTES)
+            val items = parseGalleryCatalog(bytes.toString(Charsets.UTF_8))
+            if (items.isEmpty()) throw IOException("目录为空")
+            val fetchedAt = System.currentTimeMillis()
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val f = catalogFile(ctx)
+                    f.parentFile?.mkdirs()
+                    f.writeBytes(bytes)
+                }
+            }
+            state = state.copy(
+                catalog = items,
+                refreshing = false,
+                lastUpdated = fetchedAt,
+                catalogError = null,
+            )
+        } catch (t: Throwable) {
+            state = state.copy(
+                refreshing = false,
+                catalogError = if (state.catalog.isEmpty()) "无法连接主题仓库" else null,
+            )
+        }
+    }
+
+    suspend fun usePlayer(context: Context, item: GalleryItem) {
+        ensureLoaded(context)
+        if (item.kind != GalleryKind.Player || state.downloadingKey != null) return
+        val ctx = context.applicationContext
+        val existing = readStyleBytes(ctx, GalleryKind.Player, item.id)
+        val preset: RemotePlayerStyle = try {
+            if (existing != null) {
+                parseRemotePlayerStyle(existing.toString(Charsets.UTF_8), item.id)
+            } else {
+                downloadAndParseStyle(ctx, item) { text -> parseRemotePlayerStyle(text, item.id) }
+            }
+        } catch (t: Throwable) {
+            if (existing != null) runCatching { styleFile(ctx, GalleryKind.Player, item.id).delete() }
+            setActionError(GalleryKind.Player, actionErrorText(t, "下载失败，请检查网络"))
+            return
+        }
+        val sp = prefs(ctx)
+        sp.edit().putString(K_PLAYER, item.id).apply()
+        // 兼容旧偏好与旧入口：同步基础骨架并关闭声明式皮肤，点了预览立刻能看到对应播放页。
+        ExpressivePrefs.setPlayerStyle(ctx, preset.style)
+        ExpressivePrefs.setPlayerSkin(ctx, PlayerSkinCatalog.PREF_NONE)
+        state = state.copy(
+            selectedPlayerId = item.id,
+            playerPreset = preset,
+            installedStyleKeys = state.installedStyleKeys + item.key,
+            downloadingKey = null,
+            actionError = null,
+            actionErrorKind = null,
+        )
+    }
+
+    suspend fun useLyric(context: Context, item: GalleryItem) {
+        ensureLoaded(context)
+        if (item.kind != GalleryKind.Lyric || state.downloadingKey != null) return
+        val ctx = context.applicationContext
+        val existing = readStyleBytes(ctx, GalleryKind.Lyric, item.id)
+        val preset: RemoteLyricStyle = try {
+            if (existing != null) {
+                parseRemoteLyricStyle(existing.toString(Charsets.UTF_8), item.id)
+            } else {
+                downloadAndParseStyle(ctx, item) { text -> parseRemoteLyricStyle(text, item.id) }
+            }
+        } catch (t: Throwable) {
+            if (existing != null) runCatching { styleFile(ctx, GalleryKind.Lyric, item.id).delete() }
+            setActionError(GalleryKind.Lyric, actionErrorText(t, "下载失败，请检查网络"))
+            return
+        }
+        val sp = prefs(ctx)
+        sp.edit().putString(K_LYRIC, item.id).apply()
+        ExpressivePrefs.setLyricStyle(ctx, preset.style)
+        state = state.copy(
+            selectedLyricId = item.id,
+            lyricPreset = preset,
+            installedStyleKeys = state.installedStyleKeys + item.key,
+            downloadingKey = null,
+            actionError = null,
+            actionErrorKind = null,
+        )
+    }
+
+    /** 点击主题预览：未下载则下载主题包并导入（导入即激活）；已下载则直接激活。 */
+    suspend fun useTheme(context: Context, item: GalleryItem) {
+        ensureLoaded(context)
+        if (item.kind != GalleryKind.Theme || state.downloadingKey != null) return
+        val ctx = context.applicationContext
+        val installed = ThemeStore.state.themes.any { it.id == item.id } || ThemeStore.theme(item.id) != null
+        if (installed) {
+            val ok = withContext(Dispatchers.IO) { ThemeStore.activate(ctx, item.id) }
+            if (!ok) setActionError(GalleryKind.Theme, ThemeStore.lastError ?: "启用主题失败")
+            else {
+                state = state.copy(actionError = null, actionErrorKind = null)
+            }
+            return
+        }
+        state = state.copy(downloadingKey = item.key, actionError = null, actionErrorKind = null)
+        val error: String? = try {
+            val bytes = downloadVerified(ctx, item, MAX_THEME_BYTES)
+            val result = withContext(Dispatchers.IO) { ThemeStore.importTheme(ctx, bytes) }
+            if (!result.ok) result.error ?: "主题导入失败" else null
+        } catch (t: Throwable) {
+            actionErrorText(t, "下载失败，请检查网络")
+        }
+        state = state.copy(
+            downloadingKey = if (state.downloadingKey == item.key) null else state.downloadingKey,
+            actionError = error,
+            actionErrorKind = if (error != null) GalleryKind.Theme else null,
+        )
+    }
+
+    /** 清理某个区块的错误提示（重试前/用户改选其它卡片后由 UI 调）。 */
+    fun clearActionError(kind: GalleryKind) {
+        if (state.actionErrorKind == kind) state = state.copy(actionError = null, actionErrorKind = null)
+    }
+
+    private fun setActionError(kind: GalleryKind, message: String) {
+        state = state.copy(downloadingKey = null, actionError = message, actionErrorKind = kind)
+    }
+
+    private fun readStyleBytes(ctx: Context, kind: GalleryKind, id: String): ByteArray? {
+        val f = styleFile(ctx, kind, id)
+        if (!f.isFile) return null
+        return runCatching { f.readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    private suspend fun <T> downloadAndParseStyle(
+        ctx: Context,
+        item: GalleryItem,
+        parse: (String) -> T,
+    ): T {
+        state = state.copy(downloadingKey = item.key, actionError = null, actionErrorKind = null)
+        val bytes = try {
+            downloadVerified(ctx, item, MAX_PACKAGE_BYTES)
+        } catch (t: Throwable) {
+            state = state.copy(downloadingKey = null)
+            throw t
+        }
+        val parsed = try {
+            parse(bytes.toString(Charsets.UTF_8))
+        } catch (t: Throwable) {
+            state = state.copy(downloadingKey = null)
+            throw t
+        }
+        withContext(Dispatchers.IO) {
+            val f = styleFile(ctx, item.kind, item.id)
+            f.parentFile?.mkdirs()
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(f)) {
+                f.writeBytes(bytes)
+                runCatching { tmp.delete() }
+            }
+        }
+        state = state.copy(downloadingKey = null)
+        return parsed
+    }
+
+    private suspend fun downloadVerified(ctx: Context, item: GalleryItem, maxBytes: Long): ByteArray {
+        val limit = if (item.size in 1..maxBytes) (item.size + 4096L).coerceAtMost(maxBytes) else maxBytes
+        val bytes = fetcher.fetch(item.download, limit)
+        if (bytes.isEmpty()) throw IOException("内容校验失败")
+        if (item.size > 0L && bytes.size.toLong() != item.size) throw IOException("内容校验失败")
+        if (item.sha256.isNotBlank() && !sha256Hex(bytes).equals(item.sha256, ignoreCase = true)) {
+            throw IOException("内容校验失败")
+        }
+        return bytes
+    }
+
+    private fun actionErrorText(t: Throwable, networkFallback: String): String {
+        val msg = t.message.orEmpty()
+        return if (msg.contains("校验") || msg.contains("不兼容")) msg else networkFallback
+    }
+
+    /** 预览图：内存 → 磁盘缓存 → 联网（镜像并发上限 4）；失败返回 null，不抛出。 */
+    suspend fun loadPreview(context: Context, item: GalleryItem): ImageBitmap? {
+        val ctx = context.applicationContext
+        val key = item.previewKey
+        state.previews[key]?.let { return it }
+        previewCache.get(key)?.let {
+            publishPreview(key, it)
+            return it
+        }
+        val file = previewFile(ctx, item)
+        if (file.isFile) {
+            val disk = withContext(Dispatchers.IO) {
+                runCatching { decodeGalleryPreview(file.readBytes()) }.getOrNull()
+            }
+            if (disk != null) {
+                previewCache.put(key, disk)
+                publishPreview(key, disk)
+                return disk
+            }
+            runCatching { file.delete() }
+        }
+        if (isRobolectricRuntime() && fetcher is HttpGalleryFetcher) return null
+        val imageBytes = try {
+            val payload = previewSemaphore.withPermit { fetcher.fetch(item.preview, MAX_PREVIEW_BYTES) }
+            extractPreviewImageBytes(payload)
+        } catch (t: Throwable) {
+            return null
+        }
+        val image = withContext(Dispatchers.Default) {
+            runCatching { decodeGalleryPreview(imageBytes) }.getOrNull()
+        } ?: return null
+        withContext(Dispatchers.IO) {
+            runCatching {
+                file.parentFile?.mkdirs()
+                file.writeBytes(imageBytes)
+            }
+        }
+        previewCache.put(key, image)
+        publishPreview(key, image)
+        return image
+    }
+
+    /** 同步取已有预览（内存缓存），供卡片首次组合直接显示避免闪白。 */
+    fun peekPreview(item: GalleryItem): ImageBitmap? =
+        state.previews[item.previewKey] ?: previewCache.get(item.previewKey)
+
+    private fun publishPreview(key: String, image: ImageBitmap) {
+        if (state.previews[key] === image) return
+        state = state.copy(previews = state.previews + (key to image))
+    }
+
+    /** 预览图网络载荷：仓库里是 `{"schema":1,"mime":"image/webp","data":"<base64>"}`（.json 才能被 jsDelivr 直出），
+     *  也兼容直接返回 WebP/PNG/JPEG 原始字节。返回真正可解码的图片字节。 */
+    internal fun extractPreviewImageBytes(payload: ByteArray): ByteArray {
+        val first = payload.firstOrNull { !it.toInt().toChar().isWhitespace() }?.toInt()?.toChar()
+        if (first != '{') return payload
+        val o = JSONObject(payload.toString(Charsets.UTF_8))
+        if (o.optInt("schema", 0) != 1) throw IOException("内容校验失败")
+        val data = o.optString("data")
+        if (data.isBlank()) throw IOException("内容校验失败")
+        val raw = android.util.Base64.decode(data, android.util.Base64.DEFAULT)
+        if (raw.isEmpty()) throw IOException("内容校验失败")
+        return raw
+    }
+
+    private fun decodeGalleryPreview(bytes: ByteArray): ImageBitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val width = bounds.outWidth
+        var sample = 1
+        while (width > 0 && width / (sample * 2) >= 420) sample *= 2
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+    }
+
+    // ---------- 测试辅助 ----------
+
+    internal fun seedForTest(
+        context: Context,
+        items: List<GalleryItem>,
+        previews: Map<String, ImageBitmap> = emptyMap(),
+    ) {
+        resetForTest(context)
+        initialized = true
+        state = RemoteGalleryState(
+            catalog = items,
+            previews = previews,
+            lastUpdated = System.currentTimeMillis(),
+        )
+    }
+
+    internal fun resetForTest(context: Context) {
+        val ctx = context.applicationContext
+        initialized = false
+        previewCache.evictAll()
+        state = RemoteGalleryState()
+        fetcher = HttpGalleryFetcher()
+        runCatching { prefs(ctx).edit().clear().apply() }
+        runCatching { galleryRoot(ctx).deleteRecursively() }
+    }
+}
+
+/** 当前生效播放页样式：远程预设优先，未选择/已失效时回退旧偏好。 */
+internal fun effectiveExPlayerStyle(remote: RemotePlayerStyle?, fallback: ExPlayerStyle): ExPlayerStyle =
+    remote?.style ?: fallback
+
+/** 当前生效歌词样式枚举（用于背景与跟随判断）：远程跟随播放器时等价 Auto。 */
+internal fun effectiveExLyricStyle(
+    remote: RemoteLyricStyle?,
+    fallback: ExLyricStyle,
+    playerStyle: ExPlayerStyle,
+): ExLyricStyle {
+    val base = when {
+        remote == null -> fallback
+        remote.followPlayer -> ExLyricStyle.Auto
+        else -> remote.style
+    }
+    return base.resolve(playerStyle)
+}

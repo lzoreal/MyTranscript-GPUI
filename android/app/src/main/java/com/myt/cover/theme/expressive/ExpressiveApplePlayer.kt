@@ -114,14 +114,15 @@ internal fun ExPlayerAppleMusic(
 ) {
     val p = exPalette()
     val visual = LocalExPlayerVisual.current
-    val white = Color.White
+    // 前景色跟色板走：暗色主题是近白，亮色主题是近黑，所有 white.copy(alpha) 的层次自动随之翻转。
+    val white = p.onSurface
     val musicMode = state.nowPlayingId?.startsWith("music:") == true
-    val secondary = Color.White.copy(alpha = 0.68f)
+    val secondary = p.onSurfaceVariant
     val showLine = listOf(ep.show.name, ep.numberLabel).filter { it.isNotEmpty() }.joinToString(" · ")
     val transcript = state.transcript
     val liveHere = state.live.here(ep.id)
     val current = transcript.lastOrNull { it.startMs <= state.positionMs }
-    val qualityLine = listOfNotNull(ep.numberLabel.takeIf { it.isNotBlank() }, "音频").joinToString(" · ")
+    val qualityLine = listOfNotNull(ep.numberLabel.takeIf { it.isNotBlank() }, if (musicMode) "音乐" else "音频").joinToString(" · ")
     val chapters = state.chapters
     val activeChapter = activeChapterIndex(chapters, state.positionMs)
     val activeChapterTitle = chapters.getOrNull(activeChapter)?.title
@@ -145,7 +146,7 @@ internal fun ExPlayerAppleMusic(
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .then(if (customBackdrop) Modifier else Modifier.background(Color(0xFF090A0C))),
+            .then(if (customBackdrop) Modifier else Modifier.background(p.surface)),
     ) {
         val topInset = contentPadding.calculateTopPadding()
         val bottomInset = contentPadding.calculateBottomPadding()
@@ -199,7 +200,7 @@ internal fun ExPlayerAppleMusic(
                 )
             }
         }
-        // 顶部居中抓手（36×5）：替代左上角收起圆键；点按 / 系统返回收起播放页。
+        // 顶部居中抓手（36×5）：点按 / 系统返回收起播放页。
         ExAppleGrabber(
             description = "收起播放页",
             onClick = { send(ExIntent.Back) },
@@ -207,6 +208,20 @@ internal fun ExPlayerAppleMusic(
                 .align(Alignment.TopCenter)
                 .padding(top = topInset),
         )
+        // 左上返回箭头：给一个显式的收起入口，浅色封面上也能一眼看见（抓手仍是「收起」语义，这里单独叫「返回」）。
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 12.dp, top = topInset)
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(p.surface.copy(alpha = 0.32f))
+                .exClick(onClick = { send(ExIntent.Back) }, pressScale = 0.92f, highlight = 0.06f)
+                .semantics { contentDescription = "返回" },
+            contentAlignment = Alignment.Center,
+        ) {
+            MpIcon(MpIconKind.ChevronDown, Modifier.size(22.dp), white)
+        }
 
         // 控件组底部遮罩：让标题/歌词叠在封面下缘时仍清晰，同时抹平封面底边与模糊底的接缝。
         Box(
@@ -217,10 +232,10 @@ internal fun ExPlayerAppleMusic(
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.22f to Color(0xFF090A0C).copy(alpha = 0.52f),
-                        0.48f to Color(0xFF090A0C).copy(alpha = 0.86f),
-                        0.72f to Color(0xFF090A0C).copy(alpha = 0.94f),
-                        1f to Color(0xFF090A0C).copy(alpha = 0.97f),
+                        0.22f to p.surface.copy(alpha = 0.52f),
+                        0.48f to p.surface.copy(alpha = 0.86f),
+                        0.72f to p.surface.copy(alpha = 0.94f),
+                        1f to p.surface.copy(alpha = 0.97f),
                     )
                 )
         )
@@ -357,13 +372,21 @@ internal fun ExPlayerAppleMusic(
                                             dotColor = white.copy(alpha = 0.62f),
                                         )
                                     } else {
-                                        ExText(
-                                            text = emptyLyric,
-                                            size = 13.sp,
-                                            weight = FontWeight.Medium,
-                                            color = white.copy(alpha = 0.46f),
-                                            maxLines = 1,
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            MpIcon(
+                                                if (musicMode) MpIconKind.Music else MpIconKind.Book,
+                                                Modifier.size(14.dp),
+                                                white.copy(alpha = 0.52f),
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            ExText(
+                                                text = emptyLyric,
+                                                size = 13.sp,
+                                                weight = FontWeight.Medium,
+                                                color = white.copy(alpha = 0.58f),
+                                                maxLines = 1,
+                                            )
+                                        }
                                     }
                                 } else {
                                     AppleSyncedLyric(
@@ -372,6 +395,8 @@ internal fun ExPlayerAppleMusic(
                                         positionMs = state.positionMs,
                                         playing = state.isPlaying,
                                         speed = state.speed,
+                                        lyricStyle = state.lyricStyle,
+                                        playerStyle = state.playerStyle,
                                     )
                                 }
                             }
@@ -392,11 +417,11 @@ internal fun ExPlayerAppleMusic(
                     // 译文/仅英文是全局字幕偏好（歌词、文字稿、实时字幕共用），无同步歌词时也保留入口。
                     Spacer(Modifier.width(8.dp))
                     val biBg by animateColorAsState(
-                        targetValue = Color.White.copy(alpha = if (state.bilingual) 0.22f else 0.12f),
+                        targetValue = white.copy(alpha = if (state.bilingual) 0.22f else 0.12f),
                         animationSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
                         label = "appleBilingualBg",
                     )
-                    val biLabel = if (state.bilingual) "译文" else "仅英文"
+                    val biLabel = if (state.bilingual) "译文" else if (musicMode) "原词" else "仅英文"
                     Box(
                         modifier = Modifier
                             .height(26.dp)
@@ -444,7 +469,7 @@ internal fun ExPlayerAppleMusic(
                     Spacer(Modifier.width(6.dp))
                     val sleepActive = state.sleepLabel != null
                     val sleepBg by animateColorAsState(
-                        targetValue = if (sleepActive) Color.White.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.12f),
+                        targetValue = if (sleepActive) white.copy(alpha = 0.26f) else white.copy(alpha = 0.12f),
                         animationSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap(),
                         label = "appleSleepBg",
                     )
@@ -501,7 +526,7 @@ internal fun ExPlayerAppleMusic(
                                 modifier = Modifier
                                     .height(26.dp)
                                     .clip(RoundedCornerShape(13.dp))
-                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .background(white.copy(alpha = 0.12f))
                                     .exClick(
                                         onClick = { send(ExIntent.PlayChapter(ep.id, nextChapter.startSec)) },
                                         pressScale = 0.94f,
@@ -579,7 +604,18 @@ internal fun ExPlayerAppleMusic(
                     }
                 }
 
-                Spacer(Modifier.height(4.dp))
+                if (musicMode) {
+                    Spacer(Modifier.height(6.dp))
+                    PlayerMusicModeRow(
+                        state = state,
+                        send = send,
+                        container = white.copy(alpha = 0.12f),
+                        content = white.copy(alpha = 0.86f),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                } else {
+                    Spacer(Modifier.height(4.dp))
+                }
 
                 val controls = LocalExPlayerVisual.current?.takeIf { it.hasThemeStyle }?.controls
                 if (controls != null) {
@@ -590,7 +626,7 @@ internal fun ExPlayerAppleMusic(
                         tint = white.copy(alpha = 0.86f),
                         activeTint = white,
                         playContainer = white,
-                        playContent = Color(0xFF090A0C),
+                        playContent = p.surface,
                     )
                 } else {
                     // 五键播控：上一集 / 快退 / 播放暂停 / 快进 / 下一集（秒数跟随设置里的快退与快进步长）。
@@ -602,7 +638,7 @@ internal fun ExPlayerAppleMusic(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppleMusicTap(
-                            description = "上一集",
+                            description = if (musicMode) "上一首" else "上一集",
                             size = 44.dp,
                             onClick = { send(ExIntent.PrevEpisode) },
                         ) { tint -> MpIcon(MpIconKind.SkipPrev, Modifier.size(27.dp), tint) }
@@ -657,7 +693,7 @@ internal fun ExPlayerAppleMusic(
                             onClick = { send(ExIntent.SkipBy(forwardSec)) },
                         ) { tint -> AppleMusicGlyph(AppleGlyph.Forward, tint, 32.dp) }
                         AppleMusicTap(
-                            description = "下一集",
+                            description = if (musicMode) "下一首" else "下一集",
                             size = 44.dp,
                             onClick = { send(ExIntent.NextEpisode) },
                         ) { tint -> MpIcon(MpIconKind.SkipNext, Modifier.size(27.dp), tint) }
@@ -687,8 +723,8 @@ internal fun AppleMusicThinSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    activeColor: Color = Color.White.copy(alpha = 0.92f),
-    trackColor: Color = Color.White.copy(alpha = 0.26f),
+    activeColor: Color = exPalette().onSurface.copy(alpha = 0.92f),
+    trackColor: Color = exPalette().onSurface.copy(alpha = 0.26f),
     enabled: Boolean = true,
     motionOn: Boolean = LocalExpressiveMotion.current,
     description: String = "播放进度",
@@ -797,7 +833,7 @@ internal fun AppleMusicGlyph(kind: AppleGlyph, tint: Color, size: Dp) {
 internal fun AppleMusicTap(
     description: String,
     size: Dp,
-    tint: Color = Color.White.copy(alpha = 0.90f),
+    tint: Color = exPalette().onSurface.copy(alpha = 0.90f),
     onClick: () -> Unit,
     content: @Composable (Color) -> Unit,
 ) {
@@ -828,7 +864,8 @@ private fun AppleMusicDockRow(
     send: (ExIntent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val white = Color.White
+    val white = exPalette().onSurface
+    val musicMode = state.nowPlayingId?.startsWith("music:") == true
     Row(
         modifier = modifier.fillMaxWidth().height(44.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -836,7 +873,7 @@ private fun AppleMusicDockRow(
     ) {
         if (state.moduleTranscript) {
             AppleMusicDockButton(
-                description = "字幕与文字稿",
+                description = if (musicMode) "歌词" else "字幕与文字稿",
                 active = state.view == ExView.Transcript,
                 onClick = { send(ExIntent.OpenTranscript) },
             ) { tint -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 22.dp) }
@@ -848,7 +885,7 @@ private fun AppleMusicDockRow(
             modifier = Modifier
                 .height(40.dp)
                 .clip(CircleShape)
-                .background(white.copy(alpha = 0.12f)),
+                .background(white.copy(alpha = 0.10f)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppleMusicCapsuleSegment(
@@ -871,13 +908,13 @@ private fun AppleMusicDockRow(
             }
             AppleMusicCapsuleDivider()
             AppleMusicCapsuleSegment(
-                description = "单集详情",
+                description = if (musicMode) "歌曲信息" else "单集详情",
                 onClick = { send(ExIntent.OpenEpisodeDetail(ep.id)) },
             ) { tint -> MpIcon(MpIconKind.Info, Modifier.size(21.dp), tint) }
             if (state.moduleNotes) {
                 AppleMusicCapsuleDivider()
                 AppleMusicCapsuleSegment(
-                    description = "本集笔记",
+                    description = if (musicMode) "笔记" else "本集笔记",
                     onClick = { send(ExIntent.OpenNotesAt(ExNoteTab.Notes)) },
                 ) { tint -> MpIcon(MpIconKind.Note, Modifier.size(20.dp), tint) }
             }
@@ -900,14 +937,15 @@ internal fun AppleMusicDockButton(
     content: @Composable (Color) -> Unit,
 ) {
     val motionOn = LocalExpressiveMotion.current
+    val white = exPalette().onSurface
     val colorSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
     val tint by animateColorAsState(
-        targetValue = Color.White.copy(alpha = if (active) 1f else 0.86f),
+        targetValue = white.copy(alpha = if (active) 1f else 0.86f),
         animationSpec = colorSpec,
         label = "appleDockTint",
     )
     val activeBg by animateColorAsState(
-        targetValue = if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+        targetValue = if (active) white.copy(alpha = 0.16f) else Color.Transparent,
         animationSpec = colorSpec,
         label = "appleDockBg",
     )
@@ -949,7 +987,7 @@ internal fun AppleMusicCapsuleSegment(
     label: String? = null,
     content: @Composable (Color) -> Unit,
 ) {
-    val tint = Color.White.copy(alpha = 0.86f)
+    val tint = exPalette().onSurface.copy(alpha = 0.86f)
     Box(
         modifier = Modifier
             .height(40.dp)
@@ -976,7 +1014,7 @@ internal fun AppleMusicCapsuleDivider() {
         Modifier
             .width(1.dp)
             .height(40.dp)
-            .background(Color.White.copy(alpha = 0.18f))
+            .background(exPalette().onSurface.copy(alpha = 0.18f))
     )
 }
 
@@ -993,11 +1031,19 @@ private fun AppleSyncedLyric(
     positionMs: Long,
     playing: Boolean,
     speed: Float,
+    lyricStyle: ExLyricStyle = ExLyricStyle.Auto,
+    playerStyle: ExPlayerStyle = ExPlayerStyle.AppleMusic,
 ) {
     val theme = LocalExLyricTheme.current ?: LocalExTheme.current
     val look = ExpressivePrefs.look
-    val lyric = remember(theme, look.highContrast, look.eink) {
-        resolveExLyricVisual(theme, look.highContrast, look.eink)
+    val remotePlayer = LocalExRemotePlayerStyle.current
+    val remoteLyric = LocalExRemoteLyricStyle.current
+    val effectivePlayer = effectiveExPlayerStyle(remotePlayer, playerStyle)
+    val lyric = remember(theme, look.highContrast, look.eink, look.lyricTuning, lyricStyle, effectivePlayer, remoteLyric) {
+        resolveExLyricVisual(
+            theme, look.highContrast, look.eink, lyricStyle, effectivePlayer, remoteLyric,
+            tuning = look.lyricTuning,
+        )
     }
     val lyricFont = rememberExFontForAsset(
         theme,
@@ -1006,12 +1052,12 @@ private fun AppleSyncedLyric(
         ExFontFamily,
     )
     val p = exPalette()
-    // Apple 播放页底色固定为深色：v2 主题令牌需在深底上达到可读对比度才采用，否则回退白色。
-    val appleBackdrop = Color(0xFF090A0C)
+    // 底色跟随当前色板（暗色近黑 / 亮色纯白）：v2 主题令牌只需在真实底色上达到可读对比度才采用，否则退回当前前景色。
+    val appleBackdrop = p.surface
     val baseColor = if (lyric.hasThemeStyle && ExpressiveColor.contrast(p.onSurface, appleBackdrop) >= 4.5f) {
         p.onSurface
     } else {
-        Color.White
+        p.onSurface
     }
     val useZh = line.zh.isNotBlank() && (showZh || line.en.isBlank())
     val displayText = if (useZh) line.zh else line.en
@@ -1127,7 +1173,7 @@ private fun AppleSyncedLyric(
                     translationX = -((focusX - vp * 0.42f).coerceIn(0f, maxScroll))
                 },
             color = baseColor.copy(alpha = 0.90f),
-            fontSize = if (lyric.hasThemeStyle) (14f * lyric.currentScale).sp else 14.sp,
+            fontSize = if (lyric.hasThemeStyle) (14f * lyric.currentScale.coerceIn(0.9f, 1.24f)).sp else 14.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = lyricFont,
             maxLines = 1,

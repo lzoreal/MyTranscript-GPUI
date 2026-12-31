@@ -73,7 +73,8 @@ class ExpressivePageSwipeUiTest {
 
     @Test
     fun horizontal_swipe_cycles_primary_pages() {
-        launch(baseState().copy(view = ExView.Home))
+        // 首页：在 Hero 上左滑进入电台（未在播态，Hero 不被迷你胶囊让位）。
+        launch(baseState().copy(view = ExView.Home, nowPlayingId = null))
         compose.waitForIdle()
 
         // 首页：在 Hero 上左滑进入电台。
@@ -98,7 +99,7 @@ class ExpressivePageSwipeUiTest {
 
     @Test
     fun horizontal_swipe_skips_discover_when_module_disabled() {
-        launch(baseState().copy(view = ExView.Radio, moduleDiscover = false))
+        launch(baseState().copy(view = ExView.Radio, moduleDiscover = false, nowPlayingId = null))
         compose.waitForIdle()
 
         swipePage(left = true)

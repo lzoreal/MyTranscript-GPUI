@@ -119,11 +119,11 @@ class ExpressiveMeUiTest {
         compose.onNodeWithText("3 小时 30 分钟").assertExists()
         compose.onNodeWithText("12 集").assertExists()
         compose.onNodeWithText("5 天").assertExists()
-        compose.onNodeWithText("4").assertExists()
+        compose.onNodeWithText("4 集").assertExists()
         compose.onNodeWithText("本周").assertExists()
         compose.onNodeWithText("听完").assertExists()
         compose.onNodeWithText("连续").assertExists()
-        compose.onNodeWithText("读过").assertExists()
+        compose.onNodeWithText("已读").assertExists()
         // 7 日脉冲标签
         for (label in listOf("日", "一", "二", "三", "四", "五", "六")) compose.onNodeWithText(label).assertExists()
         // 首屏分组（底栏第三格也叫「发现」，内容行在前）

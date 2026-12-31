@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.myt.cover.AppViewModel
 import com.myt.cover.subscribeYearEndFeed
 import com.myt.cover.data.ExternalFeedMapper
@@ -674,6 +676,7 @@ class ExpressiveBridge internal constructor(
             // Apple 样式歌词条与播放页共享封面 / 进度 / 播控。
             val musicNow = nowId != null && nowId.startsWith("music:")
             val musicCtrl = vm.musicHomeController
+            val musicPlayMode = if (musicNow) musicCtrl.playMode else null
             val musicLines = if (musicNow && musicCtrl.available) {
                 val src = musicCtrl.lyrics
                 src.mapIndexed { i, l ->
@@ -1457,7 +1460,9 @@ class ExpressiveBridge internal constructor(
             val curShowSpeedOverride = curEpForSpeed?.let { vm.showPrefsOf(it.showId).speed }
             val displaySpeed = if (curEpForSpeed != null && curShowSpeedOverride != null) curShowSpeedOverride else vm.speed
             val showPrefsNow = if (ui.view == ExView.ShowDetail) ui.showId?.let { vm.showPrefsOf(it) } else null
-            val onAudio = ui.view == ExView.AudioSources
+            // 音乐首页插件未加载时，ExView.Music 会退回「音源」页，音频搜索/结果状态必须照常投影。
+            val onAudio = ui.view == ExView.AudioSources ||
+                (ui.view == ExView.Music && !vm.musicHomeController.available)
             val audioPluginsNow = if (onAudio) vm.audioSourcePlugins else emptyList()
             val audioPluginNames = audioPluginsNow.associate { it.id to it.name }
             val audioCtrl = vm.audioSourcesController
@@ -1686,6 +1691,7 @@ class ExpressiveBridge internal constructor(
                 speed = displaySpeed,
                 sleepLabel = ExpressiveMapping.sleepLabelFromKey(vm.sleepKey),
                 extras = ExUiExtras(
+                    lyricStyle = look.lyricStyle,
                     audioQuery = ui.extras.audioQuery,
                     audioPluginFilter = ui.extras.audioPluginFilter,
                     audioMediaFilter = ui.extras.audioMediaFilter,
@@ -1704,6 +1710,7 @@ class ExpressiveBridge internal constructor(
                     audioDetailError = if (onAudio) audioCtrl.detailError else null,
                     musicHomeAvailable = vm.musicHomeController.available,
                     musicHome = if (vm.musicHomeController.available) vm.musicHomeController else null,
+                    musicPlayMode = musicPlayMode,
                     radioCountryCode = ui.extras.radioCountryCode,
                     radioLanguage = ui.extras.radioLanguage,
                     radioCountryFacets = radioCountryFacets,
@@ -1744,6 +1751,9 @@ class ExpressiveBridge internal constructor(
                     homeModules = vm.homeModuleOrder,
                     homeHidden = vm.homeModuleHidden,
                     homeStyles = vm.homeModuleStyles,
+                    dockOrder = vm.dockOrder,
+                    dockHidden = vm.dockHidden,
+                    dockSearchVisible = vm.dockSearchVisible,
                     customThemes = ThemeStore.state.themes.map { ExCustomTheme(it.id, it.name, it.author, it.hasAssets, it.readonly) },
                     activeCustomThemeId = ThemeStore.state.activeId,
                     activeCustomThemeJson = ThemeStore.activeTheme()?.themeJson,
@@ -1881,6 +1891,8 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SkipBy -> vm.seekBy(intent.seconds * 1000L)
             ExIntent.PrevEpisode -> skipEpisode(-1)
             ExIntent.NextEpisode -> skipEpisode(1)
+            ExIntent.CycleMusicMode -> vm.musicHomeController.cyclePlayMode()
+            ExIntent.OpenMusicAccount -> ui = ui.copy(sheet = ExSheet.MusicAccount)
             is ExIntent.PlayEpisode -> openEpisode(intent)
             ExIntent.ToggleLiked -> state.nowPlayingId?.let { vm.toggleFavorite(it) }
             ExIntent.CycleSpeed -> vm.cycleSpeedForCurrent()
@@ -1992,23 +2004,7 @@ class ExpressiveBridge internal constructor(
                 ui = ui.copy(view = ExView.Me, sheet = ExSheet.None)
             }
             // ---- 视频播放 ----
-            is ExIntent.OpenVideo -> {
-                val id = intent.id ?: vm.currentEpisode()?.id
-                if (!vm.moduleVideo) {
-                    vm.toast("视频播放模块已关闭，可在设置 → 模块开关重新开启")
-                } else if (id == null) {
-                    vm.toast("当前没有正在播放的单集")
-                } else {
-                    val from = if (ui.view == ExView.Video) ui.videoReturn else ui.view
-                    ui = ui.copy(
-                        view = ExView.Video,
-                        videoId = id,
-                        videoReturn = from,
-                        sheet = ExSheet.None,
-                        lineTarget = null,
-                    )
-                }
-            }
+            is ExIntent.OpenVideo -> openVideo(intent.id)
             ExIntent.VideoToggle -> vm.episode(ui.videoId ?: return)?.let { ep -> vm.toggleVideo(ep) }
             ExIntent.VideoRetry -> vm.episode(ui.videoId ?: return)?.let { ep -> vm.playVideo(ep) }
             is ExIntent.VideoPlayFromStart -> vm.episode(intent.id)?.let { ep -> vm.playVideo(ep, fromBeginning = true) }
@@ -2129,46 +2125,7 @@ class ExpressiveBridge internal constructor(
             }
             ExIntent.ClearDownloads -> vm.clearDownloads()
             // ---- 发现 ----
-            ExIntent.OpenDiscover -> {
-                if (!vm.moduleDiscover) {
-                    vm.toast("发现模块已关闭，可在设置 → 模块开关重新开启")
-                } else {
-                if (ui.view != ExView.Discover) subReturn = ui.view
-                vm.cancelChartPreview()
-                ui = ui.copy(
-                    view = ExView.Discover,
-                    sheet = ExSheet.None,
-                    chartOpen = false,
-                    chartPreviewId = null,
-                    chartPreviewDetail = null,
-                    yearPreview = null,
-                )
-                // 发现页「排行榜」直接用真实在线榜单：进页即拉一次（没数据、没在加载、没出错时）。
-                if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
-                // 发现页「年度榜单」每次进入都换一批随机节目；首次还没有档案时等加载完成再抽。
-                val archiveNow = vm.yearEndController.cached() ?: ui.yearEndArchive
-                val shuffled = archiveNow?.let { pickDiscoverYearEndShows(it, ui.discoverRandomShows) }.orEmpty()
-                if (shuffled.isNotEmpty()) ui = ui.copy(discoverRandomShows = shuffled)
-                // 发现页「年度榜单」入口要显示年份范围与原榜数：进页即加载/同步档案（一次进程）。
-                val cached = vm.yearEndController.cached()
-                if (cached != null) {
-                    if (ui.yearEndArchive == null) ui = ui.copy(yearEndArchive = cached)
-                    vm.syncYearEndArchive(cached) { newer -> ui = ui.copy(yearEndArchive = newer) }
-                } else {
-                    vm.loadYearEndArchive { loaded ->
-                        if (loaded != null) {
-                            ui = ui.copy(
-                                yearEndArchive = loaded,
-                                discoverRandomShows = pickDiscoverYearEndShows(loaded, ui.discoverRandomShows),
-                            )
-                        }
-                        vm.syncYearEndArchive(loaded ?: vm.yearEndController.cached()) { newer ->
-                            ui = ui.copy(yearEndArchive = newer)
-                        }
-                    }
-                }
-                }
-            }
+            ExIntent.OpenDiscover -> openDiscover()
             ExIntent.OpenAllShows -> ui = ui.copy(view = ExView.AllShows, sheet = ExSheet.None, chartOpen = false, chartPreviewId = null, chartPreviewDetail = null, allShows = emptyList())
             // ---- 我的播客（订阅节目库）：进入时回到「全部」芯片与空搜索词 ----
             ExIntent.OpenLibrary -> {
@@ -2221,24 +2178,7 @@ class ExpressiveBridge internal constructor(
                 opmlTicket += 1
             }
             is ExIntent.SetDiscoverChip -> ui = ui.copy(discoverChip = intent.chip)
-            ExIntent.OpenChart -> {
-                if (!vm.moduleDiscover) {
-                    vm.toast("发现模块已关闭，可在设置 → 模块开关重新开启")
-                } else {
-                // 对齐经典 openDiscover(chart = true)：无论从哪页（发现页 / 底栏长按菜单）都切到发现页再开榜单浮层。
-                vm.cancelChartPreview()
-                ui = ui.copy(
-                    view = ExView.Discover,
-                    sheet = ExSheet.None,
-                    dockMenu = null,
-                    chartOpen = true,
-                    chartPreviewId = null,
-                    chartPreviewDetail = null,
-                )
-                // 与经典 ChartSheet 的 LaunchedEffect 同口径：没数据、没在加载、没出错时才自动拉一次
-                if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
-                }
-            }
+            ExIntent.OpenChart -> openChart()
             is ExIntent.OpenChartEntry -> {
                 // 发现页封面卡：只弹节目预览（不连带叠出排行榜列表），预览按需加载简介与最近单集。
                 openChartPreview(intent.appleId, keepChartOpen = false)
@@ -2261,38 +2201,7 @@ class ExpressiveBridge internal constructor(
                 }
             }
             // ---- 年度榜单档案（发现页入口 → ExView.YearEnd）----
-            ExIntent.OpenYearEnd -> {
-                val cached = vm.yearEndController.cached()
-                ui = ui.copy(
-                    view = ExView.YearEnd,
-                    sheet = ExSheet.None,
-                    chartOpen = false,
-                    chartPreviewId = null,
-                    chartPreviewDetail = null,
-                    dockMenu = null,
-                    yearPreview = null,
-                    yearEndArchive = cached,
-                    yeAllYears = false,
-                    yeYear = 0,
-                    yeListId = "",
-                    yeSection = 0,
-                    yeLanguage = "",
-                    yeSourceType = "",
-                    extras = ui.extras.copy(yeSubject = "show"),
-                )
-                if (cached != null) {
-                    vm.syncYearEndArchive(cached) { newer -> ui = ui.copy(yearEndArchive = newer) }
-                } else {
-                    vm.loadYearEndArchive { loaded ->
-                        if (loaded != null) {
-                            ui = ui.copy(yearEndArchive = loaded)
-                        }
-                        vm.syncYearEndArchive(loaded ?: vm.yearEndController.cached()) { newer ->
-                            ui = ui.copy(yearEndArchive = newer)
-                        }
-                    }
-                }
-            }
+            ExIntent.OpenYearEnd -> openYearEnd()
             ExIntent.SelectYearEndAll -> ui = ui.copy(
                 yeAllYears = true, yeYear = 0, yeListId = "", yeSection = 0,
             )
@@ -2792,6 +2701,12 @@ class ExpressiveBridge internal constructor(
             is ExIntent.MoveHomeModule -> vm.moveHomeModule(intent.module, intent.delta)
             is ExIntent.SetHomeModuleStyle -> vm.setHomeModuleStyle(intent.module, intent.style)
             ExIntent.ResetHomeModules -> vm.resetHomeModules()
+            // ---- 表现力底栏自定义：顺序、显隐与搜索圆钮（持久化在 VM 偏好里）----
+            ExIntent.OpenDockSettings -> ui = ui.copy(sheet = ExSheet.Dock)
+            is ExIntent.ToggleDockItem -> vm.toggleDockItem(intent.item)
+            is ExIntent.MoveDockItem -> vm.moveDockItem(intent.item, intent.delta)
+            is ExIntent.SetDockSearchVisible -> vm.applyDockSearchVisible(intent.on)
+            ExIntent.ResetDock -> vm.resetDock()
             ExIntent.OpenVocabReview -> if (!vm.moduleTranscript) {
                 vm.toast("文字稿与字幕模块已关闭，可在设置 → 模块开关重新开启")
             } else {
@@ -2992,7 +2907,14 @@ class ExpressiveBridge internal constructor(
             is ExIntent.OpenDockMenu -> ui = ui.copy(dockMenu = intent.menu)
             ExIntent.CloseDockMenu -> ui = ui.copy(dockMenu = null)
             ExIntent.ClearRecentSearch -> vm.clearRecentSearches()
-            ExIntent.CloseSheet -> ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", radioDetailId = null)
+            ExIntent.CloseSheet -> {
+                // 关闭账号面板时取消尚未完成的扫码轮询，避免后台残留一个无界面的二维码会话。
+                if (ui.sheet == ExSheet.MusicAccount) {
+                    val ctrl = vm.musicHomeController
+                    if (ctrl.qr != null || ctrl.qrLoading) ctrl.cancelLogin()
+                }
+                ui = ui.copy(sheet = ExSheet.None, lineTarget = null, word = null, shareId = null, share = null, feedInput = "", radioDetailId = null)
+            }
             // 返回页：正在播放 / 视频页固定回播放页；其它页（如底栏长按菜单的「看文字稿」）回原页；在文字稿里再发则保持原 trReturn。
             ExIntent.OpenTranscript -> {
                 if (!vm.moduleTranscript) {
@@ -3109,8 +3031,14 @@ class ExpressiveBridge internal constructor(
                 }
             }
             ExIntent.ReloadTranscript -> {
-                ui.nowPlayingId?.let { vm.loadTranscript(it, force = true) }
-                vm.toast("正在重新加载文字稿…")
+                val id = ui.nowPlayingId
+                if (id != null && id.startsWith("music:")) {
+                    vm.musicHomeController.reloadLyrics()
+                    vm.toast("正在重新匹配歌词…")
+                } else {
+                    id?.let { vm.loadTranscript(it, force = true) }
+                    vm.toast("正在重新加载文字稿…")
+                }
                 ui = ui.copy(sheet = ExSheet.None)
             }
             ExIntent.ToggleIntensive -> {
@@ -3304,6 +3232,7 @@ class ExpressiveBridge internal constructor(
             ExIntent.ConfirmClearDownloads -> vm.clearDownloads()
             is ExIntent.SetAppearance -> ExpressivePrefs.setAppearance(app, intent.mode)
             is ExIntent.SetPlayerStyle -> ExpressivePrefs.setPlayerStyle(app, intent.style)
+            is ExIntent.SetLyricStyle -> ExpressivePrefs.setLyricStyle(app, intent.style)
             is ExIntent.SetGlass -> toggleGlass(intent.on)
             is ExIntent.SetGlassStrength -> ExpressivePrefs.setGlassStrength(app, intent.value)
             is ExIntent.SetMotion -> ExpressivePrefs.setMotion(app, intent.on)
@@ -3311,6 +3240,120 @@ class ExpressiveBridge internal constructor(
             is ExIntent.SetDynamicColor -> ExpressivePrefs.setDynamicColor(app, intent.on)
             ExIntent.Back -> back()
             else -> Unit
+        }
+    }
+
+    /** 视频 / 发现 / 榜单 / 年度档案几段大分支独立成函数，给 `send` 的 JVM 方法体留出余量。 */
+    private fun openVideo(requestedId: String?) {
+        val id = requestedId ?: vm.currentEpisode()?.id
+        if (!vm.moduleVideo) {
+            vm.toast("视频播放模块已关闭，可在设置 → 模块开关重新开启")
+            return
+        }
+        if (id == null) {
+            vm.toast("当前没有正在播放的单集")
+            return
+        }
+        val from = if (ui.view == ExView.Video) ui.videoReturn else ui.view
+        ui = ui.copy(
+            view = ExView.Video,
+            videoId = id,
+            videoReturn = from,
+            sheet = ExSheet.None,
+            lineTarget = null,
+        )
+    }
+
+    private fun openDiscover() {
+        if (!vm.moduleDiscover) {
+            vm.toast("发现模块已关闭，可在设置 → 模块开关重新开启")
+            return
+        }
+        if (ui.view != ExView.Discover) subReturn = ui.view
+        vm.cancelChartPreview()
+        ui = ui.copy(
+            view = ExView.Discover,
+            sheet = ExSheet.None,
+            chartOpen = false,
+            chartPreviewId = null,
+            chartPreviewDetail = null,
+            yearPreview = null,
+        )
+        // 发现页「排行榜」直接用真实在线榜单：进页即拉一次（没数据、没在加载、没出错时）。
+        if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
+        // 发现页「年度榜单」每次进入都换一批随机节目；首次还没有档案时等加载完成再抽。
+        val archiveNow = vm.yearEndController.cached() ?: ui.yearEndArchive
+        val shuffled = archiveNow?.let { pickDiscoverYearEndShows(it, ui.discoverRandomShows) }.orEmpty()
+        if (shuffled.isNotEmpty()) ui = ui.copy(discoverRandomShows = shuffled)
+        // 发现页「年度榜单」入口要显示年份范围与原榜数：进页即加载/同步档案（一次进程）。
+        val cached = vm.yearEndController.cached()
+        if (cached != null) {
+            if (ui.yearEndArchive == null) ui = ui.copy(yearEndArchive = cached)
+            vm.syncYearEndArchive(cached) { newer -> ui = ui.copy(yearEndArchive = newer) }
+        } else {
+            vm.loadYearEndArchive { loaded ->
+                if (loaded != null) {
+                    ui = ui.copy(
+                        yearEndArchive = loaded,
+                        discoverRandomShows = pickDiscoverYearEndShows(loaded, ui.discoverRandomShows),
+                    )
+                }
+                vm.syncYearEndArchive(loaded ?: vm.yearEndController.cached()) { newer ->
+                    ui = ui.copy(yearEndArchive = newer)
+                }
+            }
+        }
+    }
+
+    private fun openChart() {
+        if (!vm.moduleDiscover) {
+            vm.toast("发现模块已关闭，可在设置 → 模块开关重新开启")
+            return
+        }
+        // 对齐经典 openDiscover(chart = true)：无论从哪页（发现页 / 底栏长按菜单）都切到发现页再开榜单浮层。
+        vm.cancelChartPreview()
+        ui = ui.copy(
+            view = ExView.Discover,
+            sheet = ExSheet.None,
+            dockMenu = null,
+            chartOpen = true,
+            chartPreviewId = null,
+            chartPreviewDetail = null,
+        )
+        // 与经典 ChartSheet 的 LaunchedEffect 同口径：没数据、没在加载、没出错时才自动拉一次
+        if (!vm.chartLoading && vm.chartEntries.isEmpty() && vm.chartError == null) vm.loadChart()
+    }
+
+    private fun openYearEnd() {
+        val cached = vm.yearEndController.cached()
+        ui = ui.copy(
+            view = ExView.YearEnd,
+            sheet = ExSheet.None,
+            chartOpen = false,
+            chartPreviewId = null,
+            chartPreviewDetail = null,
+            dockMenu = null,
+            yearPreview = null,
+            yearEndArchive = cached,
+            yeAllYears = false,
+            yeYear = 0,
+            yeListId = "",
+            yeSection = 0,
+            yeLanguage = "",
+            yeSourceType = "",
+            extras = ui.extras.copy(yeSubject = "show"),
+        )
+        if (cached != null) {
+            vm.syncYearEndArchive(cached) { newer -> ui = ui.copy(yearEndArchive = newer) }
+        } else {
+            vm.loadYearEndArchive { loaded ->
+                if (loaded != null) {
+                    ui = ui.copy(yearEndArchive = loaded)
+                }
+                vm.syncYearEndArchive(loaded ?: vm.yearEndController.cached()) { newer ->
+                    ui = ui.copy(yearEndArchive = newer)
+                }
+            }
         }
     }
 
@@ -3416,7 +3459,13 @@ class ExpressiveBridge internal constructor(
             true
         }
         ExIntent.OpenMusic -> {
-            ui = ui.copy(view = ExView.Music, sheet = ExSheet.None)
+            // 音乐首页插件未加载：直接进入「音源」页并按音频源投影，避免停在无插件音乐页里显示空壳。
+            if (vm.musicHomeController.available) {
+                ui = ui.copy(view = ExView.Music, sheet = ExSheet.None)
+            } else {
+                subReturn = ui.view
+                ui = ui.copy(view = ExView.AudioSources, sheet = ExSheet.None)
+            }
             vm.musicHomeController.ensureHome()
             true
         }
@@ -3494,6 +3543,11 @@ class ExpressiveBridge internal constructor(
      */
     private fun skipEpisode(delta: Int) {
         val s = state
+        // 音乐单集：上一首 / 下一首交给音乐首页队列与播放模式，不落进播客节目内切集。
+        if (s.nowPlayingId?.startsWith("music:") == true) {
+            if (delta >= 0) vm.musicHomeController.playNext() else vm.musicHomeController.playPrevious()
+            return
+        }
         if (s.shuffle && delta > 0) {
             val pool = (s.queue + s.episodes)
                 .distinctBy { it.id }
@@ -3730,7 +3784,16 @@ fun ExpressiveThemeHost(
     val view = LocalView.current
     val dark = state.dark
     val useLightIcons = exUseLightSystemBarIcons(dark, state.playerStyle, state.view)
-    DisposableEffect(dark, useLightIcons) {
+    // 歌词「沉浸」样式：整页歌词时隐藏系统状态栏（上滑临时唤出），让歌词真正铺到屏幕顶部。
+    // 这里在 ExpressiveApp 之外，读不到其内部的 CompositionLocal，直接取 RemoteGalleryStore 的当前远程样式。
+    val lyricPage = state.view == ExView.Transcript && (state.trRadioLyrics || state.musicPlayMode != null)
+    val galleryState = RemoteGalleryStore.state
+    val immersiveLyric = lyricPage && effectiveExLyricStyle(
+        galleryState.lyricPreset,
+        state.lyricStyle,
+        effectiveExPlayerStyle(galleryState.playerPreset, state.playerStyle),
+    ) == ExLyricStyle.Immersive
+    DisposableEffect(dark, useLightIcons, immersiveLyric) {
         val window = (view.context as? Activity)?.window ?: view.context.findActivity()?.window
         if (window != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -3746,7 +3809,14 @@ fun ExpressiveThemeHost(
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.isAppearanceLightStatusBars = !useLightIcons
         controller?.isAppearanceLightNavigationBars = !useLightIcons
+        if (immersiveLyric) {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller?.show(WindowInsetsCompat.Type.statusBars())
+        }
         onDispose {
+            controller?.show(WindowInsetsCompat.Type.statusBars())
             controller?.isAppearanceLightStatusBars = false
             controller?.isAppearanceLightNavigationBars = false
         }

@@ -361,6 +361,8 @@ class ExpressiveThemeTest {
         assertFalse(c.state.dark)
         c.send(ExIntent.SetPlayerStyle(ExPlayerStyle.Immersive))
         assertEquals(ExPlayerStyle.Immersive, c.state.playerStyle)
+        c.send(ExIntent.SetLyricStyle(ExLyricStyle.Classic))
+        assertEquals(ExLyricStyle.Classic, c.state.lyricStyle)
         c.send(ExIntent.SetGlass(false))
         assertFalse(c.state.glass)
         c.send(ExIntent.SetGlassStrength(52))

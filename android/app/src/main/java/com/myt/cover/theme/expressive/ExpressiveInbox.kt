@@ -13,6 +13,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -202,6 +203,14 @@ fun ExInboxView(
                         horizontalPadding = 12.dp,
                     )
                     Spacer(Modifier.weight(1f))
+                    ExText(
+                        text = if (selected.isEmpty()) "点按勾选" else "已选 ${selected.size}",
+                        size = 12.5.sp,
+                        weight = FontWeight.Medium,
+                        color = if (selected.isEmpty()) p.onSurfaceFaint else p.primary,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.weight(1f))
                     if (selected.isNotEmpty()) {
                         ExChip(
                             text = "标已读",
@@ -262,12 +271,15 @@ private fun ExInboxRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selecting) {
+            // 未选态用 1.5dp 描边圆环（对 surface / 封面都清晰），选中态主色实心 + 白勾，不再只靠 14% 灰底区分。
             Box(
                 modifier = Modifier
                     .padding(end = 10.dp)
                     .size(24.dp)
                     .clip(CircleShape)
-                    .background(if (checked) p.primary else p.onSurface.copy(alpha = 0.14f)),
+                    .background(if (checked) p.primary else Color.Transparent)
+                    .then(if (checked) Modifier else Modifier.border(1.5.dp, p.onSurfaceVariant.copy(alpha = 0.72f), CircleShape))
+                    .semantics { contentDescription = if (checked) "已选 $title" else "未选 $title" },
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) MpIcon(MpIconKind.Check, Modifier.size(14.dp), p.onPrimary)

@@ -645,13 +645,18 @@ class ExpressiveMappingTest {
         assertEquals(listOf(true, false, true, false), d.catalog.map { it.subscribed })
         assertEquals(listOf(0, 0, 0, 0), d.catalog.map { it.rank })
 
-        // 选分类芯片：只收窄本站目录，排行与合集仍按全量
+        // 选分类芯片：排行榜 / 精选合集 / 本站目录三块一起收窄到该分类（首屏立刻有反馈，不再只改末尾目录）
         val hist = ExpressiveMapping.discover(shows, { counts[it] ?: 0 }, { it in subscribed }, chip = "历史")
         assertEquals(listOf("c"), hist.catalog.map { it.id })
-        assertEquals(listOf("c", "a", "b", "e"), hist.ranked.map { it.id })
-        // 芯片无匹配 → 目录回退全部
+        assertEquals(listOf("c"), hist.ranked.map { it.id })
+        assertEquals(listOf(1), hist.ranked.map { it.rank })
+        assertEquals(listOf("历史"), hist.collections.map { it.category })
+        assertEquals(listOf(1), hist.collections.map { it.count })
+        // 芯片无匹配 → 三块全空（界面显示「该分类暂未收录节目」+ 清除筛选），不再悄悄回退全部
         val none = ExpressiveMapping.discover(shows, { counts[it] ?: 0 }, { it in subscribed }, chip = "不存在")
-        assertEquals(listOf("a", "b", "c", "e"), none.catalog.map { it.id })
+        assertTrue(none.catalog.isEmpty())
+        assertTrue(none.ranked.isEmpty())
+        assertTrue(none.collections.isEmpty())
         // 全部节目都是外部源 → 回退整表（不能变成空页）
         val onlyExt = ExpressiveMapping.discover(listOf(s("d", "外部源")), { 1 }, { false }, chip = null)
         assertEquals(listOf("d"), onlyExt.ranked.map { it.id })

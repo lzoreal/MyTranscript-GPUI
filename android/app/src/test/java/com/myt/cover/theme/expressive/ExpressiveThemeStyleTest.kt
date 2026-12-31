@@ -130,6 +130,78 @@ class ExpressiveThemeStyleTest {
     }
 
     @Test
+    fun lyricTuningOverlaysStyleFieldsAndKeepsUnspecifiedOnes() {
+        val base = builtinExLyricVisual(ExLyricStyle.Immersive)
+        val tuned = applyExLyricTuning(
+            base,
+            ExLyricTuning(
+                layout = ExLyricLayout.Split,
+                align = ExLyricAlign.Start,
+                currentScale = 1.8f,
+                lineGapScale = 1.4f,
+            ),
+        )
+        assertTrue(tuned.hasThemeStyle)
+        assertEquals(ExLyricLayout.Split, tuned.layout)
+        assertEquals(ExLyricAlign.Start, tuned.align)
+        assertEquals(1.8f, tuned.currentScale, 0.0001f)
+        assertEquals(1.4f, tuned.lineGapScale, 0.0001f)
+        // 未调项继续跟随原样式包
+        assertEquals(base.highlight, tuned.highlight)
+        assertEquals(base.effect, tuned.effect)
+        assertEquals(base.effectIntensity, tuned.effectIntensity, 0.0001f)
+        assertEquals(base.otherScale, tuned.otherScale, 0.0001f)
+
+        // 超出范围的字号 / 行距 / 特效强度收回到安全区间
+        val clamped = applyExLyricTuning(
+            base,
+            ExLyricTuning(
+                currentScale = 99f,
+                otherScale = 0f,
+                lineGapScale = 99f,
+                effectIntensity = 5f,
+            ),
+        )
+        assertEquals(ExLyricTuning.CURRENT_MAX, clamped.currentScale, 0.0001f)
+        assertEquals(ExLyricTuning.OTHER_MIN, clamped.otherScale, 0.0001f)
+        assertEquals(ExLyricTuning.GAP_MAX, clamped.lineGapScale, 0.0001f)
+        assertEquals(1f, clamped.effectIntensity, 0.0001f)
+    }
+
+    @Test
+    fun lyricTuningRespectsA11yOverridesForDecorativeEffects() {
+        val tuned = resolveExLyricVisual(
+            theme(v2),
+            highContrast = true,
+            eink = false,
+            tuning = ExLyricTuning(
+                layout = ExLyricLayout.Split,
+                align = ExLyricAlign.Center,
+                highlight = ExLyricHighlight.Gradient,
+                effect = ExLyricEffect.Snow,
+                effectIntensity = 0.9f,
+                lineGapScale = 1.25f,
+            ),
+        )
+        // 版式 / 对齐 / 行距等非装饰属性保留；装饰特效在高对比下仍被关闭
+        assertEquals(ExLyricLayout.Split, tuned.layout)
+        assertEquals(ExLyricAlign.Center, tuned.align)
+        assertEquals(1.25f, tuned.lineGapScale, 0.0001f)
+        assertEquals(ExLyricEffect.None, tuned.effect)
+        assertEquals(0f, tuned.effectIntensity, 0.0001f)
+        assertEquals(ExLyricHighlight.Line, tuned.highlight)
+    }
+
+    @Test
+    fun lyricLineGapSpecIsParsedAndClamped() {
+        val spec = com.myt.cover.theme.schema.LyricStyleSpec(layout = "scroll", lineGap = 1.35f)
+        val visual = exLyricVisualFromSpec(spec, theme(v2))
+        assertEquals(1.35f, visual.lineGapScale, 0.0001f)
+        val clamped = exLyricVisualFromSpec(spec.copy(lineGap = 9f), theme(v2))
+        assertEquals(ExLyricTuning.GAP_MAX, clamped.lineGapScale, 0.0001f)
+    }
+
+    @Test
     fun invalidOrMissingV2ValuesFallBackToSafeDefaults() {
         // 运行时数据可能来自旧端或外部编辑，解析层对未知枚举/无效引用保持宽容。
         val base = theme(v2)
@@ -194,6 +266,68 @@ class ExpressiveThemeStyleTest {
         // 没有基础主题时直接用来源主题作为局部解析源。
         assertEquals(provider, overlayExPlayerTheme(null, provider))
         assertEquals(provider, overlayExLyricTheme(null, provider))
+    }
+
+    @Test
+    fun builtInLyricStylesCoverFivePlayerStylesAndAutoFollowsPlayer() {
+        // 未显式选择时，Auto 与五个播放页样式一一对应，且都能驱动字号缩放与高亮。
+        val expected: Map<ExPlayerStyle, ExLyricStyle> = mapOf(
+            ExPlayerStyle.AppleMusic to ExLyricStyle.Apple,
+            ExPlayerStyle.Expressive to ExLyricStyle.Expressive,
+            ExPlayerStyle.Classic to ExLyricStyle.Classic,
+            ExPlayerStyle.Circle to ExLyricStyle.Circle,
+            ExPlayerStyle.Immersive to ExLyricStyle.Immersive,
+        )
+        expected.forEach { (player, lyric) ->
+            val auto = resolveExLyricVisual(null, userStyle = ExLyricStyle.Auto, playerStyle = player)
+            val direct = resolveExLyricVisual(null, userStyle = lyric, playerStyle = ExPlayerStyle.AppleMusic)
+            assertTrue(auto.hasThemeStyle)
+            assertEquals(direct.layout, auto.layout)
+            assertEquals(direct.align, auto.align)
+            assertEquals(direct.highlight, auto.highlight)
+            assertEquals(direct.effect, auto.effect)
+            assertEquals(direct.currentScale, auto.currentScale, 0.0001f)
+        }
+        val apple = resolveExLyricVisual(null, userStyle = ExLyricStyle.Apple)
+        assertEquals(ExLyricAlign.Center, apple.align)
+        assertEquals(ExLyricHighlight.Line, apple.highlight)
+        assertEquals(ExLyricEffect.None, apple.effect)
+
+        val expressive = resolveExLyricVisual(null, userStyle = ExLyricStyle.Expressive)
+        assertEquals(ExLyricAlign.Start, expressive.align)
+        assertEquals(ExLyricHighlight.WordSweep, expressive.highlight)
+        assertTrue(expressive.wordHighlight)
+
+        val classic = resolveExLyricVisual(null, userStyle = ExLyricStyle.Classic)
+        assertEquals(ExLyricAlign.Start, classic.align)
+        assertEquals(ExLyricLayout.Paper, classic.layout)
+        assertEquals(ExLyricHighlight.Line, classic.highlight)
+
+        val circle = resolveExLyricVisual(null, userStyle = ExLyricStyle.Circle)
+        assertEquals(ExLyricAlign.Center, circle.align)
+        assertEquals(ExLyricHighlight.Gradient, circle.highlight)
+        assertTrue(circle.gradient)
+
+        val immersive = resolveExLyricVisual(null, userStyle = ExLyricStyle.Immersive)
+        assertEquals(ExLyricEffect.Glow, immersive.effect)
+        assertTrue(immersive.effectIntensity > 0.3f)
+        assertTrue(immersive.currentScale > apple.currentScale)
+        assertTrue(immersive.otherScale < apple.otherScale)
+
+        // 高对比 / E-Ink 仍会压掉内置样式里的渐变与光晕。
+        val circleA11y = resolveExLyricVisual(null, highContrast = true, userStyle = ExLyricStyle.Circle)
+        assertEquals(ExLyricHighlight.Line, circleA11y.highlight)
+        val immersiveA11y = resolveExLyricVisual(null, eink = true, userStyle = ExLyricStyle.Immersive)
+        assertEquals(ExLyricEffect.None, immersiveA11y.effect)
+        assertEquals(0f, immersiveA11y.effectIntensity, 0.0001f)
+
+        // 显式选择的歌词预设覆盖主题声明；Auto 时主题声明优先。
+        val explicit = resolveExLyricVisual(theme(v2), userStyle = ExLyricStyle.Immersive, playerStyle = ExPlayerStyle.AppleMusic)
+        assertEquals(ExLyricAlign.Center, explicit.align)
+        assertNull(explicit.fontAsset)
+        val autoWithTheme = resolveExLyricVisual(theme(v2), userStyle = ExLyricStyle.Auto, playerStyle = ExPlayerStyle.AppleMusic)
+        assertEquals(ExLyricLayout.Focus, autoWithTheme.layout)
+        assertEquals("lyric-font", autoWithTheme.fontAsset)
     }
 
     @Test

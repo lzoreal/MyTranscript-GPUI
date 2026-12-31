@@ -1,5 +1,7 @@
 package com.myt.cover.theme.expressive
 
+import com.myt.cover.data.DockItem
+import com.myt.cover.data.DockLayoutRules
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -122,6 +124,9 @@ fun ExpressiveApp(
     // 激活自定义主题时，主题颜色令牌优先于封面动态取色；解析失败回退内置表现力配色。
     // 节目详情页优先使用节目绑定主题；支持混搭与亮暗定时/每日随机（每 30 秒复检时间）。
     val ctx = LocalContext.current
+    remember(ctx) { RemoteGalleryStore.ensureLoaded(ctx.applicationContext) }
+    val remotePlayerStyle = RemoteGalleryStore.state.playerPreset
+    val remoteLyricStyle = RemoteGalleryStore.state.lyricPreset
     val storeState = ThemeStore.state
     var scheduleTick by remember { mutableStateOf(0) }
     LaunchedEffect(storeState.schedule) {
@@ -203,12 +208,46 @@ fun ExpressiveApp(
             runtimeTheme.third
         }
     }
+    // 声明式播放器皮肤：内置分层场景或主题包 assets/skin/scene.json。
+    val playerSkinSlotDir = remember(playerSlotApplied, playerSlot?.assetsId) {
+        if (playerSlotApplied && playerSlot != null) {
+            runCatching { ThemeStore.assetDir(ctx, playerSlot.assetsId).absolutePath }.getOrNull()
+        } else null
+    }
+    val playerSkin = remember(
+        ctx,
+        look.playerSkin,
+        runtimeTheme.first,
+        runtimeTheme.second,
+        runtimeTheme.third,
+        playerSlotApplied,
+        playerSlot?.id,
+        playerSlot?.themeJson,
+        playerSkinSlotDir,
+        storeState.themes,
+        state.activeCustomThemeJson,
+        state.activeCustomThemeId,
+    ) {
+        runCatching {
+            PlayerSkinCatalog.resolveActive(
+                context = ctx,
+                selection = look.playerSkin,
+                runtimeThemeId = runtimeTheme.second,
+                runtimeThemeJson = runtimeTheme.first,
+                runtimeAssetsDir = runtimeTheme.third,
+                slotThemeId = if (playerSlotApplied) playerSlot?.id else null,
+                slotThemeJson = if (playerSlotApplied) playerSlot?.themeJson else null,
+                slotAssetsDir = playerSkinSlotDir,
+                storedThemes = storeState.themes,
+            )
+        }.getOrNull()
+    }
     val palette = remember(
         customTheme,
         playerTheme,
         seedShow?.c1,
         seedShow?.c2,
-        dark,
+        useDark,
         state.dynamicColor,
         hasCoverSeed,
         state.view,
@@ -218,10 +257,10 @@ fun ExpressiveApp(
         val coverPalette = playerTheme?.playerStyle?.palette == "cover" &&
             hasCoverSeed && !look.highContrast && !look.eink
         val base = when {
-            customTheme != null && coverPalette -> ExpressivePalettes.from(seedShow.c1, seedShow.c2, dark, true)
+            customTheme != null && coverPalette -> ExpressivePalettes.from(seedShow.c1, seedShow.c2, useDark, true)
             customTheme != null -> ExpressiveThemePalettes.fromTheme(customTheme)
-            hasCoverSeed -> ExpressivePalettes.from(seedShow.c1, seedShow.c2, dark, state.dynamicColor)
-            else -> ExpressivePalettes.from(0L, 0L, dark, dynamic = false)
+            hasCoverSeed -> ExpressivePalettes.from(seedShow.c1, seedShow.c2, useDark, state.dynamicColor)
+            else -> ExpressivePalettes.from(0L, 0L, useDark, dynamic = false)
         }
         ExpressiveA11y.apply(base, look.highContrast, look.eink)
     }
@@ -240,7 +279,7 @@ fun ExpressiveApp(
         playerTheme,
         pullSeedShow?.c1,
         pullSeedShow?.c2,
-        dark,
+        useDark,
         state.dynamicColor,
         look.highContrast,
         look.eink,
@@ -249,10 +288,10 @@ fun ExpressiveApp(
         val coverPalette = playerTheme?.playerStyle?.palette == "cover" &&
             seedOk && !look.highContrast && !look.eink
         val base = when {
-            customTheme != null && coverPalette -> ExpressivePalettes.from(pullSeedShow!!.c1, pullSeedShow.c2, dark, true)
+            customTheme != null && coverPalette -> ExpressivePalettes.from(pullSeedShow!!.c1, pullSeedShow.c2, useDark, true)
             customTheme != null -> ExpressiveThemePalettes.fromTheme(customTheme)
-            seedOk -> ExpressivePalettes.from(pullSeedShow!!.c1, pullSeedShow.c2, dark, state.dynamicColor)
-            else -> ExpressivePalettes.from(0L, 0L, dark, dynamic = false)
+            seedOk -> ExpressivePalettes.from(pullSeedShow!!.c1, pullSeedShow.c2, useDark, state.dynamicColor)
+            else -> ExpressivePalettes.from(0L, 0L, useDark, dynamic = false)
         }
         ExpressiveA11y.apply(base, look.highContrast, look.eink)
     }
@@ -295,8 +334,11 @@ fun ExpressiveApp(
         LocalExThemeAssetsDir provides runtimeTheme.third,
         LocalExPlayerTheme provides playerTheme,
         LocalExLyricTheme provides lyricTheme,
+        LocalExRemotePlayerStyle provides remotePlayerStyle,
+        LocalExRemoteLyricStyle provides remoteLyricStyle,
         LocalExPlayerAssetsDir provides playerAssetsDir,
         LocalExLyricAssetsDir provides lyricAssetsDir,
+        LocalExPlayerSkin provides playerSkin,
         LocalExFontFamily provides fontFamily,
     ) {
         Box(modifier.fillMaxSize().background(palette.surface)) {
@@ -308,11 +350,9 @@ fun ExpressiveApp(
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             // 页面转场：播放页等沉浸页由底部整页上滑，封面随 sheet 一起进场；
             // 不使用跨页共享封面覆盖层，避免整页上滑时覆盖层提前停在落位造成收尾融合。
-            val pagerOrder = buildList {
-                add(ExView.Home)
-                add(ExView.Radio)
-                if (state.moduleDiscover) add(ExView.Discover)
-            }
+            // 一级页左右滑动与底栏共用同一份可见页签顺序（含用户隐藏 / 模块可用性）。
+            val dockTabs = exDockVisibleItems(state)
+            val pagerOrder = dockTabs.map { it.exDockView() }
             val pagerIndex = pagerOrder.indexOf(state.view)
             Box(
                 Modifier
@@ -320,8 +360,8 @@ fun ExpressiveApp(
                     .testTag("ex-pager")
                     .then(
                         if (pagerIndex >= 0) {
-                            Modifier.pointerInput(pagerIndex, pagerOrder.size) {
-                                // 一级页左右滑动切页：与底栏拖动同序（播客 ↔ 电台 ↔ 发现）。
+                            Modifier.pointerInput(pagerIndex, pagerOrder) {
+                                // 一级页左右滑动切页：与底栏当前顺序一致（含音乐页，跳过已隐藏页签）。
                                 // 横向滚动列表/书架的已消费事件会先取消本手势，互不抢交互。
                                 val threshold = 72.dp.toPx()
                                 var total = 0f
@@ -344,6 +384,7 @@ fun ExpressiveApp(
                                                     ExView.Home -> send(ExIntent.OpenHome)
                                                     ExView.Radio -> send(ExIntent.OpenRadio)
                                                     ExView.Discover -> send(ExIntent.OpenDiscover)
+                                                    ExView.Music -> send(ExIntent.OpenMusic)
                                                     else -> Unit
                                                 }
                                             }
@@ -371,7 +412,7 @@ fun ExpressiveApp(
                             if (pull.skipNextSheetEnter && targetState.isPlayerSheetView() && !initialState.isPlayerSheetView()) {
                                 EnterTransition.None togetherWith ExitTransition.None
                             } else {
-                                exViewContentTransform(initialState, targetState, state.motion)
+                                exViewContentTransform(initialState, targetState, state.motion, dockTabs)
                             }
                         },
                         label = "exView",
@@ -457,7 +498,7 @@ fun ExpressiveApp(
                     }
                     ExView.Music -> ExTabScaffold(state, send, statusTop, navBottom) { pad ->
                         val mh = state.extras.musicHome
-                        if (mh != null) {
+                        if (state.extras.musicHomeAvailable && mh != null) {
                             ExMusicHomeView(controller = mh, send = send, contentPadding = pad, showBack = false)
                         } else {
                             ExAudioSourcesView(state = state, send = send, contentPadding = pad)
@@ -559,13 +600,10 @@ private fun exPageLevel(view: ExView): Int = when (view) {
     else -> 1
 }
 
-/** 底栏一级页的下标（决定 tab 互切时的横滑方向）；其它页面返回 -1。 */
-private fun exDockTabIndex(view: ExView): Int = when (view) {
-    ExView.Home -> 0
-    ExView.Radio -> 1
-    ExView.Discover -> 2
-    ExView.Music -> 3
-    else -> -1
+/** 底栏一级页在当前可见页签顺序里的下标（决定 tab 互切时的横滑方向）；非底栏页或已隐藏页签返回 -1。 */
+private fun exDockTabIndex(view: ExView, dockTabs: List<DockItem>): Int {
+    val item = exDockItemOf(view) ?: return -1
+    return dockTabs.indexOf(item)
 }
 
 /**
@@ -574,7 +612,12 @@ private fun exDockTabIndex(view: ExView): Int = when (view) {
  * 其余页面按层级整页横向位移（新页盖旧页，两页全程不透明，避免中段双半透明发灰）；
  * 关闭「界面动效」时全部直接切换。
  */
-internal fun exViewContentTransform(initial: ExView, target: ExView, motionOn: Boolean): ContentTransform {
+internal fun exViewContentTransform(
+    initial: ExView,
+    target: ExView,
+    motionOn: Boolean,
+    dockTabs: List<DockItem> = DockLayoutRules.DEFAULT_ORDER,
+): ContentTransform {
     fun sheetDepth(view: ExView): Int = when (view) {
         ExView.Player -> 0
         ExView.Transcript, ExView.Video, ExView.Cards -> 1
@@ -584,8 +627,8 @@ internal fun exViewContentTransform(initial: ExView, target: ExView, motionOn: B
     val toDepth = sheetDepth(target)
     val fromLevel = exPageLevel(initial)
     val toLevel = exPageLevel(target)
-    val fromTab = exDockTabIndex(initial)
-    val toTab = exDockTabIndex(target)
+    val fromTab = exDockTabIndex(initial, dockTabs)
+    val toTab = exDockTabIndex(target, dockTabs)
     return when {
         !motionOn -> EnterTransition.None togetherWith ExitTransition.None
         // 进入 sheet：目标 sheet 在上层；底层页用 alpha 维持 1 的 tween 撑到 sheet 完全盖住屏幕，

@@ -12,6 +12,7 @@ import com.myt.cover.data.AiAnswerState
 import com.myt.cover.data.AiKeyRules
 import com.myt.cover.data.AiProviders
 import com.myt.cover.data.HomeLayoutRules
+import com.myt.cover.data.DockLayoutRules
 import com.myt.cover.data.LibraryRules
 import com.myt.cover.data.RadioProgram
 import com.myt.cover.data.RadioSchedule
@@ -2504,6 +2505,7 @@ class ExpressiveDemoController(
         }
         is ExIntent.SetAppearance -> s.copy(appearance = intent.mode)
         is ExIntent.SetPlayerStyle -> s.copy(playerStyle = intent.style)
+        is ExIntent.SetLyricStyle -> s.copy(extras = s.extras.copy(lyricStyle = intent.style))
         is ExIntent.SetGlass -> s.copy(glass = intent.on)
         is ExIntent.SetGlassStrength -> s.copy(glassStrength = ExpressiveMapping.snapGlassStrength(intent.value))
         is ExIntent.SetMotion -> s.copy(motion = intent.on)
@@ -2550,6 +2552,29 @@ class ExpressiveDemoController(
                 homeModules = HomeLayoutRules.DEFAULT_ORDER,
                 homeHidden = HomeLayoutRules.DEFAULT_HIDDEN,
                 homeStyles = emptyMap(),
+            ),
+        )
+        ExIntent.OpenDockSettings -> s.copy(sheet = ExSheet.Dock)
+        is ExIntent.ToggleDockItem -> s.copy(
+            extras = s.extras.copy(
+                dockHidden = DockLayoutRules.toggleHidden(
+                    s.dockHidden,
+                    DockLayoutRules.available(s.moduleDiscover, s.extras.musicHomeAvailable),
+                    intent.item,
+                ),
+            ),
+        )
+        is ExIntent.MoveDockItem -> s.copy(
+            extras = s.extras.copy(dockOrder = DockLayoutRules.move(s.dockOrder, intent.item, intent.delta)),
+        )
+        is ExIntent.SetDockSearchVisible -> s.copy(
+            extras = s.extras.copy(dockSearchVisible = intent.on),
+        )
+        ExIntent.ResetDock -> s.copy(
+            extras = s.extras.copy(
+                dockOrder = DockLayoutRules.DEFAULT_ORDER,
+                dockHidden = DockLayoutRules.DEFAULT_HIDDEN,
+                dockSearchVisible = DockLayoutRules.DEFAULT_SEARCH_VISIBLE,
             ),
         )
         ExIntent.OpenVocabReview -> if (!s.moduleTranscript) s else s.copy(

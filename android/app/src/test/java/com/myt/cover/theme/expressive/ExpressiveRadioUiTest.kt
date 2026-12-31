@@ -677,7 +677,7 @@ class ExpressiveRadioUiTest {
         compose.onAllNodesWithText("收藏").onLast().performClick()
         assertEquals(ExIntent.ToggleRadioFavorite("s2"), intents.last())
         compose.onAllNodesWithText("从我的电台移除").assertCountEquals(0)
-        compose.onNodeWithText("打开电台主页").assertExists()
+        compose.onNodeWithText("打开官网主页").assertExists()
         // 节目单：来源行 + 正在播出卡 + 全天行
         compose.onNodeWithText("今天节目单").assertExists()
         compose.onNodeWithText("NPO Radio 1 · 荷兰时间 · 缓存").assertExists()
@@ -688,7 +688,7 @@ class ExpressiveRadioUiTest {
         compose.onNodeWithText("已播出").assertExists()
 
         // 操作派发（浮层在底层电台页之上：遍历顺序里浮层节点在前，取第一个）
-        compose.onNodeWithText("打开电台主页").performClick()
+        compose.onNodeWithText("打开官网主页").performClick()
         assertEquals(ExIntent.OpenStationHomepage("https://kexp.org"), intents.last())
         // 关闭键
         compose.onNodeWithContentDescription("关闭电台详情").performClick()
@@ -1176,6 +1176,8 @@ class ExpressiveRadioUiTest {
             radioLyrics = ExRadioLyrics(key = "miles davis|so what", fetched = true),
         )
         compose.onNodeWithText("暂无歌词").assertExists()
+        // 空态只保留中央一枚「搜歌词」主行动，顶部不再重复同义胶囊
+        compose.onAllNodesWithText("搜歌词").assertCountEquals(1)
 
         // 两版同步歌词：版本行 / 换一版 / 搜歌词 / 逐行时间轴
         state = radioState().copy(

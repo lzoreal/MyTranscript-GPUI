@@ -140,13 +140,15 @@ class ExpressiveTranscriptMoreUiTest {
         // 浮层标题只有一处；底部不再有「更多」文字芯片
         compose.onAllNodesWithText("更多").assertCountEquals(1)
         compose.onNodeWithText("阅读").assertExists()
-        compose.onNodeWithText("字幕原文").assertExists()
-        compose.onNodeWithText("字幕译文").assertExists()
-        compose.onNodeWithText("字幕译文").performClick()
+        // 译文相关：双语译文（开关）+ 译文排版（上下对照 / 仅译文），不再出现互相矛盾的「字幕原文 / 字幕译文」
+        compose.onNodeWithText("双语译文").assertExists()
+        compose.onNodeWithText("译文排版").assertExists()
+        compose.onNodeWithText("上下对照").assertExists()
+        compose.onNodeWithText("译文排版").performClick()
         assertEquals(ExIntent.SetTrLang(ExTrLang.Zh), intents.last())
         intents.clear()
-        compose.onNodeWithText("字幕原文").performClick()
-        assertEquals(ExIntent.SetTrLang(ExTrLang.En), intents.last())
+        compose.onNodeWithText("双语译文").performClick()
+        assertEquals(ExIntent.SetBilingual(false), intents.last())
         intents.clear()
         compose.onNodeWithText("逐词高亮").assertExists()
         compose.onNodeWithText("逐词").assertExists()
@@ -215,14 +217,16 @@ class ExpressiveTranscriptMoreUiTest {
         assertEquals(listOf(ExIntent.SetTrWordMode(false), ExIntent.CloseSheet), intents.toList())
         intents.clear()
 
-        // 字幕语言两行：选中态跟随 state.trLang，点选发送 SetTrLang（不收起浮层）
+        // 译文排版一行：选中态跟随 state.trLang，点选发送 SetTrLang（不收起浮层）
         swap(base(sheets = ExSheet.ReaderMore).copy(trLang = ExTrLang.Zh))
         compose.waitForIdle()
-        compose.onNodeWithText("字幕原文").performScrollTo().performClick()
+        compose.onNodeWithText("仅译文").assertExists()
+        compose.onNodeWithText("译文排版").performScrollTo().performClick()
         assertEquals(ExIntent.SetTrLang(ExTrLang.En), intents.last())
         intents.clear()
-        compose.onNodeWithText("字幕译文").performScrollTo().performClick()
-        assertEquals(ExIntent.SetTrLang(ExTrLang.Zh), intents.last())
+        // 本次 reduce 不改 trLang，再点同一行仍从 state.trLang=Zh 起算，依旧发 En（幂等）
+        compose.onNodeWithText("译文排版").performScrollTo().performClick()
+        assertEquals(ExIntent.SetTrLang(ExTrLang.En), intents.last())
         intents.clear()
 
         // 本集内查找：收起浮层并打开查找栏

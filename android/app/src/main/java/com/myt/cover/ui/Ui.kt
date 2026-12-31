@@ -742,9 +742,22 @@ fun CoverImage(
     monoSize: TextUnit = TypeScale.SectionTitle,
 ) {
     val repo = LocalCoverLoader.current
-    val bitmap by produceState<ImageBitmap?>(initialValue = repo.peek(show), key1 = show.id, key2 = show.imageUrl) {
-        if (value == null) value = repo.load(show)
+    // 外部曲目/节目会复用 show.id 但更换封面地址（例如同一歌手的下一首歌）：
+    // produceState 在 key 变化时只重启 producer、保留旧 state，直接 if (value == null) 会永远停在旧封面。
+    // 把 key 一起放进 state 并在 producer 首帧同步切到新 key 的缓存值，避免旧图残留与错配。
+    val coverKey = "${show.id}|${show.imageUrl}"
+    val cover by produceState<Pair<String, ImageBitmap?>>(
+        initialValue = coverKey to repo.peek(show),
+        key1 = coverKey,
+    ) {
+        val cached = repo.peek(show)
+        value = coverKey to cached
+        if (cached == null) {
+            val loaded = repo.load(show)
+            if (loaded != null) value = coverKey to loaded
+        }
     }
+    val bitmap = cover.takeIf { it.first == coverKey }?.second
     val placeholderBrush = remember(show.c1Color, show.c2Color) {
         Brush.linearGradient(listOf(show.c1Color, show.c2Color))
     }

@@ -1088,13 +1088,16 @@ fun ExEqBars(
 
 /**
  * 横向滚动行统一边缘渐隐：滑到左右两端时对应一侧不做渐隐，还有隐藏内容时
- * 用 18dp 透明蚀刻提示「还能滑」，避免筛选芯片 / 倍速档位在屏幕边缘被硬生生切半。
+ * 用 22dp 透明蚀刻提示「还能滑」，避免筛选芯片 / 倍速档位在屏幕边缘被硬生生切半。
+ *
+ * 图层与渐隐必须挂在滚动节点之外（先建层再滚动），尺寸才是视口宽度；旧顺序下绘制节点
+ * 拿到的是整条内容的宽度，右侧渐隐被画在屏幕外的内容末尾，看上去就是硬切。
+ * [trailing] 追加在滚动内容末尾，滑到底时最后一项与屏幕边之间留出一段呼吸空间。
  */
 @Composable
-fun Modifier.exHScrollFade(fade: Dp = 18.dp): Modifier {
+fun Modifier.exHScrollFade(fade: Dp = 22.dp, trailing: Dp = 14.dp): Modifier {
     val state = rememberScrollState()
     return this
-        .horizontalScroll(state)
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -1121,6 +1124,8 @@ fun Modifier.exHScrollFade(fade: Dp = 18.dp): Modifier {
                 )
             }
         }
+        .horizontalScroll(state)
+        .padding(end = trailing)
 }
 
 /** 背景氛围：跟随封面主色 + （文字稿）随低音包络呼吸；bass 只在绘制期读取。 */

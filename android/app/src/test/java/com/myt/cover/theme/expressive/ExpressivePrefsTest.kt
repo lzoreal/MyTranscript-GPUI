@@ -73,6 +73,17 @@ class ExpressivePrefsTest {
     }
 
     @Test
+    fun lyric_style_defaults_to_auto_and_persists_explicit_choice() {
+        assertEquals(ExLyricStyle.Auto, ExpressivePrefs.look.lyricStyle)
+        ExpressivePrefs.setLyricStyle(app, ExLyricStyle.Circle)
+        assertEquals(ExLyricStyle.Circle, ExpressivePrefs.look.lyricStyle)
+        awaitDisk("lyric_style=Circle") { sp().getString("lyric_style", null) == "Circle" }
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertEquals(ExLyricStyle.Circle, ExpressivePrefs.look.lyricStyle)
+    }
+
+    @Test
     fun look_updates_write_through_to_disk() {
         ExpressivePrefs.setAppearance(app, ExAppearance.Light)
         ExpressivePrefs.setPlayerStyle(app, ExPlayerStyle.Circle)
@@ -293,6 +304,49 @@ class ExpressivePrefsTest {
         ExpressivePrefs.applyImportedSync(app, "expressive", "Light", "Circle", "Zh", true, true)
         assertFalse(ExpressivePrefs.look.wordMode)
         assertTrue(ExpressivePrefs.look.motion)
+    }
+
+    @Test
+    fun lyric_tuning_persists_partial_overrides_and_clears_back_to_follow_style() {
+        assertEquals(ExLyricTuning.NONE, ExpressivePrefs.look.lyricTuning)
+        val tuning = ExLyricTuning(
+            layout = ExLyricLayout.Split,
+            align = ExLyricAlign.Start,
+            highlight = ExLyricHighlight.WordSweep,
+            effect = ExLyricEffect.Glow,
+            effectIntensity = 0.6f,
+            currentScale = 1.65f,
+            otherScale = 0.85f,
+            lineGapScale = 1.3f,
+        )
+        ExpressivePrefs.setLyricTuning(app, tuning)
+        assertEquals(tuning, ExpressivePrefs.look.lyricTuning)
+        awaitDisk("lyric_tuning flushed") { !sp().getString("lyric_tuning", null).isNullOrBlank() }
+
+        // 模拟进程重启后完整恢复
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertEquals(tuning, ExpressivePrefs.look.lyricTuning)
+
+        // 恢复跟随样式：清空覆盖与磁盘键
+        ExpressivePrefs.clearLyricTuning(app)
+        assertTrue(ExpressivePrefs.look.lyricTuning.isDefault)
+        awaitDisk("lyric_tuning removed") { !sp().contains("lyric_tuning") }
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        assertTrue(ExpressivePrefs.look.lyricTuning.isDefault)
+    }
+
+    @Test
+    fun lyric_tuning_ignores_unknown_values_when_reading_disk() {
+        sp().edit().putString("lyric_tuning", "layout=Bogus;align=Start;current=9;gap=oops").commit()
+        ExpressivePrefs.resetForTests()
+        ExpressivePrefs.ensure(app)
+        val tuning = ExpressivePrefs.look.lyricTuning
+        assertEquals(null, tuning.layout)
+        assertEquals(ExLyricAlign.Start, tuning.align)
+        assertEquals(ExLyricTuning.CURRENT_MAX, tuning.currentScale)
+        assertEquals(null, tuning.lineGapScale)
     }
 
     @Test

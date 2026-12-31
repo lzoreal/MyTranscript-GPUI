@@ -230,10 +230,11 @@ class ExpressiveEpisodeUiTest {
                 nowPlayingId = null, isPlaying = false,
             ),
         )
-        // AI 生成中：状态行 + 两条错误各自一条；标题行右侧不放任何按钮
+        // AI 生成中：状态行 + 两条错误合并成一行状态句；标题行右侧不放任何按钮
         compose.onNodeWithText("正在用 AI 生成章节…").assertExists()
-        compose.onNodeWithText("生成章节失败：配额不足").assertExists()
-        compose.onNodeWithText("章节加载失败：超时").assertExists()
+        compose.onNodeWithText("生成章节失败：配额不足；章节加载失败：超时").assertExists()
+        compose.onAllNodesWithText("生成章节失败：配额不足").assertCountEquals(0)
+        compose.onAllNodesWithText("章节加载失败：超时").assertCountEquals(0)
         compose.onAllNodesWithText("重试").assertCountEquals(0)
         compose.onAllNodesWithText("AI 生成章节").assertCountEquals(0)
         compose.onAllNodesWithText("刷新").assertCountEquals(0)

@@ -62,7 +62,7 @@ internal val ExTrTab.needsNotesModule: Boolean
 internal val ExUiState.visibleTrTab: ExTrTab
     get() = if (!moduleNotes && trTab.needsNotesModule) ExTrTab.Text else trTab
 
-/** 分段图标：无框单色图标键，选中只在图标下铺一层柔和圆形底；直接嵌入字幕页顶栏，不再单占一行。 */
+/** 分段图标 + 小字：无框单色图标与 10sp 标签上下排列，选中在图标下铺一层柔和圆形底、标签转 SemiBold + onSurface；直接嵌入字幕页顶栏，不再单占一行。 */
 @Composable
 internal fun ExTranscriptTabs(
     state: ExUiState,
@@ -71,7 +71,7 @@ internal fun ExTranscriptTabs(
 ) {
     val current = state.visibleTrTab
     Row(
-        modifier = modifier.height(34.dp),
+        modifier = modifier.height(46.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -124,19 +124,20 @@ private fun ExTranscriptTabButton(
             selectScale.animateTo(1f, Motion.Spring.Settle)
         }
     }
-    Box(
+    Column(
         modifier = modifier
-            .height(34.dp)
+            .height(44.dp)
             .exClick(onClick = onClick, pressScale = 0.94f, highlight = 0f)
             .semantics {
                 contentDescription = tab.label
                 this.selected = selected
             },
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(24.dp)
                 .graphicsLayer {
                     scaleX = selectScale.value
                     scaleY = selectScale.value
@@ -145,15 +146,23 @@ private fun ExTranscriptTabButton(
                 .background(bg),
             contentAlignment = Alignment.Center,
         ) {
-            val iconModifier = Modifier.size(18.dp)
+            val iconModifier = Modifier.size(15.dp)
             when (tab) {
-                ExTrTab.Text -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 18.dp)
+                ExTrTab.Text -> ExGlyph(ExGlyphKind.Captions, Modifier, tint, 15.dp)
                 ExTrTab.Notes -> MpIcon(MpIconKind.Note, iconModifier, tint)
                 ExTrTab.Marks -> MpIcon(MpIconKind.Bookmark, iconModifier, tint)
                 ExTrTab.Vocab -> MpIcon(MpIconKind.Book, iconModifier, tint)
                 ExTrTab.Series -> MpIcon(MpIconKind.List, iconModifier, tint)
             }
         }
+        ExText(
+            text = tab.label,
+            size = 10.sp,
+            weight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = tint,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 

@@ -158,6 +158,9 @@ class PlaybackController(
             startMs = startMs,
             speed = speed,
             urls = listOf(url),
+            // 系统媒体控制 / 通知 / 小米灵动岛展开态读取 MediaSession 的 metadata 封面：
+            // 音乐单集优先用单集封面（同歌手不同专辑会变），播客回退节目封面。
+            artworkUri = episode.artworkUrl.ifBlank { show?.imageUrl.orEmpty() }.takeIf { it.isNotBlank() },
         )
         preferredSpeed = speed
         lastError = null

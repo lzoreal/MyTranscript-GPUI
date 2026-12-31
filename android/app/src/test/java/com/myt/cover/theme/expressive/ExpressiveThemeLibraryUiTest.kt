@@ -17,9 +17,11 @@ import androidx.compose.ui.test.performScrollTo
 import com.myt.cover.theme.store.ThemeStore
 import com.myt.cover.theme.store.ThemeStyleSlot
 import com.myt.cover.ui.LocalCoverLoader
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,6 +39,16 @@ class ExpressiveThemeLibraryUiTest {
 
     private val intents = mutableListOf<ExIntent>()
     private var state by mutableStateOf(ExUiState())
+
+    @Before
+    fun resetRemoteGalleryBefore() {
+        RemoteGalleryStore.resetForTest(RuntimeEnvironment.getApplication())
+    }
+
+    @After
+    fun resetRemoteGalleryAfter() {
+        RemoteGalleryStore.resetForTest(RuntimeEnvironment.getApplication())
+    }
 
     private fun launch(initial: ExUiState) {
         state = initial
@@ -147,8 +159,8 @@ class ExpressiveThemeLibraryUiTest {
             )
         )
         openThemeLibrary()
-        compose.onNodeWithText("播放器样式").performScrollTo().assertExists()
-        compose.onNodeWithText("歌词样式").performScrollTo().assertExists()
+        compose.onNodeWithTag("ex-theme-player-style-slot").performScrollTo().assertExists()
+        compose.onNodeWithTag("ex-theme-lyric-style-slot").performScrollTo().assertExists()
         // 「样式包」同时声明了播放器与歌词样式，两份候选都会列出；依次点第一、第二个候选。
         compose.onAllNodesWithText("样式包")[0].performScrollTo().performClick()
         compose.waitForIdle()

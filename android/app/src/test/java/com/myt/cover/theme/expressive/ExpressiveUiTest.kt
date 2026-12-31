@@ -2,6 +2,8 @@ package com.myt.cover.theme.expressive
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,18 +15,21 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -35,17 +40,21 @@ import androidx.compose.ui.test.performTextReplacement
 import com.myt.cover.data.AiKeyRules
 import com.myt.cover.data.AiProviders
 import com.myt.cover.feature.library.CoverLoader
+import com.myt.cover.feature.musichome.MusicPlayMode
 import com.myt.cover.reader.SkipLevel
 import com.myt.cover.model.Show
 import com.myt.cover.ui.LocalCoverLoader
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -74,6 +83,16 @@ class ExpressiveUiTest {
     private val eps = ExpressiveDemoData.episodes()
     private val intents = mutableListOf<ExIntent>()
     private var state by mutableStateOf(ExUiState())
+
+    @Before
+    fun resetRemoteGalleryBefore() {
+        RemoteGalleryStore.resetForTest(RuntimeEnvironment.getApplication())
+    }
+
+    @After
+    fun resetRemoteGalleryAfter() {
+        RemoteGalleryStore.resetForTest(RuntimeEnvironment.getApplication())
+    }
 
     private fun baseState() = ExUiState(
         episodes = eps,
@@ -124,6 +143,7 @@ class ExpressiveUiTest {
         is ExIntent.SetTrFocus -> s.copy(trFocus = i.on)
         is ExIntent.SetAppearance -> s.copy(appearance = i.mode)
         is ExIntent.SetPlayerStyle -> s.copy(playerStyle = i.style)
+        is ExIntent.SetLyricStyle -> s.copy(extras = s.extras.copy(lyricStyle = i.style))
         is ExIntent.SetGlass -> s.copy(glass = i.on)
         is ExIntent.SetGlassStrength -> s.copy(glassStrength = ExpressiveMapping.snapGlassStrength(i.value))
         is ExIntent.SetMotion -> s.copy(motion = i.on)
@@ -341,7 +361,9 @@ class ExpressiveUiTest {
         compose.onAllNodesWithContentDescription("收听统计").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("收件箱").assertCountEquals(0)
         compose.onNodeWithText("全部 6").assertExists()
-        compose.onNodeWithText("继续收听").assertExists()
+        // baseState 正在播的就是 Hero 那一集：Hero 与底部迷你胶囊重复时 Hero 让位，只留迷你胶囊承担当前集
+        compose.onAllNodesWithTag("ex-hero", useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithTag("ex-mini-bar-main").assertExists()
         // 同一集可能同时出现在「接下来播放」队列条与新单集横滑里，取首个匹配即可
         compose.onAllNodesWithText(eps[1].episode.title, substring = true).onFirst().assertExists()
         // 底部导航与悬浮迷你胶囊都在（底栏第三格改为「发现」，「全部功能」入口在「我的」页）
@@ -396,7 +418,8 @@ class ExpressiveUiTest {
         compose.onNodeWithText("你的节目").assertExists()
         compose.onNodeWithTag("ex-home-list").performScrollToNode(hasTestTag("ex-home-fav-shortcut"))
         compose.onNodeWithTag("ex-home-fav-shortcut").performScrollTo().assertExists()
-        compose.onNodeWithTag("ex-home-fav-shortcut").performClick()
+        // 直接触发语义点击：快捷卡可能停在悬浮迷你条 / 底栏后方，注入触控会被 chrome 截走
+        compose.onNodeWithTag("ex-home-fav-shortcut").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(ExIntent.OpenFavorites, intents.last())
         // 分区标题的「全部」直达全部节目（旧版平铺首页不会出现「你的节目」分区）；直接触发语义点击避开悬浮底栏
         compose.onNodeWithTag("ex-home-list").performScrollToNode(hasText("你的节目"))
@@ -479,12 +502,14 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.OpenInbox, intents.last())
 
         compose.onNodeWithTag("ex-home-list").performScrollToNode(hasTestTag("ex-home-fav-shortcut"))
-        compose.onNodeWithTag("ex-home-fav-shortcut").performClick()
+        // 快捷卡在列表可视区底部（悬浮迷你条附近）时注入触控会被 chrome 截走，直接派发语义点击
+        compose.onNodeWithTag("ex-home-fav-shortcut").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(ExIntent.OpenFavorites, intents.last())
-        compose.onNodeWithTag("ex-home-dl-shortcut").performClick()
+        compose.onNodeWithTag("ex-home-dl-shortcut").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(ExIntent.OpenDownloads, intents.last())
         compose.onNodeWithTag("ex-home-list").performScrollToNode(hasTestTag("ex-home-discover"))
-        compose.onNodeWithTag("ex-home-discover").performClick()
+        // 入口卡贴近底部 chrome，注入触控可能被悬浮迷你条 / 底栏截走，直接派发语义点击
+        compose.onNodeWithTag("ex-home-discover").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(ExIntent.OpenDiscover, intents.last())
     }
 
@@ -526,8 +551,8 @@ class ExpressiveUiTest {
         compose.onNodeWithText("设置").assertExists()
         compose.onNodeWithText("倍速 1.0×").assertExists()
         compose.onNodeWithText("睡眠定时").assertExists()
-        // ep-0 已是下载态
-        compose.onNodeWithText("已下载").assertExists()
+        // ep-0 已是下载态（限定在浮层内查找：Hero 让位后首页快捷卡也露出「已下载」）
+        compose.onNode(hasText("已下载") and hasAnyAncestor(hasTestTag("ex-sheet"))).assertExists()
         compose.onNodeWithText("喜欢").assertExists()
         // 「搜索」为独立圆形搜索钮（无文字标签），只在全部功能网格出现一次
         compose.onNodeWithTag("ex-dock-search").assertExists()
@@ -539,7 +564,7 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.CycleSpeed, intents.last())
         compose.onNodeWithText("睡眠定时").performClick()
         assertEquals(ExIntent.ToggleSleepTimer, intents.last())
-        compose.onNodeWithText("已下载").performClick()
+        compose.onNode(hasText("已下载") and hasAnyAncestor(hasTestTag("ex-sheet"))).performClick()
         assertEquals(ExIntent.ToggleDownload, intents.last())
         compose.onNodeWithText("喜欢").performClick()
         assertEquals(ExIntent.ToggleLiked, intents.last())
@@ -570,8 +595,9 @@ class ExpressiveUiTest {
             }
         }
         compose.onNodeWithText("播放队列").assertExists()
-        // 副标题：单集数 + 总时长摘要（与样张一致）
-        val summary = "3 个单集 · ${ExFormat.durationSummary(eps.take(3).sumOf { it.durationMs })}"
+        // 副标题：待播单集数（不含当前正在播的那一集）+ 待播总时长摘要
+        val upcoming = eps.take(3).filter { it.id != "ep-0" }
+        val summary = "接下来 ${upcoming.size} 个单集 · ${ExFormat.durationSummary(upcoming.sumOf { it.durationMs })}"
         compose.onNodeWithText(summary).assertExists()
         compose.onNodeWithText(eps[2].episode.title, substring = true).performClick()
         assertEquals(ExIntent.PlayEpisode(eps[2].id, openPlayer = true), intents.last())
@@ -585,7 +611,7 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.ClearQueue, intents.last())
 
         compose.runOnIdle { queueState = queueState.copy(queue = emptyList()) }
-        compose.onNodeWithText("0 个单集").assertExists()
+        compose.onNodeWithText("暂无待播").assertExists()
         compose.onNodeWithText("队列为空").assertExists()
         // 空队列不再出现「清空」与行内「移出队列」
         compose.onAllNodesWithText("清空").assertCountEquals(0)
@@ -692,9 +718,9 @@ class ExpressiveUiTest {
         compose.onNodeWithText(first.en, substring = true).performClick()
         assertEquals(ExIntent.Seek(first.startMs), intents.last())
 
-        // 字幕语言收进「更多 › 阅读 › 字幕原文 / 字幕译文」，顶栏不再挤第二排 chip
+        // 字幕语言收进「更多 › 阅读 › 双语译文 / 译文排版」，顶栏不再挤第二排 chip
         compose.onNodeWithContentDescription("更多").performClick()
-        compose.onNodeWithText("字幕译文").performClick()
+        compose.onNodeWithText("译文排版").performClick()
         assertEquals(ExIntent.SetTrLang(ExTrLang.Zh), intents.last())
         compose.onNodeWithContentDescription("关闭更多").performClick()
         compose.waitForIdle()
@@ -723,6 +749,46 @@ class ExpressiveUiTest {
     }
 
     @Test
+    fun music_lyrics_page_applies_lyric_style_and_offers_reload_on_empty() {
+        val base = eps[0]
+        val musicEp = base.copy(
+            episode = base.episode.copy(id = "music:test", title = "晴天"),
+            show = base.show.copy(name = "周杰伦"),
+        )
+        val musicExtras = ExUiExtras(
+            musicPlayMode = MusicPlayMode.ORDER,
+            lyricStyle = ExLyricStyle.Classic,
+        )
+        launch(
+            baseState().copy(
+                episodes = listOf(musicEp),
+                queue = listOf(musicEp),
+                nowPlayingId = "music:test",
+                view = ExView.Transcript,
+                extras = musicExtras,
+            )
+        )
+        // 歌曲歌词使用「歌词」标题和真实歌名，不再复用播客的「字幕与文字稿」。
+        compose.onNodeWithText("歌词").assertExists()
+        compose.onAllNodesWithText("字幕与文字稿").assertCountEquals(0)
+        val first = musicEp.transcript.first()
+        compose.onNodeWithText(first.en, substring = true).assertExists()
+        // 经典歌词样式展示左侧时间列。
+        compose.onNodeWithText(ExFormat.clock(first.startMs)).assertExists()
+
+        // 无歌词：保留「暂无歌词」并给出重新匹配入口。
+        compose.runOnIdle {
+            state = state.copy(
+                episodes = listOf(musicEp.copy(transcript = emptyList())),
+                queue = listOf(musicEp.copy(transcript = emptyList())),
+            )
+        }
+        compose.onNodeWithText("暂无歌词").assertExists()
+        compose.onNodeWithText("重新匹配").performClick()
+        assertEquals(ExIntent.ReloadTranscript, intents.last())
+    }
+
+    @Test
     fun settings_glass_look_slider_drives_preview_and_remembers_across_switch() {
         launch(baseState().copy(view = ExView.Settings, glass = true, glassStrength = 100))
         openSettingsPage("外观与主题")
@@ -741,7 +807,8 @@ class ExpressiveUiTest {
         assertEquals(50, state.glassStrength)
         compose.onNodeWithContentDescription("液态玻璃外观")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "50%"))
-        compose.onNodeWithText("标准").assertExists()
+        compose.onAllNodesWithText("标准").assertCountEquals(2) // 右侧读数「标准」+ 滑杆中点可点的「标准」复位刻度
+        compose.onNodeWithContentDescription("恢复标准液态玻璃（50%）").assertExists()
         compose.onAllNodesWithText("着色").assertCountEquals(1)
 
         // 关掉液态玻璃：外观控件收起，但原值保留；重新打开后恢复 50% 与预览。
@@ -768,20 +835,17 @@ class ExpressiveUiTest {
         }
         compose.onNodeWithText("外观模式").assertDoesNotExist()
 
-        // 外观与主题：外观模式 / 播放页样式 / 玻璃与动效。
+        // 外观与主题：外观模式 / 玻璃与动效；播放页样式已迁入「我的主题」。
         openSettingsPage("外观与主题")
         compose.onNodeWithText("外观模式").assertExists()
         compose.onNodeWithText("封面动态取色").assertExists()
         compose.onNodeWithText("液态玻璃").assertExists()
         compose.onNodeWithText("界面动效").assertExists()
         compose.onNodeWithText("拟物动效").assertExists()
-        compose.onNodeWithText("播放页样式").assertExists()
+        compose.onNodeWithText("播放页样式").assertDoesNotExist()
         compose.onNodeWithText("亮色").performClick()
         assertEquals(ExIntent.SetAppearance(ExAppearance.Light), intents.last())
         assertEquals(ExAppearance.Light, state.appearance)
-        compose.onNodeWithText("圆封面").performClick()
-        assertEquals(ExIntent.SetPlayerStyle(ExPlayerStyle.Circle), intents.last())
-        assertEquals(ExPlayerStyle.Circle, state.playerStyle)
         // 外观页面开关：封面动态取色 / 液态玻璃 / 界面动效 / 拟物动效 / 高对比度 / E-Ink 模式
         compose.onAllNodes(isToggleable()).assertCountEquals(6)
         compose.onNodeWithText("封面动态取色").performClick()
@@ -792,7 +856,72 @@ class ExpressiveUiTest {
         assertEquals(ExIntent.SetMotion(false), intents.last())
         compose.onNodeWithText("拟物动效").performClick()
         assertEquals(ExIntent.SetMatter(true), intents.last())
-        compose.onNodeWithContentDescription("返回").performClick()
+
+        // 我的主题：播放页样式 / 歌词样式改为在线仓库预览图卡片，点卡片才下载到本地并应用。
+        val playerPackages = ExPlayerStyle.entries.associate { style ->
+            val raw = """{"schema":1,"kind":"player","id":"${style.galleryId()}","name":"${style.label}","style":"${style.galleryId()}"}"""
+            style.galleryId() to raw
+        }
+        val lyricPackages = ExLyricStyle.entries.associate { style ->
+            val raw = """{"schema":1,"kind":"lyric","id":"${style.galleryId()}","name":"${style.label}","style":"${style.galleryId()}"}"""
+            style.galleryId() to raw
+        }
+        val galleryItems = ExPlayerStyle.entries.map { style ->
+            val id = style.galleryId()
+            GalleryItem(
+                kind = GalleryKind.Player, id = id, name = style.label, version = 1,
+                preview = "previews/player/$id.webp.json",
+                download = "packages/player/$id.json",
+                size = playerPackages.getValue(id).toByteArray().size.toLong(),
+            )
+        } + ExLyricStyle.entries.map { style ->
+            val id = style.galleryId()
+            GalleryItem(
+                kind = GalleryKind.Lyric, id = id, name = style.label, version = 1,
+                preview = "previews/lyric/$id.webp.json",
+                download = "packages/lyric/$id.json",
+                size = lyricPackages.getValue(id).toByteArray().size.toLong(),
+            )
+        }
+        val previews = emptyMap<String, ImageBitmap>()
+        val requests = mutableListOf<String>()
+        val fakeFetcher = object : GalleryFetcher {
+            override suspend fun fetch(path: String, maxBytes: Long): ByteArray {
+                requests += path
+                val id = path.substringAfterLast('/').removeSuffix(".json")
+                val raw = if (path.startsWith("packages/player/")) playerPackages[id] else lyricPackages[id]
+                return raw?.toByteArray() ?: error("unexpected path $path")
+            }
+        }
+        compose.runOnIdle {
+            RemoteGalleryStore.seedForTest(RuntimeEnvironment.getApplication(), galleryItems, previews)
+            RemoteGalleryStore.fetcher = fakeFetcher
+        }
+        compose.onNodeWithText("我的主题").scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("播放页样式").assertExists()
+        ExPlayerStyle.entries.forEach { style ->
+            compose.onNodeWithTag("ex-gallery-player-${style.galleryId()}").scrollIntoSafeZone().assertExists()
+            compose.onNodeWithTag("ex-gallery-preview-player-${style.galleryId()}", useUnmergedTree = true).assertExists()
+        }
+        compose.onNodeWithTag("ex-gallery-player-circle").scrollIntoSafeZone().performClick()
+        compose.waitUntil(5_000) { RemoteGalleryStore.state.selectedPlayerId == "circle" }
+        assertEquals(ExPlayerStyle.Circle, RemoteGalleryStore.state.playerPreset?.style)
+        compose.onNodeWithContentDescription("使用中：圆封面").assertExists()
+
+        // 歌词样式：远程预览卡（跟随播放器 + 五种预设），点击下载并切换。
+        compose.onNodeWithText("歌词样式").scrollIntoSafeZone().assertExists()
+        ExLyricStyle.entries.forEach { style ->
+            compose.onNodeWithTag("ex-gallery-lyric-${style.galleryId()}").scrollIntoSafeZone().assertExists()
+            compose.onNodeWithTag("ex-gallery-preview-lyric-${style.galleryId()}", useUnmergedTree = true).assertExists()
+        }
+        compose.onNodeWithTag("ex-gallery-lyric-expressive").scrollIntoSafeZone()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil(5_000) { RemoteGalleryStore.state.selectedLyricId == "expressive" }
+        assertEquals(ExLyricStyle.Expressive, RemoteGalleryStore.state.lyricPreset?.style)
+        compose.onNodeWithContentDescription("返回").scrollIntoSafeZone().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("返回").scrollIntoSafeZone().performClick()
         compose.waitForIdle()
 
         // 播放与字幕：播放偏好开关 + 倍速 / 睡眠 / 快退快进 + 字幕样式 + 广告跳过。
@@ -1384,4 +1513,33 @@ class ExpressiveUiTest {
         compose.onNodeWithText("清除密钥").assertDoesNotExist()
         compose.onNodeWithText("接口地址").scrollIntoSafeZone().assertExists()
     }
+
+    @Test
+    fun expressive_chrome_is_dynamic_so_dock_and_mini_react_to_appearance_without_page_switch() {
+        var dark by mutableStateOf(true)
+        compose.setContent {
+            val chrome = ExpressiveChrome(
+                palette = ExpressivePalettes.from(0L, 0L, dark = dark, dynamic = false),
+                glass = false,
+            )
+            CompositionLocalProvider(LocalExpressiveChrome provides chrome) {
+                // 两个无参颜色参数的可跳过组件，模拟固定在页外的底栏 / 迷你条：
+                // 只靠 exPalette() 读取主题，必须在 chrome 变化时原地重组，不能等切页。
+                ChromeProbe(tag = "dock")
+                ChromeProbe(tag = "mini")
+            }
+        }
+        compose.onNodeWithText("dock:dark").assertExists()
+        compose.onNodeWithText("mini:dark").assertExists()
+        compose.runOnIdle { dark = false }
+        compose.waitForIdle()
+        compose.onNodeWithText("dock:light").assertExists()
+        compose.onNodeWithText("mini:light").assertExists()
+    }
+}
+
+@Composable
+private fun ChromeProbe(tag: String) {
+    val p = exPalette()
+    BasicText("$tag:${if (p.dark) "dark" else "light"}")
 }

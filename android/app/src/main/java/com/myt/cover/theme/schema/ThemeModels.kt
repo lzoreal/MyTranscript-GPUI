@@ -420,6 +420,8 @@ data class LyricStyleSpec(
     val highlight: String = "line",
     val effect: String = "none",
     val effectIntensity: Float = 0.5f,
+    /** 行距倍率：1.0 = 默认行距，样式包可声明更松/更紧的歌词排布。 */
+    val lineGap: Float = 1.0f,
     val sizes: LyricSizes = LyricSizes(),
 ) {
     companion object {
@@ -436,6 +438,7 @@ data class LyricStyleSpec(
                 highlight = o.optString("highlight", "line").ifEmpty { "line" },
                 effect = o.optString("effect", "none").ifEmpty { "none" },
                 effectIntensity = (o.opt("effect_intensity") as? Number)?.toFloat() ?: 0.5f,
+                lineGap = (o.opt("line_gap") as? Number)?.toFloat() ?: 1.0f,
                 sizes = LyricSizes.fromJson(o.optJSONObject("sizes")),
             )
         }

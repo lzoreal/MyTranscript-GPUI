@@ -1,7 +1,7 @@
 package com.myt.cover.theme.expressive
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.myt.cover.model.Show
 import kotlin.math.PI
@@ -215,6 +215,8 @@ data class ExpressiveChrome(
     val glassStrength: Int = 50,
 )
 
-val LocalExpressiveChrome = staticCompositionLocalOf {
+// 主题色板必须用动态 CompositionLocal：日夜 / 外观切换只改 chrome 值、不改各页面参数，
+// staticCompositionLocalOf 不会记录读取方，底栏 / 迷你条 / 页面子树会被跳过重组而停在旧配色。
+val LocalExpressiveChrome = compositionLocalOf {
     ExpressiveChrome(ExpressivePalettes.from(0xFF1E3E59, 0xFF0B1F2E, dark = true), glass = true)
 }

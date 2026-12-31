@@ -46,6 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.myt.cover.feature.musichome.MusicHomeController
 import com.myt.cover.feature.musichome.MusicPlayMode
+import com.myt.cover.plugin.MusicAccount
 import com.myt.cover.plugin.MusicPlaylist
 import com.myt.cover.plugin.MusicTrack
 import com.myt.cover.ui.MpIcon
@@ -123,7 +124,7 @@ private fun StateLine(text: String) {
         text = text,
         size = 13.sp,
         color = p.onSurfaceVariant,
-        maxLines = 6,
+        maxLines = 2,
         lineHeight = 19.sp,
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp),
     )
@@ -319,6 +320,178 @@ private fun MusicPlaylistCard(playlist: MusicPlaylist, onClick: () -> Unit) {
     }
 }
 
+/** 顶栏右侧账号入口：收起为单个 36dp 圆形头像按钮，不占整行；点击进入账号管理浮层。 */
+@Composable
+private fun MusicAccountButton(
+    loggedIn: Boolean,
+    account: MusicAccount?,
+    providerLabel: String,
+    syncing: Boolean,
+    onClick: () -> Unit,
+) {
+    val p = exPalette()
+    val label = if (loggedIn) account?.nickname?.takeIf { it.isNotBlank() } ?: providerLabel else "未登录"
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .exClick(onClick = onClick, pressScale = 0.94f, highlight = 0.05f)
+            .semantics { contentDescription = if (loggedIn) "账号：$label" else "账号未登录" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (loggedIn) {
+            MusicCover(
+                url = account?.avatarUrl,
+                title = label,
+                modifier = Modifier.size(36.dp),
+                shape = CircleShape,
+                placeholderText = label,
+                iconSize = 16.dp,
+            )
+        } else {
+            Box(
+                modifier = Modifier.size(36.dp).clip(CircleShape).background(p.surfaceHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (syncing) {
+                    ExLoadingDots(tint = p.onSurfaceVariant, dotSize = 3.dp, dotGap = 3.dp)
+                } else {
+                    MpIcon(MpIconKind.Person, Modifier.size(18.dp), p.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** 账号管理浮层：扫码登录 / 取消 / 二维码 / 已登录账号信息与退出登录，随控制器状态实时刷新。 */
+@Composable
+internal fun MusicAccountSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
+    val p = exPalette()
+    val controller = state.extras.musicHome ?: return
+    val provider = controller.provider
+    val account = controller.accounts.firstOrNull { it.provider == provider }
+    val loggedIn = account?.loggedIn == true
+    val providerLabel = if (provider == "qq") "QQ 音乐" else "网易云音乐"
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 4.dp).height(52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ExText("账号", size = 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        ExIconButton(
+            icon = MpIconKind.Close,
+            contentDescription = "关闭账号",
+            onClick = { send(ExIntent.CloseSheet) },
+            size = 40.dp,
+            iconSize = 18.dp,
+            glass = false,
+            tint = p.onSurfaceVariant,
+        )
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(bottom = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (loggedIn) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MusicCover(
+                    url = account?.avatarUrl,
+                    title = account?.nickname,
+                    modifier = Modifier.size(52.dp),
+                    shape = CircleShape,
+                    placeholderText = account?.nickname?.takeIf { it.isNotBlank() } ?: providerLabel,
+                    iconSize = 22.dp,
+                )
+                Column(Modifier.weight(1f)) {
+                    ExText(
+                        text = account?.nickname?.takeIf { it.isNotBlank() } ?: providerLabel,
+                        size = 16.sp,
+                        weight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        lineHeight = 21.sp,
+                    )
+                    ExText(
+                        text = providerLabel,
+                        size = 12.sp,
+                        color = p.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+                MusicPill("退出登录", primary = false, onClick = { controller.logout() })
+            }
+            controller.accountError?.let { StateLine(it) }
+        } else when {
+            controller.qrLoading -> {
+                ExThinkingText(
+                    text = "正在获取二维码…",
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                )
+                Spacer(Modifier.height(14.dp))
+                MusicPill("取消", primary = false, onClick = { controller.cancelLogin() })
+            }
+            controller.qr != null -> {
+                val bmp = controller.qrBitmap
+                if (bmp != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White)
+                            .padding(14.dp),
+                    ) {
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = "登录二维码",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(196.dp),
+                        )
+                    }
+                }
+                ExText(
+                    text = if (provider == "qq") "手机 QQ 扫码登录" else "${providerLabel}扫码登录",
+                    size = 14.sp,
+                    weight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+                if (controller.qrStatus.isNotBlank()) {
+                    ExText(
+                        text = controller.qrStatus,
+                        size = 13.sp,
+                        color = p.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+                if (provider == "qq") {
+                    ExText(
+                        text = "用微信、系统相机或 QQ 音乐扫会打开 QQ 下载页，无法登录",
+                        size = 12.sp,
+                        color = p.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                MusicPill("取消", primary = false, onClick = { controller.cancelLogin() })
+            }
+            else -> {
+                ExText(
+                    text = "${providerLabel}账号未登录",
+                    size = 14.sp,
+                    color = p.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                controller.qrError?.let { StateLine(it) }
+                controller.accountError?.let { StateLine(it) }
+                Spacer(Modifier.height(8.dp))
+                MusicPill("扫码登录", primary = true, onClick = { controller.startLogin() })
+            }
+        }
+    }
+}
+
 /** 原生音乐首页：账号扫码登录（网易云 / QQ）、推荐与我的歌单、原生搜索、封面、播放队列与模式。 */
 @Composable
 fun ExMusicHomeView(
@@ -366,98 +539,26 @@ fun ExMusicHomeView(
                 title = "音乐",
                 backContentDescription = "返回",
                 onBack = if (showBack) ({ send(ExIntent.Back) }) else null,
+                trailing = {
+                    MusicAccountButton(
+                        loggedIn = loggedIn,
+                        account = account,
+                        providerLabel = providerLabel,
+                        syncing = controller.loadingHome && controller.accounts.isEmpty(),
+                        onClick = { send(ExIntent.OpenMusicAccount) },
+                    )
+                },
             )
         }
         item(key = "music-providers") {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExChip("网易云音乐", { controller.selectProvider("netease") }, selected = provider == "netease")
                 ExChip("QQ 音乐", { controller.selectProvider("qq") }, selected = provider == "qq")
             }
-        }
-        item(key = "music-account") {
-            Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    when {
-                        loggedIn -> {
-                            MusicCover(
-                                url = account?.avatarUrl,
-                                title = account?.nickname,
-                                modifier = Modifier.size(30.dp),
-                                shape = CircleShape,
-                                placeholderText = account?.nickname?.ifBlank { providerLabel } ?: providerLabel,
-                                iconSize = 15.dp,
-                            )
-                            ExText(
-                                text = account?.nickname?.takeIf { it.isNotBlank() } ?: providerLabel,
-                                size = 15.sp,
-                                weight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                            )
-                            MusicPill("退出登录", primary = false, onClick = { controller.logout() })
-                        }
-                        controller.qr != null || controller.qrLoading -> {
-                            ExText("未登录", size = 13.sp, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
-                            MusicPill("取消", primary = false, onClick = { controller.cancelLogin() })
-                        }
-                        controller.loadingHome && controller.accounts.isEmpty() -> {
-                            ExText("正在同步…", size = 13.sp, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
-                        }
-                        else -> {
-                            ExText("未登录", size = 13.sp, color = p.onSurfaceVariant, modifier = Modifier.weight(1f))
-                            MusicPill("扫码登录", primary = true, onClick = { controller.startLogin() })
-                        }
-                    }
-                }
-                controller.accountError?.let { StateLine(it) }
-            }
-        }
-        if (controller.qrLoading) {
-            item(key = "music-qr-loading") {
-                ExThinkingText(text = "正在获取二维码…", modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
-            }
-        } else if (controller.qr != null) {
-            item(key = "music-qr") {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val bmp = controller.qrBitmap
-                    if (bmp != null) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Color.White)
-                                .padding(14.dp),
-                        ) {
-                            Image(
-                                bitmap = bmp,
-                                contentDescription = "登录二维码",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(196.dp),
-                            )
-                        }
-                    }
-                    if (controller.qrStatus.isNotBlank()) {
-                        ExText(
-                            text = controller.qrStatus,
-                            size = 13.sp,
-                            color = p.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                    }
-                }
-            }
-        } else if (controller.qrError != null) {
-            item(key = "music-qr-error") { StateLine(controller.qrError.orEmpty()) }
         }
         item(key = "music-search") {
             Row(

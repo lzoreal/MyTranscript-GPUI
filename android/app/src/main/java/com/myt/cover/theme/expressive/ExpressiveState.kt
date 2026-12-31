@@ -3,6 +3,8 @@ package com.myt.cover.theme.expressive
 import androidx.compose.runtime.Immutable
 import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.HomeModule
+import com.myt.cover.data.DockItem
+import com.myt.cover.data.DockLayoutRules
 import com.myt.cover.feature.yearend.YearEndArchive
 import com.myt.cover.model.Chapter
 import com.myt.cover.model.Episode
@@ -117,6 +119,8 @@ None, Queue, Features, Reader, Line, Word, Share, ShareLine, AddFeed, Station, A
     CalendarShows,
     /** 设置「首页模块」：调整表现力首页各区段的顺序与开关。 */
     HomeModules,
+    /** 设置「底栏」：调整底栏页签顺序、显隐与独立搜索圆钮。 */
+    Dock,
     /** 首页「复习生词」：逐词回想释义并标记掌握。 */
     VocabReview,
     /** 字幕页「更多」：阅读设置 / 本集文字稿（复制·导出·重载）/ 学习工具 / 离线转写。 */
@@ -125,6 +129,8 @@ None, Queue, Features, Reader, Line, Word, Share, ShareLine, AddFeed, Station, A
     ReaderExport,
     /** 字幕页「更多」内的本集面板子浮层（复用单集正文四面板）。 */
     ReaderAsk, ReaderAd, ReaderAsr,
+    /** 音乐首页：账号管理（扫码登录 / 退出登录）。 */
+    MusicAccount,
 }
 
 /**
@@ -150,6 +156,31 @@ enum class ExPlayerStyle(val label: String) {
     Classic("经典"),
     Circle("圆封面"),
     Immersive("沉浸"),
+}
+
+/**
+ * 歌词样式：与播放页样式同名同序的五个内置预设，外加「跟随播放器」。
+ * [Auto] 直接取当前播放页样式对应的歌词预设，玩家切播放器样式时歌词同步换肤。
+ */
+enum class ExLyricStyle(val label: String) {
+    Auto("跟随播放器"),
+    Apple("Apple"),
+    Expressive("表现力"),
+    Classic("经典"),
+    Circle("圆封面"),
+    Immersive("沉浸");
+
+    /** 解析成实际生效的内置歌词预设（Auto 跟随当前播放页样式）。 */
+    fun resolve(playerStyle: ExPlayerStyle): ExLyricStyle = when (this) {
+        Auto -> when (playerStyle) {
+            ExPlayerStyle.AppleMusic -> Apple
+            ExPlayerStyle.Expressive -> Expressive
+            ExPlayerStyle.Classic -> Classic
+            ExPlayerStyle.Circle -> Circle
+            ExPlayerStyle.Immersive -> Immersive
+        }
+        else -> this
+    }
 }
 
 enum class ExAppearance(val label: String) {
@@ -212,6 +243,8 @@ data class ExEpisode(
     val durationMs: Long get() = episode.durationSec * 1000L
     /** 单集带视频源（播放 / 视频单集菜单与视频页入口的文案按它切换）。 */
     val hasVideo: Boolean get() = episode.hasVideo
+    /** 插件音乐曲目（id 以 `music:` 开头）：只属于音乐页 / 队列 / 播放页，不进播客首页与播客搜索。 */
+    val isMusicTrack: Boolean get() = id.startsWith("music:")
 }
 
 /** 文字稿一行：英文原文（可带词级时间）+ 简中译文 + 拼音音译。 */
@@ -1162,6 +1195,8 @@ data class ExUiExtras(
     val audioDetailError: String? = null,
     val musicHomeAvailable: Boolean = false,
     val musicHome: com.myt.cover.feature.musichome.MusicHomeController? = null,
+    /** 正在播放音乐单集时的播放模式（顺序循环 / 随机播放 / 单曲循环）；播客单集为 null。 */
+    val musicPlayMode: com.myt.cover.feature.musichome.MusicPlayMode? = null,
     val sleepRemainingMin: Int? = null,
     val sleepFade: Boolean = true,
     val skipSilence: Boolean = false,
@@ -1197,6 +1232,12 @@ data class ExUiExtras(
     val homeHidden: Set<HomeModule> = HomeLayoutRules.DEFAULT_HIDDEN,
     /** 表现力首页模块样式变体（只存非默认样式）。 */
     val homeStyles: Map<HomeModule, String> = emptyMap(),
+    /** 表现力底栏页签顺序（始终包含全部页签，含已隐藏项）。 */
+    val dockOrder: List<DockItem> = DockLayoutRules.DEFAULT_ORDER,
+    /** 表现力底栏已隐藏的页签（播客固定显示，不进入隐藏集合）。 */
+    val dockHidden: Set<DockItem> = DockLayoutRules.DEFAULT_HIDDEN,
+    /** 表现力底栏独立搜索圆钮是否显示。 */
+    val dockSearchVisible: Boolean = DockLayoutRules.DEFAULT_SEARCH_VISIBLE,
     /** 年度榜单对象筛选（show = 节目 / episode = 单集 / channel = 频道）。 */
     val yeSubject: String = "show",
     /** 已点播放 / 起播，但播放器尚未真正进入播放态（连接 / 缓冲中）：按钮先切到暂停并显示等待环。 */
@@ -1215,6 +1256,8 @@ data class ExUiExtras(
     val customThemeError: String? = null,
     /** 息屏歌词开关（仅小米 HyperOS 生效）；主构造函数已接近 JVM 255 槽上限，放扩展分组。 */
     val moduleAodLyrics: Boolean = true,
+    /** 歌词样式：默认跟随播放页样式；也可单独选五个内置歌词预设之一（放扩展分组，避免主构造函数超 255 槽）。 */
+    val lyricStyle: ExLyricStyle = ExLyricStyle.Auto,
     /** 电台当前国家代码筛选（空串 = 全部）。 */
     val radioCountryCode: String = "",
     /** 电台当前语言筛选（空串 = 全部）。 */
@@ -1235,6 +1278,7 @@ data class ExCustomTheme(
     val readonly: Boolean = false,
 )
 
+val ExUiState.lyricStyle: ExLyricStyle get() = extras.lyricStyle
 val ExUiState.radioCountryCode: String get() = extras.radioCountryCode
 val ExUiState.radioLanguage: String get() = extras.radioLanguage
 val ExUiState.radioCountryFacets: List<ExFacet> get() = extras.radioCountryFacets
@@ -1269,6 +1313,7 @@ val ExUiState.showAutoDownload: Boolean get() = extras.showAutoDownload
 val ExUiState.showNotifyNew: Boolean get() = extras.showNotifyNew
 val ExUiState.showQueueFirst: Boolean get() = extras.showQueueFirst
 val ExUiState.shuffle: Boolean get() = extras.shuffle
+val ExUiState.musicPlayMode: com.myt.cover.feature.musichome.MusicPlayMode? get() = extras.musicPlayMode
 val ExUiState.searchTranscriptHits: List<ExSearchTranscriptHit> get() = extras.searchTranscriptHits
 val ExUiState.searchTranscriptLoading: Boolean get() = extras.searchTranscriptLoading
 val ExUiState.queueAutoDownload: Boolean get() = extras.queueAutoDownload
@@ -1284,6 +1329,9 @@ val ExUiState.aiCustomModel: Boolean get() = extras.aiCustomModel
 val ExUiState.homeModules: List<HomeModule> get() = extras.homeModules
 val ExUiState.homeHidden: Set<HomeModule> get() = extras.homeHidden
 val ExUiState.homeStyles: Map<HomeModule, String> get() = extras.homeStyles
+val ExUiState.dockOrder: List<DockItem> get() = extras.dockOrder
+val ExUiState.dockHidden: Set<DockItem> get() = extras.dockHidden
+val ExUiState.dockSearchVisible: Boolean get() = extras.dockSearchVisible
 val ExUiState.yeSubject: String get() = extras.yeSubject
 val ExUiState.playStarting: Boolean get() = extras.playStarting
 val ExUiState.vocabReviewWord: String? get() = extras.vocabReviewWord
@@ -1702,15 +1750,15 @@ data class ExUiState(
 
     /** 首页「继续收听」：收听历史里听到一半（> 3 秒且未听完）的在库单集，最近收听在前。 */
     val resumeHistory: List<ExHistoryItem>
-        get() = history.filter { it.episode != null && !it.finished && it.positionMs > 3_000L }
+        get() = history.filter { it.episode != null && !it.episode.isMusicTrack && !it.finished && it.positionMs > 3_000L }
 
     /** 已听完的在库单集（首页「再听一遍」），按历史顺序去重。 */
     val replayEpisodes: List<ExEpisode>
-        get() = history.asSequence().filter { it.finished }.mapNotNull { it.episode }.distinctBy { it.id }.toList()
+        get() = history.asSequence().filter { it.finished }.mapNotNull { it.episode }.filterNot { it.isMusicTrack }.distinctBy { it.id }.toList()
 
     /** 首页/播客聚合使用的单集池：正式数据仅含已订阅节目；演示/单测未提供时回落全量目录。 */
     val homePool: List<ExEpisode>
-        get() = libraryEpisodes ?: episodes
+        get() = (libraryEpisodes ?: episodes).filterNot { it.isMusicTrack }
 
     /** 每个节目目录里的第一集（保持目录顺序）。 */
     val latestEpisodes: List<ExEpisode>
@@ -1721,7 +1769,8 @@ data class ExUiState(
 
     /** Hero 选片优先级：显式指定 → 正在播放 → 有进度的续播 → 最新未读新单集 → 最近更新首集。 */
     val hero: ExEpisode?
-        get() = episode(heroId) ?: episode(nowPlayingId) ?: resumeHero
+        get() = listOfNotNull(episode(heroId), episode(nowPlayingId)).firstOrNull { !it.isMusicTrack }
+            ?: resumeHero
             ?: homePool.firstOrNull { it.isNew } ?: latestEpisodes.firstOrNull()
 
     val heroReason: ExHeroReason
@@ -1917,6 +1966,10 @@ sealed interface ExIntent {
     data class SkipBy(val seconds: Int) : ExIntent
     data object PrevEpisode : ExIntent
     data object NextEpisode : ExIntent
+    /** 播放页音乐单集：顺序循环 → 随机播放 → 单曲循环。 */
+    data object CycleMusicMode : ExIntent
+    /** 音乐首页：打开账号管理浮层。 */
+    data object OpenMusicAccount : ExIntent
     data class PlayEpisode(val id: String, val openPlayer: Boolean = true) : ExIntent
     data object ToggleLiked : ExIntent
     data object CycleSpeed : ExIntent
@@ -2147,6 +2200,17 @@ sealed interface ExIntent {
     data class SetHomeModuleStyle(val module: HomeModule, val style: String) : ExIntent
     /** 恢复默认顺序、默认开关与默认样式（默认关闭的新模块保持关闭）。 */
     data object ResetHomeModules : ExIntent
+    // ---- 表现力底栏自定义：顺序、显隐与独立搜索圆钮（设置页「底栏」浮层）----
+    /** 打开「底栏」配置浮层。 */
+    data object OpenDockSettings : ExIntent
+    /** 显示 / 隐藏底栏单个页签（播客固定显示；不可用页签忽略）。 */
+    data class ToggleDockItem(val item: DockItem) : ExIntent
+    /** 底栏页签上移（delta < 0）/ 下移（delta > 0）。 */
+    data class MoveDockItem(val item: DockItem, val delta: Int) : ExIntent
+    /** 显示 / 隐藏底栏独立搜索圆钮。 */
+    data class SetDockSearchVisible(val on: Boolean) : ExIntent
+    /** 恢复默认底栏顺序、全部页签显示与搜索圆钮显示。 */
+    data object ResetDock : ExIntent
     /** 打开首页「复习生词」浮层。 */
     data object OpenVocabReview : ExIntent
     /** 点文字稿里带下划线的生词：打开复习浮层并优先显示该词。 */
@@ -2496,6 +2560,7 @@ sealed interface ExIntent {
     data object ConfirmClearDownloads : ExIntent
     data class SetAppearance(val mode: ExAppearance) : ExIntent
     data class SetPlayerStyle(val style: ExPlayerStyle) : ExIntent
+    data class SetLyricStyle(val style: ExLyricStyle) : ExIntent
     data class SetGlass(val on: Boolean) : ExIntent
     data class SetGlassStrength(val value: Int) : ExIntent
     data class SetMotion(val on: Boolean) : ExIntent

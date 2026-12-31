@@ -24,15 +24,15 @@ object Signature {
     /** 换集交接：纵向位移上限（dp），旧集抬走、新集从下方落位。 */
     const val SWAP_DISTANCE_DP = 18f
 
-    /** 电台换台：相邻台露出的宽度（dp）。 */
-    const val NEIGHBOR_PEEK_DP = 12f
+    /** 电台换台：相邻台露出的宽度（dp）。34dp ≈ 108dp 圆标的 1/3，看得出是一枚完整圆标而不是一弯月牙。 */
+    const val NEIGHBOR_PEEK_DP = 34f
 
     /** 电台换台：邻标缩放与透明度（绝不绕轴旋转）。 */
-    const val NEIGHBOR_SCALE = 0.94f
-    const val NEIGHBOR_ALPHA = 0.72f
+    const val NEIGHBOR_SCALE = 0.88f
+    const val NEIGHBOR_ALPHA = 0.88f
 
-    /** 电台换台：邻标换台时的推进距离（dp），从场外推到只露 12dp。 */
-    const val NEIGHBOR_TRAVEL_DP = 18f
+    /** 电台换台：邻标换台时的推进距离（dp），从场外推到露出 [NEIGHBOR_PEEK_DP]。 */
+    const val NEIGHBOR_TRAVEL_DP = 22f
 
     /** 句带换气：文字稿换句时整条文字带纵向跟位上限（dp）。 */
     const val LINE_SHIFT_DP = 6f

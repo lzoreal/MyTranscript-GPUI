@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -62,26 +63,37 @@ import com.myt.cover.theme.schema.ThemeLayout
 import java.io.File
 import kotlin.math.min
 
+// 主题令牌与资源目录必须用动态 CompositionLocal：切换外观（亮/暗）或主题时这些值会变，
+// 但调用方参数不变；用 staticCompositionLocalOf 会让已跳过的子树继续用旧主题色/旧背景/旧字体。
 /** 当前激活的自定义主题解析结果（null = 内置表现力配色）。 */
-val LocalExTheme = staticCompositionLocalOf<ResolvedTheme?> { null }
+val LocalExTheme = compositionLocalOf<ResolvedTheme?> { null }
 
 /** 当前激活主题的 `assets/` 目录（背景图 / 字体 / 卡片材质从这里读取）。 */
-val LocalExThemeAssetsDir = staticCompositionLocalOf<String?> { null }
+val LocalExThemeAssetsDir = compositionLocalOf<String?> { null }
 
 /** 播放器局部样式解析源：基础主题叠加独立播放器样式槽位（未选槽位时等同 [LocalExTheme]）。 */
-val LocalExPlayerTheme = staticCompositionLocalOf<ResolvedTheme?> { null }
+val LocalExPlayerTheme = compositionLocalOf<ResolvedTheme?> { null }
 
 /** 歌词局部样式解析源：基础主题叠加独立歌词样式槽位（未选槽位时等同 [LocalExTheme]）。 */
-val LocalExLyricTheme = staticCompositionLocalOf<ResolvedTheme?> { null }
+val LocalExLyricTheme = compositionLocalOf<ResolvedTheme?> { null }
+
+/** 联网下载到本地并选中的播放页样式包（null 表示沿用内置样式偏好）。 */
+val LocalExRemotePlayerStyle = staticCompositionLocalOf<RemotePlayerStyle?> { null }
+
+/** 联网下载到本地并选中的歌词样式包（null 表示沿用内置歌词样式偏好）。 */
+val LocalExRemoteLyricStyle = staticCompositionLocalOf<RemoteLyricStyle?> { null }
 
 /** 播放器样式来源主题的 `assets/` 目录（跨主题选样式时指向来源主题自己的资源目录）。 */
-val LocalExPlayerAssetsDir = staticCompositionLocalOf<String?> { null }
+val LocalExPlayerAssetsDir = compositionLocalOf<String?> { null }
+
+/** 当前生效的声明式播放器皮肤（内置场景或主题包 `assets/skin/scene.json`）；null 时走原五套播放器样式。 */
+val LocalExPlayerSkin = compositionLocalOf<PlayerSkinSource?> { null }
 
 /** 歌词样式来源主题的 `assets/` 目录（跨主题选样式时指向来源主题自己的资源目录）。 */
-val LocalExLyricAssetsDir = staticCompositionLocalOf<String?> { null }
+val LocalExLyricAssetsDir = compositionLocalOf<String?> { null }
 
 /** 当前生效的界面字体族：默认 Poppins，自定义主题注入字体资源或系统族。 */
-val LocalExFontFamily = staticCompositionLocalOf { ExDefaultFontFamily }
+val LocalExFontFamily = compositionLocalOf { ExDefaultFontFamily }
 
 /** 主题是否声明了需要显示在页面内容之下的背景/特效层。 */
 fun ResolvedTheme.hasSurfaceDecoration(): Boolean {

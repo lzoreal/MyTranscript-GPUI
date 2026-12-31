@@ -73,6 +73,7 @@ fun ExShowView(
     val ctx = LocalContext.current
     val storeState = ThemeStore.state
     val intro = detail.show.description.trim()
+    var bulkMenu by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -108,6 +109,36 @@ fun ExShowView(
                             glass = false,
                             tint = p.onSurfaceVariant,
                         )
+                        if (detail.episodes.isNotEmpty()) {
+                            // 批量已听 / 未听收进顶栏「更多」，筛选芯片行只留 4 枚排序 / 筛选 tab，不会再被挤出屏幕。
+                            Box {
+                                ExIconButton(
+                                    icon = MpIconKind.More,
+                                    contentDescription = "更多操作",
+                                    onClick = { bulkMenu = true },
+                                    size = 40.dp,
+                                    iconSize = 18.dp,
+                                    glass = false,
+                                    tint = p.onSurfaceVariant,
+                                )
+                                DropdownMenu(expanded = bulkMenu, onDismissRequest = { bulkMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("全部标为已听") },
+                                        onClick = {
+                                            bulkMenu = false
+                                            send(ExIntent.MarkShowPlayed(true))
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("全部标为未听") },
+                                        onClick = {
+                                            bulkMenu = false
+                                            send(ExIntent.MarkShowPlayed(false))
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
             )
@@ -298,21 +329,6 @@ fun ExShowView(
                         text = tab.label,
                         selected = detail.tab == tab,
                         onClick = { send(ExIntent.SetShowTab(tab)) },
-                    )
-                }
-                if (detail.episodes.isNotEmpty()) {
-                    Spacer(Modifier.width(8.dp))
-                    ExChip(
-                        text = "全部已听",
-                        onClick = { send(ExIntent.MarkShowPlayed(true)) },
-                        height = 30.dp,
-                        horizontalPadding = 11.dp,
-                    )
-                    ExChip(
-                        text = "全部未听",
-                        onClick = { send(ExIntent.MarkShowPlayed(false)) },
-                        height = 30.dp,
-                        horizontalPadding = 11.dp,
                     )
                 }
             }

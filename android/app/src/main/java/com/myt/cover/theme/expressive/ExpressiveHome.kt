@@ -42,6 +42,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,10 +66,12 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myt.cover.data.DockItem
 import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.HomeModule
 import com.myt.cover.model.Show
@@ -100,11 +103,17 @@ fun ExHomeView(
     val theme = LocalExTheme.current
     val (themeOrder, themeHidden) = themeHomeLayout(theme, state.homeModules, state.homeHidden)
     val visibleModules = HomeLayoutRules.visibleLayout(themeOrder, themeHidden)
-    val hero = state.hero
+    val heroRaw = state.hero
+    // Hero 让位：Hero 恰好就是正在播的那一集时，底部悬浮迷你胶囊已经在展示同一集（封面 / 标题 / 播放键），
+    // 首页不再顶一张重复的「正在播放」大卡，首屏直接让给继续收听 / 接下来播放。
+    val hero = if (heroRaw != null && heroRaw.id == state.nowPlayingId) null else heroRaw
     val all = state.homePool
     val heroId = hero?.id
     val used = HashSet<String>().apply {
         heroId?.let(::add)
+        heroRaw?.id?.let(::add)
+        // 正在播的那一集由迷你胶囊承担，不从「继续收听 / 再听一遍 / 最近更新」里再推一遍。
+        state.nowPlayingId?.let(::add)
     }
     // 继续收听：收听日志里听到一半的在库单集，按最近收听倒序最多 5 条（不含 Hero 已在推的那一集）。
     val resumeItems = state.resumeHistory.mapNotNull { it.episode }.filter { it.id !in used }.take(5)
@@ -113,12 +122,14 @@ fun ExHomeView(
         val q = state.queue
         val curIdx = q.indexOfFirst { it.id == state.nowPlayingId }
         val after = if (curIdx >= 0) q.drop(curIdx + 1) else q
-        (after + q.take(curIdx.coerceAtLeast(0))).filter { it.id != state.nowPlayingId }.distinctBy { it.id }.take(3)
+        (after + q.take(curIdx.coerceAtLeast(0))).filter { it.id != state.nowPlayingId && !it.isMusicTrack }.distinctBy { it.id }.take(3)
     }
     val shows = all.map { it.show }.distinctBy { it.id }
     // 最近更新：每个节目取最新一集（排除 Hero 已推的那一集）。不再另铺「新单集」横滑，
     // 否则同一批节目封面会在 Hero / 新单集 / 你的节目 / 最近更新 里重复出现四次。
-    val latest = all.groupBy { it.show.id }.values.mapNotNull { group -> group.firstOrNull { it.id != heroId } }.take(6)
+    val latest = all.groupBy { it.show.id }.values.mapNotNull { group ->
+        group.firstOrNull { it.id != heroId && it.id != state.nowPlayingId }
+    }.take(6)
     val replay = state.replayEpisodes.filter { it.id !in used && it.id != heroId }.take(5)
     val newShowCount = all.filter { it.isNew }.map { it.show.id }.distinct().size
     val favCount = state.count(ExHomeFilter.Favorites)
@@ -149,7 +160,7 @@ fun ExHomeView(
         item(key = "header", contentType = "header") {
             Column(Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(56.dp).padding(start = ExPageGutter, end = 5.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp).padding(start = ExPageGutter, end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 头像位（SimpMusic HomeAccountButton）：36dp 圆形 → 「我的」。
@@ -164,21 +175,7 @@ fun ExHomeView(
                     ) {
                         ExGlyph(ExGlyphKind.Headphones, Modifier, p.onSurface, 19.dp)
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Row(
-                        modifier = Modifier.weight(1f).exHScrollFade(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ExHomeFilter.entries.forEach { f ->
-                            ExChip(
-                                text = "${f.label} ${state.count(f)}",
-                                selected = state.homeFilter == f,
-                                onClick = { send(ExIntent.SetFilter(f)) },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.weight(1f))
                     // 右圆钮（对齐 SimpMusic 顶栏 CreateActions 圆钮）：自定义首页模块 + 外观切换。
                     ExHomeModulesButton(
                         state = state,
@@ -208,6 +205,25 @@ fun ExHomeView(
                             modifier = Modifier,
                             tint = p.onSurfaceVariant,
                             size = 18.dp,
+                        )
+                    }
+                }
+                // 筛选芯片独占一整行：不再和两侧圆钮抢宽度，「全部 / 新单集 / 收藏 / 已下载」
+                // 四枚芯片首屏全部完整可见，选中态的蓝胶囊也不会被裁掉。
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                        .padding(start = ExPageGutter)
+                        .exHScrollFade(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ExHomeFilter.entries.forEach { f ->
+                        ExChip(
+                            text = "${f.label} ${state.count(f)}",
+                            selected = state.homeFilter == f,
+                            onClick = { send(ExIntent.SetFilter(f)) },
                         )
                     }
                 }
@@ -595,6 +611,17 @@ private fun ExHomeEmpty(state: ExUiState, send: (ExIntent) -> Unit) {
             weight = FontWeight.SemiBold,
             color = p.onSurface,
         )
+        if (unsubscribed) {
+            // 首启空态引导：一句话说清下一步做什么（订阅后新单集自动落到这里）。
+            ExText(
+                text = "去发现或搜索里挑几个节目订阅，新单集会出现在这里",
+                size = 13.sp,
+                weight = FontWeight.Normal,
+                color = p.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Box(
             modifier = Modifier
@@ -1250,7 +1277,8 @@ fun ExMiniBar(
             .fillMaxWidth()
             .height(64.dp)
             .exMiniPullUp(pull = pull, send = send) { ExIntent.PlayEpisode(ep.id, openPlayer = true) }
-            .exFloatingGlass(shape = shape)
+            // 迷你条只承载曲名/艺人一行信息：在清透玻璃上加强后景模糊并叠一层薄纱，避免列表大字透成重影。
+            .exFloatingGlass(shape = shape, overlay = p.surface.copy(alpha = 0.65f), blurBoostDp = 12f)
             .padding(start = 10.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1374,7 +1402,7 @@ fun ExMiniBar(
     }
 }
 
-/** 底部导航：主标签胶囊（播客 / 电台 / 发现）+ 独立圆形搜索钮，对齐 SimpMusic 底栏轮廓。 */
+/** 底部导航：主标签胶囊（按用户自定义顺序与显隐渲染的播客 / 电台 / 发现 / 音乐）+ 可关闭的独立搜索钮。 */
 @Composable
 fun ExDock(
     state: ExUiState,
@@ -1383,15 +1411,14 @@ fun ExDock(
 ) {
     val p = exPalette()
     val shape = RoundedCornerShape(32.dp)
-    val onHome = state.view == ExView.Home
-    val onRadio = state.view == ExView.Radio
-    val onDiscover = state.view == ExView.Discover
-    val onMusic = state.view == ExView.Music
-    val showDiscover = state.moduleDiscover
-    val showMusic = state.extras.musicHomeAvailable
-    val tabCount = 2 + (if (showDiscover) 1 else 0) + (if (showMusic) 1 else 0)
     val onSearch = state.view == ExView.Search
     val unread = state.inboxUnread
+    // 底栏页签全部由用户偏好与模块可用性派生（播客固定显示；发现跟随模块开关；音乐跟随音源插件）。
+    val items = exDockVisibleItems(state)
+    val tabCount = items.size.coerceAtLeast(1)
+    val activeItem = exDockItemOf(state.view)
+    val activeTab = if (activeItem != null) items.indexOf(activeItem) else -1
+    val showSearch = state.dockSearchVisible
     // 收纳锚点：底栏各图标在根坐标里的位置，浮层与长按菜单从对应图标长出/收回。
     val anchors = LocalExTuckAnchors.current
     val motionOn = LocalExpressiveMotion.current
@@ -1409,13 +1436,6 @@ fun ExDock(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val activeTab = when {
-            onHome -> 0
-            onRadio -> 1
-            onDiscover && showDiscover -> 2
-            onMusic && showMusic -> if (showDiscover) 3 else 2
-            else -> -1
-        }
         val lensScope = rememberCoroutineScope()
         val lens = remember { ExDockLensDynamics(activeTab.coerceAtLeast(0).toFloat(), lensScope) }
         val presence = remember { Animatable(if (activeTab >= 0) 1f else 0f) }
@@ -1461,9 +1481,9 @@ fun ExDock(
                     .matchParentSize()
                     .padding(horizontal = 6.dp)
                     .selectableGroup()
-                    .pointerInput(showDiscover, showMusic, activeTab, motionOn) {
-                        // 按住底栏左右拖动：玻璃跟手在格间移动，松手吸附到最近格并切换页面。
-                        val count = tabCount
+                    .pointerInput(items, activeTab, motionOn) {
+                        // 按住底栏左右拖动：玻璃跟手在格间移动，松手吸附到最近格并按当前页签顺序切换页面。
+                        val count = items.size.coerceAtLeast(1)
                         var dragPos = activeTab.coerceAtLeast(0).toFloat()
                         var lastTime = 0L
                         var dragging = false
@@ -1493,14 +1513,8 @@ fun ExDock(
                                         lens.endDrag(target.toFloat(), motionOn)
                                     }
                                     if (target != activeTab) {
-                                        when (target) {
-                                            0 -> send(ExIntent.OpenHome)
-                                            1 -> send(ExIntent.OpenRadio)
-                                            else -> when {
-                                                target == 2 && showDiscover -> send(ExIntent.OpenDiscover)
-                                                showMusic -> send(ExIntent.OpenMusic)
-                                                else -> send(ExIntent.OpenHome)
-                                            }
+                                        items.getOrNull(target)?.let { targetItem ->
+                                            send(targetItem.exDockOpenIntent())
                                         }
                                     }
                                 }
@@ -1530,62 +1544,43 @@ fun ExDock(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                ExDockTab(
-                    label = "播客",
-                    active = onHome,
-                    onClick = { send(ExIntent.OpenHome) },
-                    modifier = Modifier.weight(1f).exTuckAnchor(anchors, "podcasts"),
-                    icon = { tint -> ExGlyph(ExGlyphKind.Headphones, Modifier, tint, 20.dp) },
-                    tint = if (onHome) p.primary else p.onSurfaceVariant,
-                    labelColor = if (onHome) p.primary else p.onSurfaceVariant,
-                    tag = "ex-dock-podcasts",
-                    dot = unread > 0,
-                    contentDescription = if (unread > 0) "播客，有 $unread 集未听" else "播客",
-                    onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Library)) },
-                )
-                ExDockTab(
-                    label = "电台",
-                    active = onRadio,
-                    onClick = { send(ExIntent.OpenRadio) },
-                    modifier = Modifier.weight(1f).exTuckAnchor(anchors, "radio"),
-                    icon = { tint -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), tint) },
-                    tint = if (onRadio) p.primary else p.onSurfaceVariant,
-                    labelColor = if (onRadio) p.primary else p.onSurfaceVariant,
-                    tag = "ex-dock-radio",
-                    contentDescription = "电台",
-                    onLongClick = { send(ExIntent.OpenDockMenu(ExDockMenu.Radio)) },
-                )
-                // 「全部功能」从底栏移到「我的」页（仍保留完整入口浮层），底栏第三格给「发现」直达（模块关闭时收回两格）。
-                if (showDiscover) {
-                    ExDockTab(
-                        label = "发现",
-                        active = onDiscover,
-                        onClick = { send(ExIntent.OpenDiscover) },
-                        modifier = Modifier.weight(1f).exTuckAnchor(anchors, "discover"),
-                        icon = { tint -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), tint) },
-                        tint = if (onDiscover) p.primary else p.onSurfaceVariant,
-                        labelColor = if (onDiscover) p.primary else p.onSurfaceVariant,
-                        tag = "ex-dock-discover",
-                        contentDescription = "发现",
-                    )
-                }
-                if (showMusic) {
-                    ExDockTab(
-                        label = "音乐",
-                        active = onMusic,
-                        onClick = { send(ExIntent.OpenMusic) },
-                        modifier = Modifier.weight(1f).exTuckAnchor(anchors, "music"),
-                        icon = { tint -> MpIcon(MpIconKind.Music, Modifier.size(19.dp), tint) },
-                        tint = if (onMusic) p.primary else p.onSurfaceVariant,
-                        labelColor = if (onMusic) p.primary else p.onSurfaceVariant,
-                        tag = "ex-dock-music",
-                        contentDescription = "音乐",
-                    )
-                }
+                    items.forEach { item ->
+                        key(item) {
+                            val active = state.view == item.exDockView()
+                            val tint = if (active) p.primary else p.onSurfaceVariant
+                            ExDockTab(
+                                label = item.label,
+                                active = active,
+                                onClick = { send(item.exDockOpenIntent()) },
+                                modifier = Modifier.weight(1f).exTuckAnchor(anchors, item.exDockAnchorKey()),
+                                icon = { iconTint ->
+                                    when (item) {
+                                        DockItem.Home -> ExGlyph(ExGlyphKind.Headphones, Modifier, iconTint, 20.dp)
+                                        DockItem.Radio -> MpIcon(MpIconKind.Radio, Modifier.size(19.dp), iconTint)
+                                        DockItem.Discover -> MpIcon(MpIconKind.Grid, Modifier.size(19.dp), iconTint)
+                                        DockItem.Music -> MpIcon(MpIconKind.Music, Modifier.size(19.dp), iconTint)
+                                    }
+                                },
+                                tint = tint,
+                                labelColor = tint,
+                                tag = item.exDockTag(),
+                                dot = item == DockItem.Home && unread > 0,
+                                contentDescription = when {
+                                    item == DockItem.Home && unread > 0 -> "播客，有 $unread 集未听"
+                                    else -> item.label
+                                },
+                                onLongClick = when (item) {
+                                    DockItem.Home -> ({ send(ExIntent.OpenDockMenu(ExDockMenu.Library)) })
+                                    DockItem.Radio -> ({ send(ExIntent.OpenDockMenu(ExDockMenu.Radio)) })
+                                    else -> null
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
-        if (!onSearch) Box(
+        if (!onSearch && showSearch) Box(
             modifier = Modifier
                 .size(56.dp)
                 .exTuckAnchor(anchors, "search")
@@ -1682,3 +1677,4 @@ private fun ExDockTab(
         )
     }
 }
+

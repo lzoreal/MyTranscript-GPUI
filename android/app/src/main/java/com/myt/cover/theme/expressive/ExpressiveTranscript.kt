@@ -286,19 +286,33 @@ fun ExTranscriptView(
     bass: State<Float>,
     modifier: Modifier = Modifier,
 ) {
-    val apple = isApplePodcastStyle(state.playerStyle)
+    val remotePlayer = LocalExRemotePlayerStyle.current
+    val remoteLyric = LocalExRemoteLyricStyle.current
+    val effectivePlayer = effectiveExPlayerStyle(remotePlayer, state.playerStyle)
+    val apple = isApplePodcastStyle(effectivePlayer)
+    val lyricPage = state.trRadioLyrics || state.musicPlayMode != null
+    // 自定义歌词样式在 Apple 播放页下仍保留暗底，但改用带主色的暗色表现力色板，
+    // 让表现力 / 圆封面 / 沉浸与设置预览一样有主色强调，而不是被压成纯黑白灰。
+    val accentLyric = apple && lyricPage &&
+        effectiveExLyricStyle(remoteLyric, state.lyricStyle, effectivePlayer) != ExLyricStyle.Apple
     val archetype = themeTranscriptArchetype(LocalExTheme.current)
     val body: @Composable () -> Unit = {
         when {
             // 电台歌词：与播客文字稿共用同一套整页版式 / 专注模式 / 行组件。
             state.trRadioLyrics -> ExRadioLyricsTranscript(state, send, bass, modifier)
+            // 插件音乐歌词：同样套用歌词样式与预览页的分层，不再落回播客文字稿版式。
+            state.musicPlayMode != null -> ExMusicLyricsTranscript(state, send, bass, modifier)
             archetype == "paper" -> ExThemeTranscriptPaper(state, send, bass, modifier)
             archetype == "split" -> ExThemeTranscriptSplit(state, send, bass, modifier)
             archetype == "focus" || state.trFocus -> ExTranscriptFocus(state, send, bass, modifier)
             else -> ExTranscriptNormal(state, send, bass, modifier)
         }
     }
-    if (apple) ExApplePodcastTheme { body() } else body()
+    when {
+        accentLyric -> ExLyricAccentDarkTheme { body() }
+        apple -> ExApplePodcastTheme { body() }
+        else -> body()
+    }
 }
 
 @Composable
@@ -583,14 +597,14 @@ private fun TranscriptHeader(state: ExUiState, send: (ExIntent) -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 52.dp, end = 8.dp, bottom = 6.dp)
-                    .height(40.dp),
+                    .height(56.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("ex-tr-tabs-track")
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(25.dp))
                         .background(p.surfaceHigh.copy(alpha = if (p.dark) 0.50f else 0.72f))
                         .padding(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -964,6 +978,14 @@ val metrics = remember(state.readerFontSp, state.readerLead, state.readerParaDp)
         },
         content = {
             BoxWithConstraints(Modifier.fillMaxSize()) {
+                if (lines.isEmpty() && !state.transcriptLoading) {
+                    Box(
+                        Modifier.fillMaxSize().padding(horizontal = 32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TranscriptEmptyNotice(state = state, send = send, centered = true)
+                    }
+                } else {
                 val viewportHeight = maxHeight
                 val layoutDir = LocalLayoutDirection.current
                 val startPad = contentPadding.calculateStartPadding(layoutDir)
@@ -1011,11 +1033,6 @@ val metrics = remember(state.readerFontSp, state.readerLead, state.readerParaDp)
                     contentPadding = PaddingValues(start = startPad, end = endPad, top = topPad, bottom = bottomPad),
                     verticalArrangement = Arrangement.spacedBy(metrics.paragraphGapDp.dp),
                 ) {
-                    if (lines.isEmpty()) {
-                        item(key = "empty") {
-                            TranscriptEmptyNotice(state = state, send = send)
-                        }
-                    }
                     itemsIndexed(lines, key = { i, _ -> "line-$i" }) { i, line ->
                         val hitLine = searchLive && activeHit != null && activeHit.lineIndex == i
                         val marked = state.bookmarks.any {
@@ -1057,6 +1074,7 @@ val metrics = remember(state.readerFontSp, state.readerLead, state.readerParaDp)
                             )
                         }
                     }
+                }
                 }
             }
         },
@@ -1103,31 +1121,37 @@ internal fun TranscriptLineItem(
     /** 歌词主题对齐/高亮覆盖（null = 文字稿默认）。 */
     lyricAlign: ExLyricAlign? = null,
     lyricHighlight: ExLyricHighlight? = null,
+    /** 歌词样式下的非当前句透明度（null = 文字稿默认 0.80）。 */
+    lyricOtherAlpha: Float? = null,
 ) {
     val p = exPalette()
     val dim = !isCurrent
     val lyricGradient = isCurrent && lyricHighlight == ExLyricHighlight.Gradient
+    val lyricSweep = lyricHighlight == ExLyricHighlight.WordSweep
+    val otherEnAlpha = lyricOtherAlpha ?: 0.80f
+    val otherZhAlpha = lyricOtherAlpha?.let { (it + 0.08f).coerceAtMost(0.94f) } ?: 0.88f
     // 换句时前景色平滑交接（160ms Std），字号仍按层级明确切换，避免整屏瞬间跳亮/跳暗。
     val tintSpec = if (motionOn) tween<Color>(Motion.CONTROL, easing = Motion.Std) else snap()
     val enTint by animateColorAsState(
         targetValue = when {
             projected -> p.onSurface
             isCurrent -> if (lyricGradient) p.primary else p.onSurface
-            else -> p.onSurface.copy(alpha = 0.80f)
+            else -> p.onSurface.copy(alpha = otherEnAlpha)
         },
         animationSpec = tintSpec,
         label = "exTrEnTint",
     )
     val zhTint by animateColorAsState(
-        targetValue = if (isCurrent || projected) p.onSurface else p.onSurface.copy(alpha = 0.88f),
+        targetValue = if (isCurrent || projected) p.onSurface else p.onSurface.copy(alpha = otherZhAlpha),
         animationSpec = tintSpec,
         label = "exTrZhTint",
     )
     val timeTint by animateColorAsState(
         targetValue = when {
             projected -> p.primary
-            isCurrent -> p.onSurfaceVariant
-            else -> p.onSurfaceFaint
+            isCurrent -> p.onSurface
+            // 非当前句时间戳提到 onSurfaceVariant 86%：原 onSurfaceFaint 在 11sp 下几乎读不出来。
+            else -> p.onSurfaceVariant.copy(alpha = 0.86f)
         },
         animationSpec = tintSpec,
         label = "exTrTimeTint",
@@ -1180,9 +1204,9 @@ internal fun TranscriptLineItem(
                     playing = wordPlaying,
                     speed = wordSpeed,
                     nextSec = wordNextSec,
-                    color = p.onSurface,
-                    pendingColor = p.onSurface.copy(alpha = 0.38f),
-                    pillColor = p.primary.copy(alpha = 0.22f),
+                    color = if (lyricSweep) p.primary else p.onSurface,
+                    pendingColor = if (lyricSweep) p.onSurface.copy(alpha = 0.32f) else p.onSurface.copy(alpha = 0.38f),
+                    pillColor = if (lyricSweep) p.primary.copy(alpha = 0.16f) else p.primary.copy(alpha = 0.22f),
                     size = metrics.focusEnSp.sp,
                     weight = FontWeight.Bold,
                     lineHeight = metrics.focusEnLineSp.sp,
@@ -1258,7 +1282,7 @@ internal fun TranscriptLineItem(
                 Column(Modifier.width(42.dp)) {
                     ExText(
                         text = ExFormat.clock(line.startMs),
-                        size = 11.sp,
+                        size = 12.sp,
                         weight = FontWeight.SemiBold,
                         color = timeTint,
                         tabularNums = true,
@@ -1287,9 +1311,9 @@ internal fun TranscriptLineItem(
                         playing = wordPlaying,
                         speed = wordSpeed,
                         nextSec = wordNextSec,
-                        color = p.onSurface,
-                        pendingColor = p.onSurface.copy(alpha = 0.40f),
-                        pillColor = p.primary.copy(alpha = 0.20f),
+                        color = if (lyricSweep) p.primary else p.onSurface,
+                        pendingColor = if (lyricSweep) p.onSurface.copy(alpha = 0.32f) else p.onSurface.copy(alpha = 0.40f),
+                        pillColor = if (lyricSweep) p.primary.copy(alpha = 0.16f) else p.primary.copy(alpha = 0.20f),
                         size = if (isCurrent) metrics.currentEnSp.sp else metrics.normalEnSp.sp,
                         weight = FontWeight.Bold,
                         lineHeight = if (isCurrent) metrics.currentEnLineSp.sp else metrics.normalEnLineSp.sp,
@@ -1336,9 +1360,9 @@ internal fun TranscriptLineItem(
                         playing = wordPlaying,
                         speed = wordSpeed,
                         nextSec = wordNextSec,
-                        color = p.onSurface,
-                        pendingColor = p.onSurface.copy(alpha = 0.40f),
-                        pillColor = p.primary.copy(alpha = 0.20f),
+                        color = if (lyricSweep) p.primary else p.onSurface,
+                        pendingColor = if (lyricSweep) p.onSurface.copy(alpha = 0.32f) else p.onSurface.copy(alpha = 0.40f),
+                        pillColor = if (lyricSweep) p.primary.copy(alpha = 0.16f) else p.primary.copy(alpha = 0.20f),
                         size = if (isCurrent) metrics.zhCurrentEnSp.sp else metrics.zhNormalEnSp.sp,
                         weight = FontWeight.Bold,
                         lineHeight = if (isCurrent) metrics.zhCurrentEnLineSp.sp else metrics.zhNormalEnLineSp.sp,
@@ -1845,7 +1869,7 @@ private fun TranscriptSearchStep(forward: Boolean, enabled: Boolean, onClick: ()
     }
 }
 
-/** 空态 / 加载失败提示；失败时给重试入口，真实无稿不显示按钮。 */
+/** 空态 / 加载失败提示：大留白居中，失败时给重试入口，真实无稿不显示按钮。 */
 @Composable
 private fun TranscriptEmptyNotice(
     state: ExUiState,
@@ -1855,39 +1879,45 @@ private fun TranscriptEmptyNotice(
 ) {
     val p = exPalette()
     val error = state.transcriptError
+    val loading = error == null && state.transcriptLoading
     Column(
         modifier = modifier,
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        if (error == null && state.transcriptLoading) {
+        MpIcon(
+            MpIconKind.Book,
+            Modifier.size(34.dp),
+            p.onSurfaceFaint.copy(alpha = 0.56f),
+        )
+        Spacer(Modifier.height(14.dp))
+        if (loading) {
             ExThinkingText(
                 text = "正在加载文字稿…",
                 color = p.onSurfaceFaint,
-                size = 14.sp,
+                size = 15.sp,
                 weight = FontWeight.Medium,
-                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+                textAlign = TextAlign.Center,
             )
         } else {
-            ExStateText(
-                text = error ?: if (state.transcriptLoading) "正在加载文字稿…" else "暂无文字稿",
-                size = 14.sp,
-                weight = FontWeight.Medium,
-                color = p.onSurfaceFaint,
-                textAlign = if (centered) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
+            ExText(
+                text = error ?: "暂无文字稿",
+                size = 16.sp,
+                weight = FontWeight.SemiBold,
+                color = p.onSurfaceVariant,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
+                maxLines = 3,
             )
         }
         if (error != null) {
-            Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .exClick(onClick = { send(ExIntent.ReloadTranscript) }, pressScale = 0.92f)
-                    .semantics { contentDescription = "重试加载文字稿" }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                ExText("重试", size = 13.sp, weight = FontWeight.SemiBold, color = p.primary)
-            }
+            Spacer(Modifier.height(18.dp))
+            ExChip(
+                text = "重试",
+                onClick = { send(ExIntent.ReloadTranscript) },
+                selected = true,
+                height = 36.dp,
+                horizontalPadding = 16.dp,
+                modifier = Modifier.semantics { contentDescription = "重试加载文字稿" },
+            )
         }
     }
 }

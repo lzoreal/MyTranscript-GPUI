@@ -52,7 +52,11 @@ class CoverRepository(private val context: Context) {
 
     fun peek(id: String): ImageBitmap? = cache.get(id)
 
-    fun peek(show: Show): ImageBitmap? = cache.get(show.id)
+    fun peek(show: Show): ImageBitmap? = cache.get(coverKey(show))
+
+    /** 外部节目按「节目 id + 封面地址」缓存：同一节目/歌手换封面时不能命中旧图。 */
+    private fun coverKey(show: Show): String =
+        if (show.external) "${show.id}|${show.imageUrl.trim()}" else show.id
 
     /** 内置节目直接用原型校色值，不读位图也不采样：换 ROM 取色不会漂移，首帧就有色。 */
     private fun pinnedTint(show: Show): TintPair? =
@@ -84,11 +88,12 @@ class CoverRepository(private val context: Context) {
     }
 
     suspend fun load(show: Show): ImageBitmap? {
-        cache.get(show.id)?.let { return it }
+        val key = coverKey(show)
+        cache.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
-            cache.get(show.id)?.let { return@withContext it }
+            cache.get(key)?.let { return@withContext it }
             val bitmap = decodeCover(show, null) ?: return@withContext null
-            putCover(show.id, bitmap)
+            putCover(key, bitmap)
         }
     }
 
@@ -146,6 +151,7 @@ class CoverRepository(private val context: Context) {
 
     /** 移除外部 RSS 时清掉对应封面缓存与内存。 */
     fun forgetRemote(show: Show) {
+        cache.remove(coverKey(show))
         cache.remove(show.id)
         removeTint(tintKey(show))
         removeTint(show.id)
@@ -229,8 +235,16 @@ class CoverRepository(private val context: Context) {
                 connectTimeout = 10_000
                 readTimeout = 20_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "MyTranscript-Android/0.1 (RSS reader)")
-                setRequestProperty("Accept", "image/*,*/*;q=0.5")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) MyTranscript/0.1")
+                setRequestProperty("Accept", "image/avif,image/webp,image/*,*/*;q=0.8")
+                // 网易云 / QQ 音乐封面图床做防盗链校验：带来源站 Referer 提高直连成功率（与音乐列表封面加载一致）。
+                val host = runCatching { java.net.URI(show.imageUrl.trim()).host.orEmpty().lowercase() }.getOrDefault("")
+                when {
+                    host.contains("126.net") || host.contains("163.com") ->
+                        setRequestProperty("Referer", "https://music.163.com/")
+                    host.contains("qq.com") || host.contains("qpic.cn") ->
+                        setRequestProperty("Referer", "https://y.qq.com/")
+                }
             }
             if (conn.responseCode !in 200..299) return null
             var total = 0L

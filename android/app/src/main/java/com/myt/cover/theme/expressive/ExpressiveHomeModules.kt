@@ -3,7 +3,6 @@ package com.myt.cover.theme.expressive
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,8 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -122,6 +119,16 @@ private fun HomeModuleLayoutEditor(
         state.homeHidden != HomeLayoutRules.DEFAULT_HIDDEN ||
         HomeLayoutRules.encodeStyles(state.homeStyles).isNotEmpty()
     val addable = HomeModule.entries.count { it in state.homeHidden && it !in blocked }
+    val reorder = rememberExReorderController(visible = visible, stepDp = 58.dp) { module, delta ->
+        val from = visible.indexOf(module)
+        if (from >= 0) {
+            val to = (from + delta).coerceIn(0, visible.lastIndex)
+            if (to != from) {
+                val fullDelta = order.indexOf(visible[to]) - order.indexOf(module)
+                if (fullDelta != 0) send(ExIntent.MoveHomeModule(module, fullDelta))
+            }
+        }
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 6.dp).height(54.dp),
@@ -171,8 +178,10 @@ private fun HomeModuleLayoutEditor(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 24.dp).testTag("ex-home-mod-empty"),
             )
         }
-        visible.forEach { module ->
-            HomeModuleLayoutRow(module, order, excluded, state, send)
+        visible.forEachIndexed { index, module ->
+            key(module) {
+                HomeModuleLayoutRow(module, index, order, excluded, state, send, reorder)
+            }
         }
     }
 
@@ -212,18 +221,19 @@ private fun HomeModuleLayoutEditor(
 @Composable
 private fun HomeModuleLayoutRow(
     module: HomeModule,
+    index: Int,
     order: List<HomeModule>,
     excluded: Set<HomeModule>,
     state: ExUiState,
     send: (ExIntent) -> Unit,
+    reorder: ExReorderController<HomeModule>,
 ) {
     val p = exPalette()
     val style = HomeLayoutRules.styleOf(state.homeStyles, module)
     val variant = module.variant(style)
     val currentOrder by rememberUpdatedState(order)
     val currentExcluded by rememberUpdatedState(excluded)
-    var accum by remember(module) { mutableFloatStateOf(0f) }
-    val rowHeightPx = with(LocalDensity.current) { 58.dp.toPx() }
+    val isDragging = reorder.dragging == module
 
     fun moveVisibleBy(delta: Int) {
         val full = HomeLayoutRules.normalizeOrder(currentOrder)
@@ -240,6 +250,10 @@ private fun HomeModuleLayoutRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)
+            .exReorderItem(reorder, module, index)
+            .then(
+                if (isDragging) Modifier.background(p.surfaceHigh, RoundedCornerShape(16.dp)) else Modifier,
+            )
             .testTag("ex-home-mod-${module.name}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -248,32 +262,7 @@ private fun HomeModuleLayoutRow(
                 .size(40.dp)
                 .clip(CircleShape)
                 .exClick(onClick = {}, pressScale = 0.94f, highlight = 0.03f)
-                .pointerInput(module) {
-                    detectDragGestures(
-                        onDragStart = { accum = 0f },
-                        onDragEnd = { accum = 0f },
-                        onDragCancel = { accum = 0f },
-                    ) { change, dragAmount ->
-                        change.consume()
-                        accum += dragAmount.y
-                        val steps = (accum / rowHeightPx).toInt()
-                        if (steps != 0) {
-                            val full = HomeLayoutRules.normalizeOrder(currentOrder)
-                            val vis = full.filter { it !in currentExcluded }
-                            val from = vis.indexOf(module)
-                            if (from >= 0) {
-                                val to = (from + steps).coerceIn(0, vis.lastIndex)
-                                if (to != from) {
-                                    val fullDelta = full.indexOf(vis[to]) - full.indexOf(module)
-                                    send(ExIntent.MoveHomeModule(module, fullDelta))
-                                    accum -= steps * rowHeightPx
-                                } else {
-                                    accum = 0f
-                                }
-                            }
-                        }
-                    }
-                }
+                .exReorderDragHandle(reorder, module)
                 .testTag("ex-home-mod-drag-${module.name}")
                 .semantics {
                     contentDescription = "拖动排序${module.label}"

@@ -254,14 +254,21 @@ private fun AppRoot(
         ActivityResultContracts.RequestPermission()
     ) { /* 拒绝也不影响播放，只是不显示媒体通知 */ }
 
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    // 通知权限不再一进首屏就弹系统框：等用户第一次订阅节目（订阅数 0 → >0）之后再申请，本进程只主动问一次。
+    // 已有订阅的老用户冷启动不补弹；需要时可在 设置 → 收件箱与下载 → 新单集通知 按需开启。
+    var notificationAsked by remember { mutableStateOf(false) }
+    var lastSubCount by remember { mutableStateOf(vm.subscriptions.size) }
+    LaunchedEffect(vm.subscriptions.size) {
+        val now = vm.subscriptions.size
+        if (!notificationAsked && lastSubCount == 0 && now > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 vm.getApplication(),
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            notificationAsked = true
         }
+        lastSubCount = now
     }
 
     LaunchedEffect(Unit) {

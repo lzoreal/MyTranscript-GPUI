@@ -34,6 +34,8 @@ class ExTuckAnchors {
         fun anchorKey(sheet: ExSheet): String = when (sheet) {
             ExSheet.Station, ExSheet.AddStation, ExSheet.RadioSleep, ExSheet.RadioLyrics, ExSheet.RadioMore,
             ExSheet.RadioCountry, ExSheet.RadioLanguage -> "radio"
+            // 底栏设置从设置页打开（此时底栏不在场），借用播客格的锚点位置保持底部浮层动效一致。
+            ExSheet.Dock -> "podcasts"
             else -> "discover"
         }
 

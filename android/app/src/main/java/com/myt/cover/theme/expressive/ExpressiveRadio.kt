@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -280,13 +281,24 @@ fun ExRadioView(
                     err != null -> Box(Modifier.padding(horizontal = ExPageGutter, vertical = 6.dp)) {
                         ExRadioErrorRow(message = err, onRetry = { send(ExIntent.RetryRadio) })
                     }
-                    stations.isEmpty() && state.radioLoading -> ExThinkingText(
-                        text = "正在加载电台目录…",
-                        size = 14.sp,
-                        weight = FontWeight.Medium,
-                        color = p.onSurfaceFaint,
+                    stations.isEmpty() && state.radioLoading -> Column(
                         modifier = Modifier.padding(start = ExPageGutter, end = ExPageGutter, top = 8.dp, bottom = 4.dp),
-                    )
+                    ) {
+                        ExThinkingText(
+                            text = "正在加载电台目录…",
+                            size = 14.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint,
+                        )
+                        // 首次进入无本地目录，要联网拉约 23 MB 完整目录（慢网下要等几十秒），给出预期免得像卡死
+                        ExText(
+                            text = "首次进入需联网下载完整目录，约 23 MB；加载完成后下次秒开",
+                            size = 12.sp,
+                            weight = FontWeight.Medium,
+                            color = p.onSurfaceFaint.copy(alpha = 0.8f),
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                     stations.isEmpty() -> ExText(
                         text = when {
                             favCategory -> "还没有收藏电台"
@@ -1451,7 +1463,7 @@ private fun ExRadioStationRow(
 }
 
 /**
- * 自研母题「电台换台」（默认形态，非拟物）：焦点台圆标居中，左右邻台只在屏幕边缘露出 12dp 圆标边；
+ * 自研母题「电台换台」（默认形态，非拟物）：焦点台圆标居中，左右邻台在屏幕边缘各露出 34dp 圆标（约 1/3 圆，看得出是完整台标）；
  * 只靠位移（≤12dp 露出 + 18dp 推进）与轻缩放淡化表达前后，不做绕轴 3D 旋转。
  * 左右拖动超过 44dp 或点屏缘邻标换台；点焦点圆标 / 台名打开详情浮层。
  */
@@ -1529,12 +1541,12 @@ private fun ExStationSwitch(
                 ) {
                     ExReelDisc(station = prev, focused = false, onClick = { focus = (safeFocus - 1 + n) % n })
                 }
-                // 屏缘 24dp 热区：邻标只露 12dp，给手指留出可点范围（不发语义，不重复朗读）。
+                // 屏缘热区：邻标露出 34dp，热区覆盖整段可见区 + 一点余量（不发语义，不重复朗读）。
                 Box(
                     Modifier
                         .align(Alignment.CenterStart)
                         .fillMaxHeight()
-                        .width(24.dp)
+                        .width(40.dp)
                         .exClick(
                             onClick = { focus = (safeFocus - 1 + n) % n },
                             role = null,
@@ -1562,7 +1574,7 @@ private fun ExStationSwitch(
                     Modifier
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
-                        .width(24.dp)
+                        .width(40.dp)
                         .exClick(
                             onClick = { focus = (safeFocus + 1) % n },
                             role = null,
@@ -1704,7 +1716,7 @@ fun ExRadioMiniBar(
             .fillMaxWidth()
             .height(64.dp)
             .exMiniPullUp(pull = pull, send = send) { ExIntent.OpenRadioPlayer }
-            .exFloatingGlass(shape = shape)
+            .exFloatingGlass(shape = shape, overlay = p.surface.copy(alpha = 0.65f), blurBoostDp = 12f)
             .padding(start = 10.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1765,12 +1777,18 @@ fun ExRadioMiniBar(
 internal fun StationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val d = state.radioDetail ?: return
+    // 浮层直接贴在屏幕底部（不经 Scaffold 的导航栏内边距）：内容自己让出手势导航条，避免末行「暂无节目单」压到导航条上。
+    val placeShown = run {
+        val name = d.station.name
+        d.place.split(" · ").filter { it.isNotBlank() && !name.contains(it.trim(), ignoreCase = true) }.joinToString(" · ")
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 560.dp)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 8.dp),
+            .navigationBarsPadding()
+            .padding(bottom = 16.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = ExPageGutter, end = 6.dp, top = 8.dp),
@@ -1803,9 +1821,11 @@ internal fun StationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
             ExStationTile(d.station.name, artworkUrl = d.station.artworkUrl, size = 64.dp, monoSize = 21.sp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                ExText(d.place, size = 14.5.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                if (placeShown.isNotBlank()) {
+                    ExText(placeShown, size = 14.5.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                }
                 if (d.meta.isNotBlank()) {
-                    Spacer(Modifier.height(3.dp))
+                    if (placeShown.isNotBlank()) Spacer(Modifier.height(3.dp))
                     ExText(
                         text = d.meta,
                         size = 12.sp,
@@ -1854,7 +1874,7 @@ internal fun StationSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
         val homepage = d.homepage
         if (homepage != null) {
             ExRadioSheetPill(
-                text = "打开电台主页",
+                text = "打开官网主页",
                 primary = false,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = ExPageGutter).padding(top = 8.dp),
             ) { send(ExIntent.OpenStationHomepage(homepage)) }
@@ -2334,3 +2354,4 @@ private fun RadioFilterOptionRow(
         }
     }
 }
+

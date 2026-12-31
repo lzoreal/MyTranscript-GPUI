@@ -116,7 +116,7 @@ fun DiscoverScreen(vm: AppViewModel, onSearch: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             MpIcon(MpIconKind.Search, Modifier.size(16.dp), Tokens.T3)
-                            Text("搜索节目、单集、主题", color = Tokens.T3, fontSize = TypeScale.Body)
+                            Text("搜索节目、单集、电台", color = Tokens.T3, fontSize = TypeScale.Body)
                         }
                     }
                     item {

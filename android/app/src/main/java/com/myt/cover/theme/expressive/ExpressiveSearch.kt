@@ -52,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -97,6 +99,14 @@ fun ExSearchView(
     val q = state.searchQuery.trim()
     // 进入搜索页或再次点底栏搜索钮（tick 递增）时聚焦输入框（对齐经典 SearchOverlay 的 FocusRequester）。
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val submitAndDismiss = {
+        if (q.isNotEmpty()) send(ExIntent.SubmitSearch(state.searchQuery))
+        // 回车 / 点「搜索」提交后收起键盘，结果列表直接露出，不用再手动按返回。
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
     LaunchedEffect(state.searchFocusTick) { runCatching { focusRequester.requestFocus() } }
     // 输入停顿 420ms 自动在线检索：已对齐（含刚提交 / 点了最近词）或空词时不重复发起。
     LaunchedEffect(q, state.searchOnlineMatched) {
@@ -146,9 +156,7 @@ fun ExSearchView(
                         singleLine = true,
                         textStyle = TextStyle(fontFamily = ExFontFamily, color = p.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Normal),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
-                            if (q.isNotEmpty()) send(ExIntent.SubmitSearch(state.searchQuery))
-                        }),
+                        keyboardActions = KeyboardActions(onSearch = { submitAndDismiss() }),
                         cursorBrush = SolidColor(p.primary),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -183,7 +191,7 @@ fun ExSearchView(
                 }
             }
             SearchSubmitPill(enabled = q.isNotEmpty(), modifier = Modifier.testTag("ex-search-pill")) {
-                send(ExIntent.SubmitSearch(state.searchQuery))
+                submitAndDismiss()
             }
         }
         // 范围芯片：只列真实可过滤的五档（对齐 SimpMusic 搜索筛选行：top 10、横向 4dp 间距）。

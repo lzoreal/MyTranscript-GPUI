@@ -175,6 +175,8 @@ internal fun DrawScope.drawExGlassVeil(dark: Boolean, look: ExGlassLook, fill: C
 internal fun Modifier.exFloatingGlass(
     shape: Shape,
     overlay: Color = Color.Transparent,
+    /** 额外模糊量（dp）：迷你播放条这类承载单行文字、后方又是大标题列表的胶囊需要比底栏更强的后景模糊来消除透字重影。 */
+    blurBoostDp: Float = 0f,
 ): Modifier {
     val chrome = LocalExpressiveChrome.current
     val p = chrome.palette
@@ -186,7 +188,7 @@ internal fun Modifier.exFloatingGlass(
         // 清透玻璃外观（SimpMusic 同口径）：基础模糊 8dp × blurFactor（清透 ×0.25 ≈2dp，标准 8dp，
         // 着色 ×4 ≈32dp）。基准铺纱仍是薄纱（亮色压暗 4%，暗色提亮 6%）：清透收到 0.3×；着色时
         // 浅色换成 0.85 白霜、深色把白纱退场换成 #666 × 0.3 的乳灰霜；不做高饱和 vibrancy，浅蓝底不泛青。
-        val blurDp = look.blurDp.coerceIn(2f, 32f)
+        val blurDp = (look.blurDp + blurBoostDp).coerceIn(2f, 32f)
         val baseVeil = if (p.dark) 0.06f else 0.04f
         val clearVeil = baseVeil * lerp(1f, GLASS_CLEAR_VEIL, look.clearing)
         val frost = look.frosting

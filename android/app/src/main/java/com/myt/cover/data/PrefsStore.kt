@@ -367,6 +367,21 @@ class PrefsStore(context: Context) {
         get() = sp.getString("home_module_styles", "") ?: ""
         set(value) = sp.edit().putString("home_module_styles", value).apply()
 
+    /** 表现力底栏页签顺序（逗号分隔 DockItem.name；空 = 默认顺序）。 */
+    var dockOrder: String
+        get() = sp.getString("dock_order", "") ?: ""
+        set(value) = sp.edit().putString("dock_order", value).apply()
+
+    /** 表现力底栏已隐藏的页签（DockItem.name 集合；播客固定显示，不落盘）。 */
+    var dockHidden: Set<String>
+        get() = sp.getStringSet("dock_hidden", emptySet())?.toSet() ?: emptySet()
+        set(value) = sp.edit().putStringSet("dock_hidden", value).apply()
+
+    /** 表现力底栏独立搜索圆钮是否显示（默认显示）。 */
+    var dockSearchVisible: Boolean
+        get() = sp.getBoolean("dock_search_visible", true)
+        set(value) = sp.edit().putBoolean("dock_search_visible", value).apply()
+
     var favorites: Set<String>
         get() = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
         set(value) = sp.edit().putStringSet("favorites", value).apply()

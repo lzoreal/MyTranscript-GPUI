@@ -186,7 +186,7 @@ fun ExEpisodeView(
                         if (d.inQueue) send(ExIntent.RemoveFromQueue(d.id)) else send(ExIntent.AddEpisodeToQueue(d.id))
                     }
                 )
-                if (d.hasAudio) {
+                if (d.hasAudio && !d.isCurrent) {
                     add(GhostSpec(MpIconKind.Play, "下一集播") { send(ExIntent.AddEpisodeToQueueNext(d.id)) })
                 }
                 add(
@@ -366,20 +366,14 @@ fun ExEpisodeView(
                             color = p.onSurfaceFaint,
                         )
                     }
-                    if (d.aiError != null) {
+                    // 生成失败与加载失败常同时出现：合并成一行状态句，不再各占一段小字堆在标题下。
+                    val errorLine = listOfNotNull(
+                        d.aiError?.let { "生成章节失败：$it" },
+                        d.chapterError?.let { "章节加载失败：$it" },
+                    ).joinToString("；")
+                    if (errorLine.isNotBlank()) {
                         ExText(
-                            text = "生成章节失败：${d.aiError}",
-                            size = 12.sp,
-                            weight = FontWeight.Medium,
-                            color = p.onSurfaceVariant,
-                            maxLines = 2,
-                            lineHeight = 17.sp,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                    if (d.chapterError != null) {
-                        ExText(
-                            text = "章节加载失败：${d.chapterError}",
+                            text = errorLine,
                             size = 12.sp,
                             weight = FontWeight.Medium,
                             color = p.onSurfaceVariant,

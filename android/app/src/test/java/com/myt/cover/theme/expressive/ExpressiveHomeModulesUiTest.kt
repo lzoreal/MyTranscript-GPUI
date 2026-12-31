@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import com.myt.cover.data.HomeLayoutRules
 import com.myt.cover.data.HomeModule
 import com.myt.cover.reader.VocabStatus
@@ -32,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /** 表现力首页模块化验收：调整布局（拖动排序 / 移除 / 恢复默认）、添加组件画廊、样式变体与数据回顾组件。 */
 @RunWith(RobolectricTestRunner::class)
@@ -156,7 +159,13 @@ class ExpressiveHomeModulesUiTest {
     fun home_follows_custom_module_order_and_stops_rendering_hidden_modules() {
         val custom = listOf(HomeModule.Resume, HomeModule.Hero) +
             HomeModule.entries.filterNot { it == HomeModule.Resume || it == HomeModule.Hero }
-        launch(baseState().copy(history = listOf(resumeItem()), extras = ExUiExtras(homeModules = custom)))
+        // Hero 与迷你胶囊重复时会自动让位，这里要测 Hero 所在位置 → 停在未在播状态，Hero 由收听日志里最近的一集承担；
+        // 日志里再放一条别的半途单集，确保「继续收听」横滑仍有内容。
+        val history = listOf(
+            resumeItem(),
+            ExHistoryItem("ep-1", eps[1], eps[1].episode.title, eps[1].show.name, 300_000L, finished = false),
+        )
+        launch(baseState().copy(history = history, nowPlayingId = null, extras = ExUiExtras(homeModules = custom)))
 
         val resumeTop = compose.onNodeWithTag("ex-home-resume").fetchSemanticsNode().boundsInRoot.top
         val heroTop = compose.onNodeWithTag("ex-hero", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
@@ -218,6 +227,89 @@ class ExpressiveHomeModulesUiTest {
         assertEquals(HomeLayoutRules.DEFAULT_HIDDEN, state.homeHidden)
         assertTrue(state.homeStyles.isEmpty())
         compose.onAllNodesWithTag("ex-home-mod-reset").assertCountEquals(0)
+    }
+
+    @Test
+    fun layout_editor_drag_handle_lifts_follows_finger_and_neighbors_spring_into_place() {
+        launch(baseState())
+        compose.onNodeWithTag("ex-home-modules-entry").performClick()
+        compose.waitForIdle()
+        val heroTop0 = compose.onNodeWithTag("ex-home-mod-Hero").fetchSemanticsNode().boundsInRoot.top
+        val resumeTop0 = compose.onNodeWithTag("ex-home-mod-Resume").fetchSemanticsNode().boundsInRoot.top
+        val stepPx = resumeTop0 - heroTop0
+        assertTrue("相邻两行间距应为正：step=$stepPx", stepPx > 0f)
+
+        compose.mainClock.autoAdvance = false
+        val handle = compose.onNodeWithTag("ex-home-mod-drag-Hero")
+        handle.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeByFrame()
+
+        // 拖过约 0.45 格（越过触摸阈值、未到换位中线）：被拖行跟手下移并浮起，顺序未变。
+        handle.performTouchInput { moveBy(Offset(0f, stepPx * 0.45f)) }
+        compose.mainClock.advanceTimeByFrame()
+        val heroTopFollow = compose.onNodeWithTag("ex-home-mod-Hero").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("拖动初期被拖行应跟手下移：before=$heroTop0 now=$heroTopFollow", heroTopFollow > heroTop0 + stepPx * 0.05f)
+        assertTrue("未过半格不应换位：intents=$intents", intents.none { it is ExIntent.MoveHomeModule })
+        val liftedHeight = compose.onNodeWithTag("ex-home-mod-Hero").fetchSemanticsNode().boundsInRoot.height
+        val restHeight = compose.onNodeWithTag("ex-home-mod-Resume").fetchSemanticsNode().boundsInRoot.height
+        assertTrue("拖动中行应浮起（放大 1.02）：lifted=$liftedHeight rest=$restHeight", liftedHeight > restHeight + 0.5f)
+
+        // 再拖约 0.4 格（合计超过换位中线）：立即换位，被拖行扣回一格位移保持跟手连续。
+        handle.performTouchInput { moveBy(Offset(0f, stepPx * 0.4f)) }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(100)
+        compose.waitForIdle()
+        assertEquals(ExIntent.MoveHomeModule(HomeModule.Hero, 1), intents.last())
+        assertEquals(HomeModule.Resume, state.homeModules.first())
+        val heroTopSwapped = compose.onNodeWithTag("ex-home-mod-Hero").fetchSemanticsNode().boundsInRoot.top
+        val movedPx = stepPx * 0.4f
+        assertTrue(
+            "换位后应继续跟手一指距离、不瞬移：before=$heroTopFollow after=$heroTopSwapped moved=$movedPx",
+            abs((heroTopSwapped - heroTopFollow) - movedPx) < stepPx * 0.12f,
+        )
+        // 邻居不是瞬移：此刻 Resume 正从旧槽位（heroTop0 处）向新槽位弹簧补位，处于两槽位之间。
+        val resumeTopMid = compose.onNodeWithTag("ex-home-mod-Resume").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "邻居应处于滑入中途而非瞬移到终点：mid=$resumeTopMid from=$resumeTop0 to=$heroTop0",
+            resumeTopMid > heroTop0 + 1f && resumeTopMid < resumeTop0 - 1f,
+        )
+
+        // 松手：被拖行弹簧落位、收回浮起态，两行最终交换位置。
+        handle.performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val resumeTopFinal = compose.onNodeWithTag("ex-home-mod-Resume").fetchSemanticsNode().boundsInRoot.top
+        val heroTopFinal = compose.onNodeWithTag("ex-home-mod-Hero").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("落位后继续收听应排在顶部主卡上方：resume=$resumeTopFinal hero=$heroTopFinal", resumeTopFinal < heroTopFinal)
+        assertEquals("落位后继续收听应回到原顶部主卡的槽位", heroTop0, resumeTopFinal, 1.5f)
+        val heroFinalHeight = compose.onNodeWithTag("ex-home-mod-Hero").fetchSemanticsNode().boundsInRoot.height
+        assertEquals("松手后应收回放大", restHeight, heroFinalHeight, 0.5f)
+    }
+
+    @Test
+    fun layout_editor_drag_still_reorders_when_motion_is_disabled() {
+        launch(baseState().copy(motion = false))
+        compose.runOnIdle { state = state.copy(sheet = ExSheet.HomeModules) }
+        compose.waitForIdle()
+        val heroTop0 = compose.onNodeWithTag("ex-home-mod-Hero").fetchSemanticsNode().boundsInRoot.top
+        val resumeTop0 = compose.onNodeWithTag("ex-home-mod-Resume").fetchSemanticsNode().boundsInRoot.top
+        val stepPx = resumeTop0 - heroTop0
+
+        val handle = compose.onNodeWithTag("ex-home-mod-drag-Hero")
+        handle.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, stepPx * 0.95f))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(ExIntent.MoveHomeModule(HomeModule.Hero, 1), intents.last())
+        assertEquals(HomeModule.Resume, state.homeModules.first())
+        val resumeTop = compose.onNodeWithTag("ex-home-mod-Resume").fetchSemanticsNode().boundsInRoot.top
+        val heroTop = compose.onNodeWithTag("ex-home-mod-Hero").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("关闭界面动效后换位仍应直接生效：resume=$resumeTop hero=$heroTop", resumeTop < heroTop)
+        val heroHeight = compose.onNodeWithTag("ex-home-mod-Hero").fetchSemanticsNode().boundsInRoot.height
+        val restHeight = compose.onNodeWithTag("ex-home-mod-Resume").fetchSemanticsNode().boundsInRoot.height
+        assertEquals("关闭界面动效不保留浮起放大", restHeight, heroHeight, 0.5f)
     }
 
     @Test

@@ -111,7 +111,7 @@ class ExpressiveDiscoverUiTest {
         assertEquals(ExView.Discover, state.view)
         // 标题 + 底栏「发现」标签各一处（全部功能 Sheet 已收）
         compose.onAllNodesWithText("发现").assertCountEquals(2)
-        compose.onNodeWithText("搜索节目、单集、主题").assertExists()
+        compose.onNodeWithText("搜索节目、单集、电台").assertExists()
         // 八个分类芯片全部在
         EX_DISC_CHIPS.forEach { compose.onAllNodesWithText(it).onFirst().assertExists() }
         // 三块：排行榜 / 精选合集 / 本站目录
@@ -131,7 +131,7 @@ class ExpressiveDiscoverUiTest {
         compose.onAllNodesWithText(countLabel).onFirst().assertExists()
 
         // 搜索入口
-        compose.onNodeWithText("搜索节目、单集、主题").performClick()
+        compose.onNodeWithText("搜索节目、单集、电台").performClick()
         assertEquals(ExIntent.OpenSearch, intents.last())
         assertEquals(ExView.Search, state.view)
     }

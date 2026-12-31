@@ -145,9 +145,10 @@ internal fun ExOverlaySheet(
 internal fun QueueSheetBody(state: ExUiState, send: (ExIntent) -> Unit) {
     val p = exPalette()
     val motionOn = LocalExpressiveMotion.current
+    val upcoming = state.queue.filter { it.id != state.nowPlayingId }
     val summary = listOfNotNull(
-        "${state.queue.size} 个单集",
-        ExFormat.durationSummary(state.queue.sumOf { it.durationMs }).takeIf { it.isNotEmpty() },
+        if (upcoming.isEmpty()) "暂无待播" else "接下来 ${upcoming.size} 个单集",
+        ExFormat.durationSummary(upcoming.sumOf { it.durationMs }).takeIf { it.isNotEmpty() && upcoming.isNotEmpty() },
     ).joinToString(" · ")
     var confirmClear by remember { mutableStateOf(false) }
     LaunchedEffect(state.queue.size) { if (state.queue.isEmpty()) confirmClear = false }

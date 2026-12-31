@@ -417,9 +417,10 @@ object ExpressiveMapping {
     /**
      * 发现页派生（对应经典 DiscoverScreen）：
      * - 池子排除「外部源」节目；若全被排除则回退整表；
+     * - 选中分类芯片后，排行榜 / 精选合集 / 本站目录全部按该分类派生（首屏立刻有反馈，而不是只有末尾的目录在变）；
      * - 排行榜：全部节目按单集数降序取前 8（同数保持目录顺序）；
      * - 精选合集：按分类节目数取前 2 个分类，各带前 3 个节目；
-     * - 本站目录：分类芯片过滤（无结果回退全部）后列出整份节目目录。
+     * - 本站目录：分类芯片过滤后列出整份节目目录。
      */
     fun discover(
         shows: List<Show>,
@@ -431,19 +432,19 @@ object ExpressiveMapping {
     ): ExDiscover {
         val all = shows.filter { it.cat != "外部源" }.ifEmpty { shows }
         val filtered = if (chip == null) all else all.filter { it.cat == chip }
-        val pool = filtered.ifEmpty { all }
+        val pool = if (chip == null) all else filtered
         // 单集数每个节目只查一次：sortedByDescending 的比较器会对同一节目重复取值 O(log n) 次，
         // 而 episodesCount 要穿过 VM/Resolver 读快照状态，整本目录（数百档）时会在首帧吃掉可观的主线程时间。
-        val countById = HashMap<String, Int>(all.size * 2)
-        for (show in all) countById[show.id] = episodesCount(show.id)
-        val ranked = all.sortedByDescending { countById[it.id] ?: 0 }.take(featured).mapIndexed { index, show ->
+        val countById = HashMap<String, Int>(pool.size * 2)
+        for (show in pool) countById[show.id] = episodesCount(show.id)
+        val ranked = pool.sortedByDescending { countById[it.id] ?: 0 }.take(featured).mapIndexed { index, show ->
             ExShowCard(
                 id = show.id, show = show, name = show.name,
                 meta = listOf(show.host, show.cat).filter { it.isNotBlank() }.joinToString(" · "),
                 cat = show.cat, subscribed = subscribed(show.id), rank = index + 1,
             )
         }
-        val collections = all.groupBy { it.cat }.entries.sortedByDescending { it.value.size }.take(collectionLimit).map { entry ->
+        val collections = pool.groupBy { it.cat }.entries.sortedByDescending { it.value.size }.take(collectionLimit).map { entry ->
             ExCollection(category = entry.key, count = entry.value.size, shows = entry.value.take(3))
         }
         val catalog = pool.map { show ->

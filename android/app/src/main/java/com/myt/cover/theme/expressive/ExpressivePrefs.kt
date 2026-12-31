@@ -9,7 +9,12 @@ import androidx.compose.runtime.setValue
 /** 主题自有外观偏好（明暗 / 播放页样式 / 文字稿语言 / 动效 / 动态取色）。 */
 data class ExpressiveLook(
     val appearance: ExAppearance = ExAppearance.Dark,
+    /** 播放器样式（旧五套内置骨架）。 */
     val playerStyle: ExPlayerStyle = ExPlayerStyle.AppleMusic,
+    /** 声明式播放器皮肤：auto 跟随主题包 `skin/scene.json`、none 关闭、builtin:<id> 或 theme:<id>。 */
+    val playerSkin: String = PlayerSkinCatalog.PREF_AUTO,
+    /** 歌词样式（Auto = 跟随播放页样式；默认对齐播放页）。 */
+    val lyricStyle: ExLyricStyle = ExLyricStyle.Auto,
     val trLang: ExTrLang = ExTrLang.En,
     /** 文字稿逐词高亮（对齐 Windows prefs.word_mode；默认逐词）。 */
     val wordMode: Boolean = true,
@@ -25,6 +30,8 @@ data class ExpressiveLook(
     val eink: Boolean = false,
     /** 无障碍：全局字体缩放（0.8–1.6，默认 1.0）。 */
     val fontScale: Float = 1.0f,
+    /** 歌词排版微调（可选覆盖层）；默认空 = 完全跟随当前歌词样式包。 */
+    val lyricTuning: ExLyricTuning = ExLyricTuning.NONE,
 )
 
 /**
@@ -44,6 +51,8 @@ object ExpressivePrefs {
     private const val K_THEME = "theme"
     private const val K_APPEARANCE = "appearance"
     private const val K_STYLE = "player_style"
+    private const val K_PLAYER_SKIN = "player_skin"
+    private const val K_LYRIC_STYLE = "lyric_style"
     private const val K_TR_LANG = "tr_lang"
     private const val K_WORD_MODE = "word_mode"
     private const val K_MOTION = "motion"
@@ -58,6 +67,8 @@ object ExpressivePrefs {
     private const val K_HIGH_CONTRAST = "high_contrast"
     private const val K_EINK = "eink"
     private const val K_FONT_SCALE = "font_scale"
+    /** 歌词排版微调（key=value 用 `;` 连接，只存用户改过的字段；空 = 跟随样式）。 */
+    private const val K_LYRIC_TUNING = "lyric_tuning"
 
     const val FONT_SCALE_MIN = 0.8f
     const val FONT_SCALE_MAX = 1.6f
@@ -98,6 +109,9 @@ object ExpressivePrefs {
         look = ExpressiveLook(
             appearance = enumOr(prefs.getString(K_APPEARANCE, null), ExAppearance.Dark),
             playerStyle = migratedStyle,
+            playerSkin = prefs.getString(K_PLAYER_SKIN, null)?.takeIf { it.isNotBlank() }
+                ?: PlayerSkinCatalog.PREF_AUTO,
+            lyricStyle = enumOr(prefs.getString(K_LYRIC_STYLE, null), ExLyricStyle.Auto),
             trLang = enumOr(prefs.getString(K_TR_LANG, null), ExTrLang.En),
             wordMode = prefs.getBoolean(K_WORD_MODE, true),
             motion = prefs.getBoolean(K_MOTION, true),
@@ -107,6 +121,7 @@ object ExpressivePrefs {
             highContrast = prefs.getBoolean(K_HIGH_CONTRAST, false),
             eink = prefs.getBoolean(K_EINK, false),
             fontScale = clampFontScale(prefs.getFloat(K_FONT_SCALE, 1.0f)),
+            lyricTuning = decodeLyricTuning(prefs.getString(K_LYRIC_TUNING, null)),
         )
     }
 
@@ -136,6 +151,21 @@ object ExpressivePrefs {
         if (look.playerStyle == style) return
         look = look.copy(playerStyle = style)
         sp?.edit()?.putString(K_STYLE, style.name)?.apply()
+    }
+
+    fun setPlayerSkin(context: Context, selection: String) {
+        ensure(context)
+        val next = selection.trim().ifBlank { PlayerSkinCatalog.PREF_AUTO }
+        if (look.playerSkin == next) return
+        look = look.copy(playerSkin = next)
+        sp?.edit()?.putString(K_PLAYER_SKIN, next)?.apply()
+    }
+
+    fun setLyricStyle(context: Context, style: ExLyricStyle) {
+        ensure(context)
+        if (look.lyricStyle == style) return
+        look = look.copy(lyricStyle = style)
+        sp?.edit()?.putString(K_LYRIC_STYLE, style.name)?.apply()
     }
 
     fun setTrLang(context: Context, lang: ExTrLang) {
@@ -220,6 +250,55 @@ object ExpressivePrefs {
         sp?.edit()?.putFloat(K_FONT_SCALE, next)?.apply()
     }
 
+    /** 更新歌词排版微调：在已解析样式上实时生效并落盘；字段为空表示继续跟随当前样式包。 */
+    fun setLyricTuning(context: Context, tuning: ExLyricTuning) {
+        ensure(context)
+        if (look.lyricTuning == tuning) return
+        look = look.copy(lyricTuning = tuning)
+        val editor = sp?.edit() ?: return
+        if (tuning.isDefault) {
+            editor.remove(K_LYRIC_TUNING).apply()
+        } else {
+            editor.putString(K_LYRIC_TUNING, encodeLyricTuning(tuning)).apply()
+        }
+    }
+
+    /** 恢复歌词排版完全跟随当前样式包的默认值。 */
+    fun clearLyricTuning(context: Context) = setLyricTuning(context, ExLyricTuning.NONE)
+
+    private fun encodeLyricTuning(t: ExLyricTuning): String = buildList {
+        t.layout?.let { add("layout=${it.name}") }
+        t.align?.let { add("align=${it.name}") }
+        t.highlight?.let { add("highlight=${it.name}") }
+        t.effect?.let { add("effect=${it.name}") }
+        t.effectIntensity?.let { add("intensity=$it") }
+        t.currentScale?.let { add("current=$it") }
+        t.otherScale?.let { add("other=$it") }
+        t.lineGapScale?.let { add("gap=$it") }
+    }.joinToString(";")
+
+    private fun decodeLyricTuning(raw: String?): ExLyricTuning {
+        if (raw.isNullOrBlank()) return ExLyricTuning.NONE
+        val map = raw.split(';').mapNotNull { part ->
+            val idx = part.indexOf('=')
+            if (idx <= 0) null else part.substring(0, idx).trim() to part.substring(idx + 1).trim()
+        }.toMap()
+        fun float(key: String): Float? = map[key]?.toFloatOrNull()?.takeIf { it.isFinite() }
+        return ExLyricTuning(
+            layout = enumOrNull<ExLyricLayout>(map["layout"]),
+            align = enumOrNull<ExLyricAlign>(map["align"]),
+            highlight = enumOrNull<ExLyricHighlight>(map["highlight"]),
+            effect = enumOrNull<ExLyricEffect>(map["effect"]),
+            effectIntensity = float("intensity")?.coerceIn(0f, 1f),
+            currentScale = float("current")?.coerceIn(ExLyricTuning.CURRENT_MIN, ExLyricTuning.CURRENT_MAX),
+            otherScale = float("other")?.coerceIn(ExLyricTuning.OTHER_MIN, ExLyricTuning.OTHER_MAX),
+            lineGapScale = float("gap")?.coerceIn(ExLyricTuning.GAP_MIN, ExLyricTuning.GAP_MAX),
+        )
+    }
+
+    private inline fun <reified T : Enum<T>> enumOrNull(raw: String?): T? =
+        enumValues<T>().firstOrNull { it.name == raw }
+
     /**
      * 导入同步快照 / 云端回填：主题开关与外观偏好一次性落盘并立即生效。
      * 只有开关真的变化时才重置界面状态（避免清掉当前页内状态）；未知档位回落默认值。
@@ -240,6 +319,8 @@ object ExpressivePrefs {
         val next = ExpressiveLook(
             appearance = enumOr(appearance, ExAppearance.Dark),
             playerStyle = enumOr(playerStyle, ExPlayerStyle.AppleMusic),
+            playerSkin = look.playerSkin,
+            lyricStyle = look.lyricStyle,
             trLang = enumOr(trLang, ExTrLang.En),
             wordMode = look.wordMode,
             motion = motion,
@@ -250,6 +331,7 @@ object ExpressivePrefs {
             highContrast = look.highContrast,
             eink = look.eink,
             fontScale = look.fontScale,
+            lyricTuning = look.lyricTuning,
         )
         if (look == next && !storedClassic) return
         look = next
