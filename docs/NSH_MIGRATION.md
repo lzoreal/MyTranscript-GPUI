@@ -47,14 +47,25 @@ nsh/
 
 ### 3.1 桌面壳（`src/desktop.ts`）
 
-- 原生应用菜单：文件（隐藏到后台/关闭/退出）、播放（播放暂停/上一首/下一首/快退 15s/快进 30s/停止）、视图（各页面）、帮助。
-- 托盘图标与动态 tooltip；主窗口显示/隐藏/聚焦。
-- 全局快捷键：`mod+alt+W` 显示隐藏、`mod+alt+Space` 播放暂停、`mod+alt+←/→` 上/下一首、`mod+alt+shift+←/→` 后退 15s / 前进 30s；快捷键注册状态在「关于」页展示。
+- 原生应用菜单：文件（隐藏到后台/关闭/退出）、播放（播放暂停/上一首/下一首/快退 15s/快进 30s、标记此刻 `mod+alt+m`、摘录当前句 `mod+alt+e`、停止）、视图（各页面/主题/插件/外观、悬浮字幕窗 `mod+alt+h`、最小化/缩放/全屏）、帮助（检查更新… `mod+shift+u`、关于 MyTranscript）。
+- 托盘图标与动态 tooltip；主窗口显示/隐藏/聚焦；托盘菜单含播放/标记此刻/摘录当前句/悬浮字幕窗/导航/设置/检查更新…。
+- 全局快捷键：`mod+alt+W` 显示隐藏、`mod+alt+Space` 播放暂停、`mod+alt+←/→` 上/下一首、`mod+alt+shift+←/→` 后退 15s / 前进 30s、`mod+alt+M` 标记此刻、`mod+alt+E` 摘录当前句、`mod+alt+H` 悬浮字幕窗（Windows 上 `mod` 即 Ctrl）；快捷键注册状态在「关于」页展示。
 - 窗口标题跟随当前曲目/电台，任务栏进度跟随播放进度；`nsh.json` 开启 `singleInstance`。
+- SMTC / 系统媒体控件：`src/desktop.ts` 的 `applyMediaMetadata` 在曲目变化时把标题与副标题写入 `nsh MediaSession.metadata`（Windows SMTC 显示 title/artist），播放状态与 play/pause/stop 动作沿用 store 既有绑定；时间轴/封面/上下一首 nsh 0.12 无 API，交给可选原生桥（见 3.1.1）。
 - 自动更新：`src/desktopUpdate.ts` 接入 `nsh/updater`（`checkForUpdate` / `downloadUpdate` / `installAndRestart` / `installOnQuit` / `promptForUpdate` / `shellInfo`），`nsh.json` 配置 `updater.github = lzoreal/MyTranscript-GPUI`；「关于 → 软件更新」展示检查/下载进度/安装/错误/重试，帮助与托盘菜单的「检查更新…」调用原生更新提示；未打包或未配置更新源时明确提示不可用，不伪造成功。桌面发布清单（`latest.json` / 签名 / 归档）要求见 `docs/auto-update.md`。
 - 全局快捷键补齐到 9 项：原有 6 项不变，新增「标记此刻」`mod+alt+m`（当前播放句及相邻句存入摘录本）、「摘录当前句」`mod+alt+e`（当前转写/歌词句，未播放时回落到 AI/转写稿摘录路径）、「悬浮字幕窗」`mod+alt+h`；播放/视图菜单与托盘同步提供入口，关于页列出注册状态与悬浮字幕窗开关。标记/摘录逻辑在 `src/desktopActions.ts`（`captureTrackLineExcerpt` / `markMoment` / `excerptNow`），播放器转写面板的「标记此刻」「摘录当前句」与逐句「摘录」复用同一路径（逐句摘录对带转写的任意曲目开放，不再仅限演示曲）。
 - 悬浮字幕窗：`src/floatingCaptions.tsx` 用 `nsh/desktop` 的 `Window.open(..., { kind: "overlay", ... })` 打开真实置顶字幕浮层（点击穿透、不抢焦点、不占任务栏；`nsh.json` 的 `windows` 能力授予 `normal` 与 `overlay`，`max: 4`）。内容跟随 `track()` / `playback()` 的当前转写或歌词行（有转写优先，其次歌词），无曲目/无字幕给出空态；非桌面或能力被拒时 toast 明确降级。字幕取行、摘录边界与纯函数在 `src/desktop/captions.ts`。限制：overlay 点击穿透、不可拖动，关闭只走快捷键/菜单/关于页开关，位置固定在屏幕居中；记住位置与拖动需后续 nsh 提供 overlay 命中测试/移动 API，或用普通置顶窗口 + 自绘拖拽区。
 - 非桌面目标全部 API 走 `isAvailable=false` 降级，不污染 Web/Android 包。
+
+#### 3.1.1 nsh 0.12 桌面能力核对、缺口与接入点
+
+| 能力 | nsh 0.12 现状 | 本次处理 | 缺口 / 后续接入点 |
+| --- | --- | --- | --- |
+| 悬浮字幕窗 | 可用：`nsh/desktop` 多窗口 `Window.open(component, options)`、`Window.get`、`WindowRef.close/on`；`kind: "overlay"` 提供透明、点击穿透、不抢焦点、任务栏之上、跨工作区；需 `capabilities.windows` 的 `overlay: true` 与 kinds | **已实现**（`src/floatingCaptions.tsx`，真实窗口 + headless `windowIds()` 验证开关） | overlay 命中穿透、无边框不能拖动/改尺寸；`WindowRef.setBounds` 仅能程序定位。后续：记住位置并用 `setBounds` 放到上次位置；或新增 nsh API 支持 overlay 接收拖动、或改用 `kind:"panel"` + `level:"floating"` + 自绘拖拽区（可点击但有标题栏/焦点行为差异） |
+| 桌面壁纸（WorkerW） | **不可用**：`nsh/desktop` 只管理自身顶层窗口；`WindowRef` 无原生 HWND/父窗口/SetParent；无 wallpaper 类窗口或桌面层嵌入 API；`windows()` 返回的 `WindowHandle` 也不暴露句柄 | **契约适配器**（`src/desktopNative.ts`：`attachDesktopWallpaper` / `detachDesktopWallpaper` / `installDesktopNativeBridge`），无桥时返回 `{ ok:false, supported:false, reason: DESKTOP_WALLPAPER_GAP_REASON }`，绝不伪造成功；未接入 UI | 所需 nsh/原生 API：① 取得某个 nsh 窗口的 Win32 HWND（如 `WindowRef.nativeHandle()` 或 host 侧 `AppView::hwnd()`）；② 嵌入 WorkerW（`FindWindow("Progman")` → `SendMessageTimeout(0x052C)` → 枚举 `SHELLDLL_DefView` 的父 `WorkerW` → `SetParent` + 调整 bounds），或在 nsh-platform-windows 增加 wallpaper window kind。接入点：给 `myt-core` 增 Windows nshm 模块（或 Rust host 插件）实现 `DesktopNativeBridge.attachWallpaper/detachWallpaper`，在 `App` 启动时 `installDesktopNativeBridge(...)`；随后在桌面关于页或视图菜单调用 `attachDesktopWallpaper({ windowId: "floating-captions" })` |
+| SMTC | 部分可用：`nsh MediaSession` 在 Windows 映射 SMTC 的 `metadata { title, artist, album }`、`playbackState`、`setActionHandler("play"｜"pause"｜"stop")`；**无** `nexttrack/previous/seekto/seekforward/seekbackward`、无 `duration/position/playbackRate` timeline、`MediaMetadata.artwork` 未出现在类型里 | **已实现 nsh 能做的部分**：`applyMediaMetadata` 同步 title/artist，播放状态与 play/pause/stop 沿用 store 绑定 | 其余能力在 `desktopNative.ts` 的 `DesktopSmtcState` 契约中（artworkUrl / durationSec / positionSec / playing），经 `syncDesktopSmtc` 交给可选原生桥，无桥 no-op；`desktopSmtcStateFor` 已在 DesktopHost 每 tick 调用并做整秒去重。后续接入点：nsh 增加 `MediaSession.setPositionState` + `nexttrack/previous/seek*` action（或 Windows 原生 nshm 模块直接持有 `SystemMediaTransportControls`，通过 `DesktopNativeBridge.syncSmtc` 同步、再向 TSX 派发命令） |
+| 自动更新 | 可用：`nsh/updater`（`checkForUpdate/downloadUpdate/installAndRestart/installOnQuit/promptForUpdate/shellInfo`），`nsh.json` `updater` 源；GitHub 源要求 Release 提供 `latest.json` | **已实现**（见 `docs/auto-update.md` 桌面端章节）；缺清单/未打包时如实报错或降级 | CI 需增加 Windows 打包 + `nsh update-manifest` 上传 `latest.json`（及 `.sig`）；如需强制校验签名则 `nsh keygen` 后把公钥写入 `updater.publicKey` |
+| 全局快捷键 | 可用：`GlobalShortcut.register(accelerator, fn)` 异步注册返回是否成功；`Menu`/`Tray` 可用 | **已实现 9 项**（含 Ctrl+Alt+M/E/H），注册状态在关于页 | 被系统占用时仅显示「被占用」，后续可做改键/冲突提示 |
 
 ### 3.2 Rust 核心（`ext/myt-core`）
 
@@ -143,6 +154,9 @@ nsh test                 # 全量 headless 测试
 - 领域逻辑：`Theme.test.ts`、`src/ai/ai.test.ts`、`src/study/study.test.ts`、`src/transcript/transcript.test.ts`、`src/content/radio.test.ts`、`src/content/podcast.test.ts`、`src/plugins/core.test.ts`、`packaging.test.ts`、`platform.test.ts`、`src/platform/android.test.ts`。
 - 原生：`src/core-native.test.ts` 真实调用 `myt-core` nshm 的 Hash/Text/Format/Lyrics/Color/Radio/RadioEdit/Theme/Plugin。
 - Android 宿主 Kotlin JVM 单测：`HostLyricRulesTest` 等（`nsh/android-host/build.ps1 -Tests`）。
+- 桌面工作流补充：`Desktop.test.tsx`（更新面板降级/检查/下载/退出时安装/重启未退出报错/错误重试/打开发布页、菜单·托盘·快捷键表、`GlobalShortcut.register` 绑定、Ctrl+Alt+M/E/H 实际效果、悬浮字幕窗开关）、`src/desktopUpdate.test.ts`（更新状态文案、字节/百分比、错误分类）、`src/desktopNative.test.ts`（字幕取行与摘录边界、SMTC 元数据/状态、WorkerW 与 SMTC 原生桥契约的 no-op 与桥接行为）。
+
+桌面工作流 2 在独立 worktree（`D:\gpui-worktrees\desktop2`，`CARGO_TARGET_DIR=D:\gpui-target-desktop2`）复跑：`nsh check` 无类型错误；`nsh test` **142 项全部通过（0 失败，约 49s）**，即原 126 项 + 桌面新增 16 项。
 
 ## 7. 全端打包
 
@@ -187,7 +201,7 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a,x86_64 --out dist\andro
 1. **QuickJS 脚本执行**：TS 侧 `QuickJsFallbackRuntime` 不可用；洛雪/QuickJS 插件可导入、校验、授权、管理，但真正执行脚本需通过 `registerQuickJsRuntime` 接入原生 QuickJS 运行时（`mt-core` 已带 rquickjs，可做 nshm 桥）。声明式插件与宿主桥注册的 provider/source 已可用。
 2. **AI/网络外部依赖**：LLM/翻译/词典/问答需要运行时网络与用户 Key，测试只注入假传输；真实网络在 nsh 各平台的可用性需真机验证。
 3. **ASR 与音视频解码**：原 `src/asr.rs`、`audiograph.rs`、`video.rs` 等本地解码/语音识别路径未迁；转写目前通过剪贴板字幕与示例数据工作。
-4. **桌面高级特性**：原浮窗字幕、桌面壁纸 WorkerW、SMTC、Ctrl+Alt+M/E/H 等依赖未全部接入；Windows 自动更新沿用旧 GitHub Release 流程，尚未接 nsh updater 签名清单。
+4. **桌面高级特性**：悬浮字幕窗已用 `nsh/desktop` 的 overlay 窗口真实实现；Ctrl+Alt+M/E/H 已补齐并接到摘录/字幕/窗口逻辑；SMTC 的 title/artist 与 play/pause/stop 经 nsh MediaSession 生效，时间轴/封面/上下首仍缺 nsh API；桌面壁纸 WorkerW 因 nsh 0.12 无窗口句柄/嵌入接口只建立 `src/desktopNative.ts` 契约适配器（无桥明确 no-op，不声称已实现），缺口与后续接入点见 3.1.1。自动更新已接入 nsh updater 并在「关于 → 软件更新」、帮助与托盘提供入口，但 `.github/workflows/release.yml` 尚未产出 Windows 归档与 `latest.json`/签名，正式启用前需按 `docs/auto-update.md` 补齐，否则已安装端检查更新会如实报「检查失败」。
 5. **分享卡片**：仅 SVG/文本与文件保存，未做 PNG 光栅化；年度回顾当前显示明确标注的示例数据，真实收听历史需接入主流程聚合。
 6. **AI 纯逻辑未接 UI**：跨集问答资料库、智能规则、广告自动跳过、说话人重命名、知识库导出规则已实现并有单测，但缺对应真实数据源/界面。
 7. **宿主验证**：Android 真机（HyperOS 焦点通知/AOD 歌词、后台保活、小组件、返回手势、边到边）、Windows 安装器安装后运行、Web 真实浏览器 wasm 音频需回归验收；本轮以 headless 测试、桌面短启动与打包成功为准。

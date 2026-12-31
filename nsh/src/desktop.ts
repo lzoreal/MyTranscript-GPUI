@@ -2,7 +2,7 @@
 // and window title / taskbar progress. Every API is a no-op (or returns false)
 // outside desktop targets, so web and Android builds keep the same bundle.
 
-import { effect, platform, signal } from "nsh";
+import { MediaSession, effect, platform, signal } from "nsh";
 import {
   Application,
   GlobalShortcut,
@@ -30,6 +30,7 @@ import {
 import { promptForAppUpdate } from "./desktopUpdate";
 import { excerptNow, markMoment } from "./desktopActions";
 import { toggleFloatingCaptions } from "./floatingCaptions";
+import { desktopSmtcStateFor, mediaMetadataForTrack, syncDesktopSmtc } from "./desktopNative";
 
 export const desktopAvailable = isAvailable;
 
@@ -67,6 +68,7 @@ export const desktopInstalled = signal<boolean>(false);
 let installed = false;
 let lastTrayTooltip = "";
 let lastTitle = "";
+let lastSmtcKey = "";
 
 function mainWindow() {
   const list = windows();
@@ -255,6 +257,29 @@ function applyWindowTitleAndProgress(): void {
   }
 }
 
+/**
+ * Windows SMTC / media flyout metadata via nsh MediaSession (title + artist +
+ * play/pause/stop; the store already binds playback state and handlers).
+ * Timeline, artwork and next/previous have no nsh 0.12 API and are forwarded
+ * to the optional native bridge in `desktopNative.ts` (no-op without one).
+ */
+function applyMediaMetadata(): void {
+  if (!isAvailable) return;
+  const t = track();
+  const st = playback();
+  const metadata = mediaMetadataForTrack(t);
+  const key = metadata ? `${metadata.title}\u0000${metadata.artist ?? ""}` : "";
+  if (key !== lastSmtcKey) {
+    lastSmtcKey = key;
+    try {
+      MediaSession.metadata = metadata;
+    } catch (err) {
+      console.warn("media metadata unavailable", err);
+    }
+  }
+  syncDesktopSmtc(desktopSmtcStateFor(t, st));
+}
+
 /** Installs the desktop menu, tray and global shortcuts once. */
 export function installDesktopShell(): void {
   if (!isAvailable || installed) return;
@@ -311,6 +336,7 @@ export function DesktopHost() {
     void windows();
     applyTray();
     applyWindowTitleAndProgress();
+    applyMediaMetadata();
   });
   return () => null;
 }
