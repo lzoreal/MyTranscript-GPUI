@@ -5,12 +5,18 @@ import { Chip, ScreenHeader, Txt, pressMotion } from "../ui";
 import { createHttpChatClient } from "../ai/llm";
 import { buildMindMap, mindmapMarkdown, mindmapSvg } from "../ai/mindmap";
 import { extractMentions, overviewSystem, overviewUser, parseOverview } from "../ai/overview";
-import { askEpisode, splitCitations, type AskCue } from "../ai/ask";
-import { copyText, localOverview, settings, transcriptDoc, transcriptMeta } from "../ai/state";
+import { askEpisode, askLibrary, clockLabel, splitCitations, splitLibraryCitations, type AskCue, type LibHit } from "../ai/ask";
+import { hitSourceLine, libraryCorpus, uniqueLibraryHits } from "../ai/library";
+import { archivedTranscripts, copyText, localOverview, settings, transcriptDoc, transcriptMeta } from "../ai/state";
 
-const tab = signal<"overview" | "mindmap" | "ask">("overview");
+const tab = signal<"overview" | "mindmap" | "ask" | "library">("overview");
 const question = signal("");
 const answer = signal<{ text: string; error?: string } | null>(null);
+const libQuestion = signal("");
+const libAnswer = signal<{ text: string; error?: string } | null>(null);
+const libHits = signal<LibHit[]>([]);
+const libSearched = signal(false);
+const libBusy = signal(false);
 const overviewText = signal<{ one_line: string; points: Array<{ at: number; text: string }>; mentions: Array<{ kind: string; name: string }> } | null>(null);
 const overviewError = signal<string | null>(null);
 const busy = signal(false);
@@ -115,6 +121,109 @@ function AskTab() {
   };
 }
 
+function LibraryTab() {
+  return () => {
+    const r = resolvedTheme();
+    const p = r.palette;
+    const ready = modelReady();
+    const corpus = libraryCorpus(transcriptMeta(), transcriptDoc(), archivedTranscripts());
+    if (corpus.length === 0) {
+      return (
+        <View style={{ gap: 12 }}>
+          <Txt size={14} tone="muted" testID="ai-lib-empty">资料库还没有转写</Txt>
+          <View
+            role="button"
+            accessibilityLabel="打开转写"
+            testID="ai-lib-open-transcript"
+            onPress={() => openScreen("transcript")}
+            style={{ alignSelf: "flex-start", height: 36, paddingHorizontal: 16, borderRadius: 999, backgroundColor: p.accent, alignItems: "center", justifyContent: "center", ...pressMotion(r) } as any}
+          >
+            <Txt size={13.5} weight={600} color={p.on_accent}>打开转写</Txt>
+          </View>
+        </View>
+      );
+    }
+    const hits = libHits();
+    const ans = libAnswer();
+    const submit = async (q: string) => {
+      const text = q.trim();
+      if (!text || libBusy()) return;
+      libQuestion.set(text);
+      libBusy.set(true);
+      libAnswer.set(null);
+      try {
+        const prompt = askLibrary(corpus, text);
+        const found = uniqueLibraryHits(prompt.hits);
+        libHits.set(found);
+        libSearched.set(true);
+        if (found.length === 0) return;
+        if (!ready) return;
+        const http = createHttpChatClient(settings().llm);
+        const raw = await http.chat(prompt.system, prompt.user);
+        libAnswer.set({ text: raw.trim() });
+      } catch (e: any) {
+        libAnswer.set({ text: "", error: e?.message ?? String(e) });
+      } finally {
+        libBusy.set(false);
+      }
+    };
+    return (
+      <View style={{ gap: 12 }}>
+        <Txt size={12.5} tone="dim" testID="ai-lib-count">{`资料库 ${corpus.length} 集`}</Txt>
+        {!ready ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <Txt size={13} tone="muted" testID="ai-lib-unconfigured">未配置 AI 模型，仅显示检索来源</Txt>
+            <View role="button" accessibilityLabel="配置模型" testID="ai-lib-open-settings" onPress={() => openScreen("ai-settings")} style={{ height: 30, paddingHorizontal: 12, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center", ...pressMotion(r) } as any}>
+              <Txt size={12.5} weight={600} tone="soft">配置模型</Txt>
+            </View>
+          </View>
+        ) : null}
+        <Input
+          testID="ai-lib-input"
+          value={libQuestion()}
+          placeholder="问资料库"
+          onChange={(e: { value: string }) => libQuestion.set(e.value)}
+          style={{ height: 44, paddingHorizontal: 16, borderRadius: 999, backgroundColor: p.panel2, color: p.ink, placeholderColor: p.dim, caretColor: p.accent, fontSize: 15, fontFamily: r.typography.ui }}
+        />
+        <View
+          role="button"
+          accessibilityLabel="检索并提问"
+          testID="ai-lib-send"
+          onPress={() => void submit(libQuestion())}
+          style={{ alignSelf: "flex-start", height: 36, paddingHorizontal: 16, borderRadius: 999, backgroundColor: p.accent, alignItems: "center", justifyContent: "center", ...pressMotion(r) } as any}
+        >
+          <Txt size={13.5} weight={600} color={p.on_accent}>{libBusy() ? "思考中" : ready ? "提问" : "检索"}</Txt>
+        </View>
+        {libSearched() && hits.length === 0 ? <Txt size={13.5} tone="muted" testID="ai-lib-nomatch">没有找到相关片段</Txt> : null}
+        {ans?.error ? <Txt size={13.5} tone="danger" testID="ai-lib-error">{ans.error}</Txt> : null}
+        {ans && !ans.error && ans.text ? (
+          <View testID="ai-lib-answer" style={{ gap: 8 }}>
+            {splitLibraryCitations(ans.text).map((part, i) =>
+              part[1] === null ? (
+                <Txt size={15} leading={24} tone="ink">{part[0]}</Txt>
+              ) : (
+                <Txt size={12.5} font="mono" tone="accent">{`[${part[1][0]} ${clockLabel(part[1][1])}]`}</Txt>
+              ),
+            )}
+          </View>
+        ) : null}
+        {hits.length > 0 ? (
+          <View style={{ gap: 10 }} testID="ai-lib-hits">
+            <Txt size={12.5} tone="muted">来源</Txt>
+            {hits.map((h, i) => (
+              <View style={{ gap: 2 }} testID={`ai-lib-hit-${i}`}>
+                <Txt size={12} font="mono" tone="accent">{hitSourceLine(h)}</Txt>
+                <Txt size={14} leading={21} tone="soft">{h.text}</Txt>
+                {h.zh && h.zh !== h.text ? <Txt size={12.5} leading={19} tone="muted">{h.zh}</Txt> : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    );
+  };
+}
+
 export function AiPage() {
   return () => {
     const r = resolvedTheme();
@@ -155,6 +264,7 @@ export function AiPage() {
               <Chip label="概览" selected={active === "overview"} testID="ai-tab-overview" onPress={() => tab.set("overview")} />
               <Chip label="思维导图" selected={active === "mindmap"} testID="ai-tab-mindmap" onPress={() => tab.set("mindmap")} />
               <Chip label="问答" selected={active === "ask"} testID="ai-tab-ask" onPress={() => tab.set("ask")} />
+              <Chip label="资料库" selected={active === "library"} testID="ai-tab-library" onPress={() => tab.set("library")} />
             </View>
 
             {active === "overview" ? (
@@ -225,6 +335,7 @@ export function AiPage() {
             ) : null}
 
             {active === "ask" ? <AskTab /> : null}
+            {active === "library" ? <LibraryTab /> : null}
           </View>
         </Scroll>
       </View>

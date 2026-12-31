@@ -172,3 +172,95 @@ export function groupFilter(group: ShowGroup | null, slugs: string[]): string[] 
   if (!group) return [...slugs];
   return slugs.filter((s) => group.shows.includes(s));
 }
+
+// ---------- Rule list entries (UI state + persistence codec) ----------
+
+export interface RuleEntry {
+  rule: SmartRule;
+  enabled: boolean;
+}
+
+export function cycleLimit(r: SmartRule): void {
+  r.limit = r.limit <= 0 ? 5 : r.limit < 10 ? 10 : r.limit < 20 ? 20 : 0;
+}
+
+export function defaultRuleEntries(): RuleEntry[] {
+  const recent = presetRule(1, "最近未听");
+  recent.days = 30;
+  const shortFirst = presetRule(2, "短集优先");
+  shortFirst.status = "any";
+  shortFirst.sort = "shortest";
+  return [
+    { rule: recent, enabled: true },
+    { rule: shortFirst, enabled: true },
+  ];
+}
+
+function sanitizeRule(raw: any, fallbackId: number): SmartRule | null {
+  if (!raw || typeof raw !== "object") return null;
+  const base = presetRule(Number.isInteger(raw.id) && raw.id > 0 ? raw.id : fallbackId, typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 40) : `规则 ${fallbackId}`);
+  const num = (v: any, min: number, max: number, dflt: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : dflt);
+  base.min_min = num(raw.min_min, 0, 6000, 0);
+  base.max_min = num(raw.max_min, 0, 6000, 0);
+  base.days = num(raw.days, 0, 3650, 0);
+  base.limit = num(raw.limit, 0, 100, 5);
+  base.status = RULE_STATUSES.includes(raw.status) ? raw.status : "unplayed";
+  base.sort = RULE_SORTS.includes(raw.sort) ? raw.sort : "newest";
+  base.fav_only = raw.fav_only === true;
+  base.downloaded_only = raw.downloaded_only === true;
+  base.transcript_only = raw.transcript_only === true;
+  base.auto_next = raw.auto_next === true;
+  base.kw = typeof raw.kw === "string" ? raw.kw.slice(0, 60) : "";
+  base.shows = Array.isArray(raw.shows) ? raw.shows.filter((s: any) => typeof s === "string").slice(0, 100) : [];
+  base.excluded = Array.isArray(raw.excluded) ? raw.excluded.filter((s: any) => typeof s === "string").slice(0, 500) : [];
+  return base;
+}
+
+/** Parse persisted entries; null when raw is missing/not an array (caller uses defaults). */
+export function parseRuleEntries(raw: any): RuleEntry[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: RuleEntry[] = [];
+  const used = new Set<number>();
+  for (let i = 0; i < raw.length && out.length < 20; i++) {
+    const item = raw[i];
+    const rawRule = item && typeof item === "object" && "rule" in item ? (item as any).rule : item;
+    const rule = sanitizeRule(rawRule, out.length + 1);
+    if (!rule) continue;
+    while (used.has(rule.id)) rule.id += 1;
+    used.add(rule.id);
+    const enabled = item && typeof item === "object" && "enabled" in item ? (item as any).enabled === true : true;
+    out.push({ rule, enabled });
+  }
+  return out;
+}
+
+export function addRuleEntry(list: RuleEntry[]): RuleEntry[] {
+  const nextId = list.reduce((m, e) => Math.max(m, e.rule.id), 0) + 1;
+  return [...list, { rule: presetRule(nextId, `规则 ${nextId}`), enabled: true }];
+}
+
+export function toggleRuleAt(list: RuleEntry[], index: number): RuleEntry[] {
+  return list.map((e, i) => (i === index ? { ...e, enabled: !e.enabled } : e));
+}
+
+export function moveRuleAt(list: RuleEntry[], index: number, delta: number): RuleEntry[] {
+  const target = index + delta;
+  if (index < 0 || target < 0 || index >= list.length || target >= list.length) return list;
+  const next = list.slice();
+  const [item] = next.splice(index, 1);
+  next.splice(target, 0, item);
+  return next;
+}
+
+export function removeRuleAt(list: RuleEntry[], index: number): RuleEntry[] {
+  return list.filter((_, i) => i !== index);
+}
+
+export function patchRuleAt(list: RuleEntry[], index: number, mutate: (rule: SmartRule) => void): RuleEntry[] {
+  return list.map((e, i) => {
+    if (i !== index) return e;
+    const rule = { ...e.rule, shows: [...e.rule.shows], excluded: [...e.rule.excluded] };
+    mutate(rule);
+    return { ...e, rule };
+  });
+}

@@ -1,20 +1,29 @@
-import { Scroll, View } from "nsh";
+import { Scroll, View, signal } from "nsh";
 import { goBack, resolvedTheme } from "../store";
-import { ScreenHeader, Txt, pressMotion } from "../ui";
+import { Chip, ScreenHeader, Txt, pressMotion } from "../ui";
 import { buildYearReview, sampleListening, yearReviewText } from "../study/yearreview";
+import { hasRealListening, listeningYears } from "../study/listening";
+import { listeningLog } from "../study/listening_store";
 import { copyText, excerptStore, studyStore } from "../ai/state";
 
-const YEAR = 2026;
+/** Year used for the clearly-labelled sample when no real listening history exists. */
+const SAMPLE_YEAR = 2026;
+const yearPick = signal<number | null>(null);
 
 export function YearEndPage() {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const sample = sampleListening(YEAR);
+    const log = listeningLog();
+    const real = hasRealListening(log);
+    const years = real ? listeningYears(log) : [SAMPLE_YEAR];
+    const picked = yearPick();
+    const year = picked !== null && years.includes(picked) ? picked : years[0];
+    const sample = real ? null : sampleListening(year);
     const review = buildYearReview({
-      year: YEAR,
-      listening: sample.listening,
-      finished: sample.finished,
+      year,
+      listening: real ? log.entries : sample!.listening,
+      finished: real ? log.finished : sample!.finished,
       excerpts: excerptStore().items,
       study: studyStore(),
     });
@@ -25,9 +34,16 @@ export function YearEndPage() {
         <ScreenHeader title="年度回顾" onBack={goBack} />
         <Scroll style={{ flex: 1 }} contentStyle={{ alignItems: "stretch" }}>
           <View style={{ width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 150, gap: 20 }}>
-            <View style={{ gap: 4 }}>
-              <Txt font="title" size={28} weight={800} tracking={-0.4} testID="year-title">{`${YEAR} 年度回顾`}</Txt>
-              <Txt size={12.5} tone="dim" testID="year-sample">示例数据</Txt>
+            <View style={{ gap: 6 }}>
+              <Txt font="title" size={28} weight={800} tracking={-0.4} testID="year-title">{`${year} 年度回顾`}</Txt>
+              <Txt size={12.5} tone="dim" testID="year-sample">{real ? "真实收听记录" : "示例数据"}</Txt>
+              {years.length > 1 ? (
+                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", paddingTop: 2 }}>
+                  {years.map((y) => (
+                    <Chip label={`${y}`} selected={y === year} testID={`year-pick-${y}`} onPress={() => yearPick.set(y)} />
+                  ))}
+                </View>
+              ) : null}
             </View>
 
             <View style={{ flexDirection: "row", gap: 26, flexWrap: "wrap" }}>

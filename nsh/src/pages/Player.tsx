@@ -38,6 +38,9 @@ import type { ResolvedTheme } from "../theme/types";
 import { Chip, Cover, Icon, IconButton, ScreenHeader, Txt, formatBitrate, formatTime, pressMotion } from "../ui";
 import type { IconName } from "../ui";
 import { captureTrackLineExcerpt, excerptNow, markMoment } from "../desktopActions";
+import { captureLineExcerpt } from "../ai/state";
+import { adPlayerSettings, updateAdPlayerSettings } from "../ai/adplayer_state";
+import { adLevelLabel, adRangeAt, adRangesForTrack, adTagLabel, nextAdLevel } from "../ai/adplayer";
 
 const sleepPanelOpen = signal<boolean>(false);
 
@@ -468,6 +471,8 @@ function TranscriptView(props: { r: ResolvedTheme; t: Track }) {
     const p = r.palette;
     const lines = props.t.transcript ?? [];
     const current = playback().current;
+    const ranges = adRangesForTrack(props.t);
+    const adSet = adPlayerSettings();
     let active = 0;
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].time <= current + 0.05) active = i;
@@ -485,8 +490,20 @@ function TranscriptView(props: { r: ResolvedTheme; t: Track }) {
           <Chip label="标记此刻" testID="transcript-mark-now" onPress={markMoment} />
           <Chip label="摘录当前句" testID="transcript-excerpt-now" onPress={excerptNow} />
         </View>
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center", paddingBottom: 2 }} testID="ad-controls">
+          <Txt size={12} tone="dim" testID="ad-summary">{ranges.length > 0 ? `${ranges.length} 段广告` : "未检测到广告"}</Txt>
+          <Chip label={`自动跳过 ${adSet.autoSkip ? "开" : "关"}`} selected={adSet.autoSkip} testID="ad-toggle-auto" onPress={() => updateAdPlayerSettings({ ...adSet, autoSkip: !adSet.autoSkip })} />
+          <Chip label={`标记 ${adSet.mark ? "开" : "关"}`} selected={adSet.mark} testID="ad-toggle-mark" onPress={() => updateAdPlayerSettings({ ...adSet, mark: !adSet.mark })} />
+          {adSet.autoSkip ? (
+            <Chip label={adLevelLabel(adSet.level)} selected={adSet.level !== "off"} testID="ad-level" onPress={() => updateAdPlayerSettings({ ...adSet, level: nextAdLevel(adSet.level) })} />
+          ) : null}
+          {adSet.autoSkip ? (
+            <Chip label={adSet.strongOnly ? "仅强匹配" : "全部匹配"} selected={adSet.strongOnly} testID="ad-strong" onPress={() => updateAdPlayerSettings({ ...adSet, strongOnly: !adSet.strongOnly })} />
+          ) : null}
+        </View>
         {lines.map((line, i) => {
           const isActive = i === active;
+          const adTag = adSet.mark ? adRangeAt(ranges, line.time) : null;
           return (
             <View
            
@@ -506,7 +523,10 @@ function TranscriptView(props: { r: ResolvedTheme; t: Track }) {
                 {formatTime(line.time)}
               </Txt>
               <View style={{ flex: 1, gap: 3 }}>
-                <Txt size={12.5} weight={600} color={isActive ? p.accent : p.muted}>{line.speaker}</Txt>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Txt size={12.5} weight={600} color={isActive ? p.accent : p.muted}>{line.speaker}</Txt>
+                  {adTag ? <Txt size={10.5} weight={700} tone="accent" testID={`transcript-ad-tag-${i}`}>{adTagLabel(adTag.tag)}</Txt> : null}
+                </View>
                 <Txt
                   testID={isActive ? "transcript-active" : undefined}
                   size={15}

@@ -147,3 +147,26 @@ export async function smartLookup(
   }
   return lookupDictionary(word, transport);
 }
+
+export interface WordToken {
+  text: string;
+  /** cleaned lookup word when this token is clickable, else null */
+  word: string | null;
+}
+
+/** Split a sentence into plain runs and clickable English word tokens. */
+export function splitWordTokens(text: string): WordToken[] {
+  const out: WordToken[] = [];
+  const re = /[A-Za-z][A-Za-z'\u2019-]*/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) out.push({ text: text.slice(last, m.index), word: null });
+    const w = cleanWord(m[0]);
+    out.push({ text: m[0], word: w || null });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), word: null });
+  if (out.length === 0 && text) out.push({ text, word: null });
+  return out;
+}

@@ -14,12 +14,14 @@ import {
 } from "./document";
 import { displayName, jsonSpeaker, overrideKey, resolveSpeakers, vttVoiceName } from "./speaker";
 import { TranslateCache, targetCode, translateBatch, translateOne } from "./translate";
-import { aiLookup, meaningOf, parseAiWord, parseDictionary, smartLookup, wordSystem, wordUser } from "./word";
-import { shareCardSvg, shareCardText, wrapText } from "./sharecard";
+import { aiLookup, meaningOf, parseAiWord, parseDictionary, smartLookup, splitWordTokens, wordSystem, wordUser } from "./word";
+import { drawShareCard, shareCardPngFilename, shareCardSvg, shareCardText, wrapText } from "./sharecard";
 import { buildKb, crc32, docText, kbEpisodeStem, kbFileStem, markdownExport, srt, transcriptDocx, vocabCsvLines, vtt, zipStore } from "./export";
 import { fakeTransport } from "../ai/http";
 import { newVocabItem } from "../study/srs";
 import { excerptMarkdown, captureExcerpt, cueIndexAt, excerptWindow, excerptId } from "../study/excerpts";
+import { loadTranscriptPack, parseStoredTranscript, saveTranscriptPack, serializeTranscript } from "./persist";
+import { KEYS, memoryKV } from "../study/store";
 
 const SAMPLE_JSON = JSON.stringify({
   audio_seconds: 44,
@@ -211,6 +213,35 @@ test("export: knowledge base build creates index, episode and vocab files", () =
   expect(vocabMd).toContain("[[单集/");
 });
 
+test("transcript: persistence codec validates documents and round-trips via KV", async () => {
+  const doc = parseTranscript(SAMPLE_JSON)!;
+  const meta = { title: "夜航", show: "MyTranscript Studio", date: "2026-01-02" };
+  const raw = serializeTranscript(meta, doc, 1234)!;
+  const pack = parseStoredTranscript(raw)!;
+  expect(pack.version).toBe(1);
+  expect(pack.meta.title).toBe("夜航");
+  expect(pack.savedAt).toBe(1234);
+  expect(pack.doc.cues.length).toBe(2);
+  expect(pack.doc.cues[0].zh).toBe("你好，世界。");
+  expect(pack.doc.cues[0].words.length).toBeGreaterThanOrEqual(2);
+  expect(parseStoredTranscript("garbage")).toBeNull();
+  expect(parseStoredTranscript(JSON.stringify({ version: 2, meta, doc }))).toBeNull();
+  expect(parseStoredTranscript(JSON.stringify({ version: 1, meta, doc: { cues: [{ t: "x" }] } }))).toBeNull();
+  expect(parseStoredTranscript(null)).toBeNull();
+
+  const kv = memoryKV();
+  expect(await saveTranscriptPack(kv, meta, doc, 99)).toBe(true);
+  const stored = await loadTranscriptPack(kv);
+  expect(stored!.meta.date).toBe("2026-01-02");
+  expect(stored!.doc.cues.length).toBe(2);
+  expect((await kv.getItem(KEYS.transcript))!.startsWith("{")).toBe(true);
+
+  const huge = { ...doc, cues: [{ ...doc.cues[0], en: "a".repeat(1_600_000) }] };
+  expect(serializeTranscript(meta, huge)).toBeNull();
+  expect(await saveTranscriptPack(kv, meta, huge, 1)).toBe(false);
+  expect((await loadTranscriptPack(memoryKV({ [KEYS.transcript]: "not-json" })))).toBeNull();
+});
+
 test("excerpts: cue index, window, dedupe and markdown grouping", () => {
   const cues = [
     { t: 0, end: 2, en: "one" },
@@ -229,4 +260,43 @@ test("excerpts: cue index, window, dedupe and markdown grouping", () => {
   expect(ex.id).toBe(excerptId("ep", 0, "one two three"));
   expect(excerptMarkdown([ex])).toContain("## S · T");
   expect(excerptMarkdown([ex])).toContain("- [0:00] one two three");
+});
+
+test("word: splitWordTokens marks English words clickable and keeps punctuation plain", () => {
+  const toks = splitWordTokens("Hello, resilient world!");
+  expect(toks.map((t) => t.text).join("")).toBe("Hello, resilient world!");
+  expect(toks.filter((t) => t.word !== null).map((t) => t.word)).toEqual(["hello", "resilient", "world"]);
+  const zh = splitWordTokens("欢迎收听夜航");
+  expect(zh.length).toBe(1);
+  expect(zh[0].word).toBeNull();
+  const mixed = splitWordTokens("用 GPUI 做 podcast 播放器");
+  expect(mixed.filter((t) => t.word !== null).map((t) => t.text)).toEqual(["GPUI", "podcast"]);
+});
+
+test("sharecard: canvas draw mirrors SVG layout for PNG export", () => {
+  const calls: string[] = [];
+  const stops: Array<[number, string]> = [];
+  const ctx: any = {
+    fillStyle: "",
+    font: "",
+    textBaseline: "",
+    fillRect(x: number, y: number, w: number, h: number) { calls.push(`rect:${x},${y},${w},${h}`); },
+    fillText(text: string, x: number, y: number) { calls.push(`text:${text}@${x},${y}`); },
+    createLinearGradient() { return { addColorStop: (o: number, c: string) => stops.push([o, c]) }; },
+    createRadialGradient() { return { addColorStop: (o: number, c: string) => stops.push([o, c]) }; },
+  };
+  const share = { kind: "share" as const, show: "MyTranscript Studio", title: "夜航", en: "Good night.", zh: "晚安。", time: "0:02", stem: "share-1" };
+  drawShareCard(ctx, share);
+  expect(ctx.textBaseline).toBe("alphabetic");
+  expect(calls).toContain("rect:0,0,1080,1080");
+  expect(calls.some((c) => c.startsWith("text:晚安。@"))).toBe(true);
+  expect(calls.some((c) => c.includes("0:02 · MyTranscript Studio@80,930"))).toBe(true);
+  expect(shareCardPngFilename(share)).toBe("share-1.png");
+  calls.length = 0;
+  stops.length = 0;
+  const quote = { ...share, kind: "quote" as const };
+  drawShareCard(ctx, quote);
+  expect(calls).toContain("rect:0,0,1080,1350");
+  expect(stops.length).toBe(5);
+  expect(shareCardPngFilename(quote)).toBe("share-1.png");
 });

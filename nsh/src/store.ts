@@ -51,6 +51,9 @@ import {
 } from "./contracts/media";
 import { parseLrc } from "./content/lrc";
 import { mockMediaProvider } from "./content/mockMediaProvider";
+import { flushListening, listenFinished, listenProgress, resetListeningBaseline, bootstrapListening } from "./study/listening_store";
+import { adPlayerSettings } from "./ai/adplayer_state";
+import { adRangesForTrack, nextAdSkipTarget } from "./ai/adplayer";
 import {
   DEMO_LYRICS,
   DEMO_TRANSCRIPT,
@@ -107,7 +110,7 @@ import { nativeMediaHostActive } from "./platform/android";
 // ---------- Navigation ----------
 
 export type TabId = "home" | "radio" | "library" | "me";
-export type ScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about" | "music" | "ai" | "transcript" | "study" | "year-end" | "share" | "ai-settings";
+export type ScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about" | "music" | "ai" | "transcript" | "study" | "year-end" | "share" | "ai-settings" | "rules";
 export type Appearance = "system" | "light" | "dark";
 
 export const tab = signal<TabId>("home");
@@ -1140,6 +1143,12 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
     }
   }
   const generation = ++playbackGeneration;
+  const previous = track();
+  if (previous && !previous.isLive) {
+    listenProgress(previous, playback().current, playback().duration, false);
+    void flushListening();
+  }
+  resetListeningBaseline();
   track.set(nextTrack);
   queueOpen.set(false);
   if (!nextTrack.lyrics && playerTab() === "transcript") playerTab.set("lyrics");
@@ -1192,11 +1201,21 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
       }),
       player.on("progress", (ev) => {
         if (!isCurrent()) return;
+        const prevCurrent = playback().current;
         playback.update((p) => ({
           ...p,
           current: ev.currentTime,
           duration: Number.isFinite(ev.duration) || ev.duration === Infinity ? ev.duration : p.duration,
         }));
+        const st = playback();
+        listenProgress(nextTrack, ev.currentTime, st.duration, st.status === "playing" || st.status === "loading");
+        // Ad skip: only when explicitly enabled and continuous forward playback crosses a confident range.
+        const adSet = adPlayerSettings();
+        if (adSet.autoSkip) {
+          const ranges = adRangesForTrack(nextTrack);
+          const target = nextAdSkipTarget(ranges, adSet, prevCurrent, ev.currentTime, st.duration);
+          if (target) seekTo(target.end);
+        }
       }),
       player.on("buffer", (ev) => {
         if (!isCurrent()) return;
@@ -1204,6 +1223,8 @@ export function startTrack(nextTrack: Track, opts: StartOptions = {}): void {
       }),
       player.on("end", () => {
         if (!isCurrent()) return;
+        listenFinished(nextTrack, playback().duration || playback().current);
+        void flushListening();
         if (sleepTimer().kind === "end-of-track") {
           clearSleepTimer();
           setPlaybackState({ ...playback(), status: "ended", current: playback().duration || 0 });
@@ -1277,6 +1298,11 @@ export function pausePlayback(): void {
   } catch {
     /* ignore */
   }
+  const cur = track();
+  if (cur && !cur.isLive) {
+    listenProgress(cur, playback().current, playback().duration, false);
+    void flushListening();
+  }
   if (playback().status === "playing" || playback().status === "loading") {
     setPlaybackState({ ...playback(), status: "paused", buffering: false });
   }
@@ -1316,6 +1342,12 @@ export function togglePlayback(): void {
 }
 
 export function stopPlayback(): void {
+  const cur = track();
+  if (cur && !cur.isLive) {
+    listenProgress(cur, playback().current, playback().duration, false);
+    void flushListening();
+  }
+  resetListeningBaseline();
   playbackGeneration++;
   clearSleepTimer();
   disposePlayer();
@@ -1342,6 +1374,8 @@ export function seekTo(seconds: number): void {
   } catch {
     /* ignore */
   }
+  // A user seek is not playback time: move the baseline so the next tick only counts real forward play.
+  resetListeningBaseline();
   playback.update((p) => ({ ...p, current: sec }));
 }
 
@@ -1742,6 +1776,7 @@ export async function bootstrap(): Promise<void> {
   bindMediaSession();
   // 接入原生 QuickJS 运行时（桌面端执行脚本插件；Web/Android 明确回退为需运行时状态）。
   registerNativeQuickJsRuntime();
+  await bootstrapListening();
   if (!hasInstalledMediaProvider()) installMediaProvider(mockMediaProvider);
   let legacyPlugins: unknown;
   try {

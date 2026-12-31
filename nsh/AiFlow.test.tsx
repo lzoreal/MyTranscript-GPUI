@@ -25,6 +25,40 @@ test("AI assistant: local overview, mindmap and unconfigured ask state", async (
   expect(app.texts()).toContain("已保存");
 });
 
+test("AI library: empty state without real transcripts and entry to transcript page", async () => {
+  const app = await open("./App.tsx");
+  await app.press("id:nav-me");
+  await app.waitFor("id:row-ai");
+  await app.press("id:row-ai");
+  await app.waitFor("id:ai-tab-library");
+  await app.press("id:ai-tab-library");
+  await app.waitFor("id:ai-lib-empty");
+  expect(app.texts()).toContain("资料库还没有转写");
+  await app.press("id:ai-lib-open-transcript");
+  await app.waitFor("id:transcript-title");
+  expect(app.texts("id:transcript-title")[0]).toBe("夜航");
+});
+
+test("smart rules page: list, toggle, priority and applied effect controls", async () => {
+  const app = await open("./App.tsx");
+  await app.press("id:nav-me");
+  await app.waitFor("id:row-rules");
+  await app.press("id:row-rules");
+  await app.waitFor("id:rule-row-0");
+  expect(app.texts("id:rule-name-0")[0]).toBe("最近未听");
+  expect(app.texts("id:rule-summary-0")[0]).toContain("近 30 天");
+  expect(app.texts("id:rule-applied-0")[0]).toContain("命中");
+  await app.press("id:rule-down-0");
+  expect(app.texts("id:rule-name-0")[0]).toBe("短集优先");
+  await app.press("id:rule-toggle-0");
+  expect(app.texts("id:rule-off-0")[0]).toBe("未启用");
+  await app.press("id:rule-sort-1");
+  expect(app.texts("id:rule-summary-1")[0]).toContain("最早优先");
+  await app.press("id:rules-add");
+  await app.waitFor("id:rule-row-2");
+  expect(app.texts("id:rule-name-2")[0]).toBe("规则 3");
+});
+
 test("transcript & share card pages: stats, export actions and preview", async () => {
   const app = await open("./App.tsx");
   await app.press("id:nav-me");
@@ -34,6 +68,11 @@ test("transcript & share card pages: stats, export actions and preview", async (
   expect(app.texts("id:transcript-stats")[0]).toContain("6 句");
   expect(app.texts("id:transcript-title")[0]).toBe("夜航");
   expect(app.viewStyle("id:transcript-row-0")).not.toBeNull();
+  expect(app.viewStyle("id:transcript-pick-file")).not.toBeNull();
+  expect(app.viewStyle("id:transcript-speakers")).not.toBeNull();
+  await app.type("id:speaker-input-0", "阿杰");
+  await app.submit("id:speaker-input-0");
+  expect(app.texts("id:transcript-speaker-0")[0]).toBe("主持人阿杰");
 
   await app.press("id:transcript-copy-srt");
   await app.press("id:transcript-copy-text");
@@ -44,6 +83,9 @@ test("transcript & share card pages: stats, export actions and preview", async (
   await app.press("id:share-kind-quote");
   await app.waitFor("id:share-save-svg");
   expect(app.viewStyle("id:share-copy-text")).not.toBeNull();
+  await app.press("id:share-save-png");
+  await app.waitFor("id:share-png-note");
+  expect(app.texts("id:share-png-note")[0]).toContain("SVG");
 });
 
 test("study page: add vocab, practice and CSV action", async () => {
@@ -58,6 +100,11 @@ test("study page: add vocab, practice and CSV action", async () => {
   await app.waitFor("id:study-vocab-resilient");
   expect(app.texts("id:study-stats")[0]).toContain("生词 1");
   expect(app.viewStyle("id:study-due-word")).not.toBeNull();
+  expect(app.viewStyle("id:study-export-kb")).not.toBeNull();
+  await app.press("id:study-vocab-open-resilient");
+  await app.waitFor("id:word-panel-title");
+  expect(app.texts("id:word-panel-title")[0]).toBe("resilient");
+  await app.press("id:word-panel-close");
 
   await app.press("id:study-tab-practice");
   await app.waitFor("id:study-practice-cloze");
@@ -97,6 +144,16 @@ test("player transcript wires excerpt capture into study excerpts", async () => 
   await app.waitFor("id:transcript-line-0");
   expect(app.viewStyle("id:transcript-open-ai")).not.toBeNull();
   expect(app.viewStyle("id:transcript-open-study")).not.toBeNull();
+  await app.waitFor("id:ad-summary");
+  expect(app.texts("id:ad-summary")[0]).toBe("未检测到广告");
+  expect(app.viewStyle("id:transcript-ad-tag-0")).toBeNull();
+  expect(app.viewStyle("id:ad-level")).toBeNull();
+  await app.press("id:ad-toggle-auto");
+  await app.waitFor("id:ad-level");
+  expect(app.texts("id:ad-level")[0]).toBe("仅广告");
+  await app.press("id:ad-toggle-auto");
+  expect(app.viewStyle("id:ad-level")).toBeNull();
+  await app.press("id:ad-toggle-mark");
   await app.press("id:transcript-excerpt-0");
   expect(app.viewStyle("id:transcript-excerpt-1")).not.toBeNull();
 

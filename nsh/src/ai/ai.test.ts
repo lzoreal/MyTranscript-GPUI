@@ -18,7 +18,10 @@ import { analyzeAds, applyAdEdits, mergeAdRanges, parseAiAds, promoHit, skipAllo
 import { EpisodeAcc, parseAnswer, parseChapters, parseCurrent, parseEpisode, parseQuotes, splitChunks, studyAskContext, askSuggestions } from "./study_ai";
 import { buildMindMap, mindmapMarkdown, mindmapSvg } from "./mindmap";
 import { extractMentions, parseOverview, sampleLines } from "./overview";
-import { applyRule, cycleDays, cycleLen, nextInSameShow, presetRule, ruleMatches, ruleSummary } from "./rules";
+import { applyRule, cycleDays, cycleLen, cycleLimit, defaultRuleEntries, moveRuleAt, nextSort, nextStatus, nextInSameShow, parseRuleEntries, patchRuleAt, presetRule, removeRuleAt, ruleMatches, ruleSummary, toggleRuleAt, addRuleEntry } from "./rules";
+import { archiveEpisode, hitSourceLine, isSampleEpisode, libraryCorpus, parseArchivedList, uniqueLibraryHits } from "./library";
+import { adCuesFromLines, adLevelLabel, adRangeAt, adRangesForTrack, adTagLabel, clearAdRangeCache, defaultAdPlayerSettings, nextAdLevel, nextAdSkipTarget, parseAdPlayerSettings } from "./adplayer";
+import { docFromLines } from "../transcript/document";
 
 test("llm: endpoint policy, urls, headers and bodies per protocol", () => {
   expect(() => validateEndpoint("https://api.openai.com/v1")).not.toThrow();
@@ -187,4 +190,144 @@ test("overview + mindmap + rules pure logic", () => {
   expect(ruleMatches(matchRule, ep, ctx)).toBe(true);
   expect(applyRule(matchRule, [ep, { ...ep, id: "e2" }], ctx).length).toBe(2);
   expect(nextInSameShow([{ ...ep, id: "e1" }, { ...ep, id: "e2" }], "e1")!.id).toBe("e2");
+});
+
+test("library: corpus excludes sample, archives replaced transcripts and dedupes hits", () => {
+  const sampleMeta = { title: "夜航", show: "MyTranscript Studio", date: "" };
+  const demo = docFromLines([{ time: 0, speaker: "A", text: "欢迎收听夜航节目" }], 10);
+  expect(isSampleEpisode(sampleMeta)).toBe(true);
+  expect(libraryCorpus(sampleMeta, demo, []).length).toBe(0);
+
+  const metaA = { title: "第一集", show: "硬地骇客", date: "2026-01-02" };
+  const docA = docFromLines([{ time: 0, speaker: "A", text: "今天我们聊 Rust 和 GPUI" }, { time: 5, speaker: "B", text: "编辑器性能很重要" }], 20);
+  const metaB = { title: "第二集", show: "Byte Talk", date: "2026-01-03" };
+  const docB = docFromLines([{ time: 0, speaker: "A", text: "AI 产品的一年" }], 12);
+  expect(libraryCorpus(metaA, docA, []).length).toBe(1);
+
+  let archived = archiveEpisode([], metaA, docA, 1);
+  expect(archived.length).toBe(1);
+  expect(archiveEpisode(archived, metaA, docA, 2).length).toBe(1);
+  expect(archiveEpisode(archived, sampleMeta, demo, 3).length).toBe(1);
+  archived = archiveEpisode(archived, metaB, docB, 4);
+  expect(archived.length).toBe(2);
+  expect(parseArchivedList(JSON.parse(JSON.stringify(archived))).length).toBe(2);
+  expect(parseArchivedList([{ meta: metaA, doc: { cues: [] } }]).length).toBe(0);
+
+  const metaC = { title: "第三集", show: "半拿铁", date: "2026-01-04" };
+  const docC = docFromLines([{ time: 0, speaker: "A", text: "商业史里的 Rust" }], 15);
+  const corpus = libraryCorpus(metaC, docC, archived);
+  expect(corpus.length).toBe(3);
+  expect(corpus[0].id).toBe("半拿铁|第三集|2026-01-04");
+  const libAsk = askLibrary(corpus, "Rust");
+  expect(libAsk.hits.length).toBeGreaterThanOrEqual(2);
+  expect(libAsk.user).toContain("硬地骇客 0:00");
+  const uniq = uniqueLibraryHits([...libAsk.hits, libAsk.hits[0]]);
+  expect(uniq.length).toBe(libAsk.hits.length);
+  expect(hitSourceLine(libAsk.hits[0])).toContain("· 0:00");
+  const cite = splitLibraryCitations("讲了 Rust [硬地骇客 0:00]");
+  expect(cite[cite.length - 1][1]![0]).toBe("硬地骇客");
+});
+
+test("rules: default entries, enable/priority/edit and persistence codec", () => {
+  const defs = defaultRuleEntries();
+  expect(defs.length).toBe(2);
+  expect(defs[0].rule.name).toBe("最近未听");
+  expect(defs[0].rule.days).toBe(30);
+  expect(defs[1].rule.sort).toBe("shortest");
+
+  let list = addRuleEntry(defs);
+  expect(list.length).toBe(3);
+  expect(list[2].rule.id).toBe(3);
+  expect(list[2].rule.name).toBe("规则 3");
+
+  list = moveRuleAt(list, 2, -1);
+  expect(list[1].rule.id).toBe(3);
+  expect(moveRuleAt(list, 0, -1)).toBe(list);
+
+  list = toggleRuleAt(list, 1);
+  expect(list[1].enabled).toBe(false);
+  expect(list[0].enabled).toBe(true);
+
+  list = patchRuleAt(list, 0, (r) => { r.status = nextStatus(r.status); cycleDays(r); cycleLen(r); cycleLimit(r); });
+  expect(list[0].rule.status).toBe("in_progress");
+  expect(list[0].rule.days).toBe(90);
+  expect(list[0].rule.max_min).toBe(20);
+  expect(list[0].rule.limit).toBe(10);
+  expect(ruleSummary(list[0].rule)).toContain("近 90 天");
+
+  list = removeRuleAt(list, 1);
+  expect(list.length).toBe(2);
+
+  const raw = JSON.parse(JSON.stringify(list));
+  const parsed = parseRuleEntries(raw)!;
+  expect(parsed.length).toBe(2);
+  expect(parsed[0].rule.status).toBe("in_progress");
+  expect(parsed[0].rule.limit).toBe(10);
+  expect(parsed[1].rule.name).toBe("短集优先");
+  expect(parseRuleEntries("nope")).toBeNull();
+  const sanitized = parseRuleEntries([{ rule: { id: -1, name: "", status: "bogus", sort: "bogus", days: 99999, shows: ["a", 3] }, enabled: false }, null, 42])!;
+  expect(sanitized[0].rule.status).toBe("unplayed");
+  expect(sanitized[0].rule.days).toBe(3650);
+  expect(sanitized[0].rule.shows).toEqual(["a"]);
+  expect(sanitized[0].enabled).toBe(false);
+  expect(sanitized.length).toBe(1);
+});
+
+test("adplayer: conservative skip gate, tags, levels and settings parsing", () => {
+  const def = defaultAdPlayerSettings();
+  expect(def).toEqual({ autoSkip: false, level: "ads", strongOnly: true, mark: true });
+  expect(parseAdPlayerSettings(null)).toEqual(def);
+  expect(parseAdPlayerSettings({ autoSkip: true, level: "all", strongOnly: false, mark: false })).toEqual({ autoSkip: true, level: "all", strongOnly: false, mark: false });
+  expect(parseAdPlayerSettings({ autoSkip: "yes", level: "bogus" })).toEqual(def);
+  expect(nextAdLevel("ads")).toBe("ads_promo");
+  expect(nextAdLevel("ads_promo")).toBe("all");
+  expect(nextAdLevel("all")).toBe("off");
+  expect(nextAdLevel("off")).toBe("ads");
+  expect(adLevelLabel("ads")).toBe("仅广告");
+  expect(adTagLabel("promo")).toBe("推广");
+
+  const clean = adCuesFromLines([{ time: 0, text: "欢迎收听夜航" }, { time: 25, text: "感谢收听，晚安。" }], 30);
+  expect(clean.length).toBe(2);
+  expect(clean[1][1]).toBe(30);
+  clearAdRangeCache();
+  expect(adRangesForTrack({ id: "demo", transcript: [{ time: 0, text: "欢迎收听夜航" }, { time: 25, text: "感谢收听，晚安。" }], durationSec: 30 }).length).toBe(0);
+  expect(adRangesForTrack(null).length).toBe(0);
+
+  const track = {
+    id: "ad-test",
+    durationSec: 60,
+    transcript: [
+      { time: 0, text: "Welcome to the show" },
+      { time: 10, text: "This episode is sponsored by Acme" },
+      { time: 20, text: "Back to the topic" },
+      { time: 40, text: "欢迎回来" },
+    ],
+  };
+  const ranges = adRangesForTrack(track);
+  const adRange = ranges.find((r) => r.tag === "ad")!;
+  expect(adRange).toBeTruthy();
+  expect(adRange.strong).toBe(true);
+  expect(adRange.start).toBe(9);
+  expect(adRange.end).toBe(21);
+  expect(adRangeAt(ranges, 12)).not.toBeNull();
+  expect(adRangeAt(ranges, 35)).toBeNull();
+
+  // Default settings never skip.
+  expect(nextAdSkipTarget(ranges, def, 8.8, 9.2, 60)).toBeNull();
+  // Turned on: continuous playback crossing the start skips to the end; a seek/jump or starting inside does not.
+  const on = { ...def, autoSkip: true };
+  const target = nextAdSkipTarget(ranges, on, 8.8, 9.2, 60)!;
+  expect(target.end).toBe(21);
+  expect(nextAdSkipTarget(ranges, on, 9.5, 9.8, 60)).toBeNull();
+  expect(nextAdSkipTarget(ranges, on, 2, 12, 60)).toBeNull();
+  expect(nextAdSkipTarget(ranges, on, 9.2, 9.2, 60)).toBeNull();
+  // Level filters and strong-only gate.
+  const promo = [{ start: 5, end: 12, why: "x", strong: false, ai: false, tag: "promo" }];
+  expect(nextAdSkipTarget(promo, { ...on, level: "ads_promo" }, 4.8, 5.2, 60)).toBeNull();
+  expect(nextAdSkipTarget(promo, { ...on, level: "ads_promo", strongOnly: false }, 4.8, 5.2, 60)!.end).toBe(12);
+  expect(nextAdSkipTarget(promo, { ...on, level: "ads", strongOnly: false }, 4.8, 5.2, 60)).toBeNull();
+  expect(nextAdSkipTarget(promo, { ...on, level: "off", strongOnly: false }, 4.8, 5.2, 60)).toBeNull();
+  const aiRange = [{ start: 5, end: 12, why: "ai", strong: false, ai: true, tag: "ad" }];
+  expect(nextAdSkipTarget(aiRange, on, 4.8, 5.2, 60)!.end).toBe(12);
+  clearAdRangeCache();
 });

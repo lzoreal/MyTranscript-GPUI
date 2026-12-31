@@ -51,6 +51,7 @@ import { AiPage } from "./src/pages/Ai";
 import { TranscriptPage } from "./src/pages/Transcript";
 import { StudyPage } from "./src/pages/Study";
 import { YearEndPage } from "./src/pages/YearEnd";
+import { RulesPage } from "./src/pages/Rules";
 import { ShareCardPage } from "./src/pages/ShareCard";
 import { AiSettingsPage } from "./src/pages/AiSettings";
 import { bootstrapAiState } from "./src/ai/state";
@@ -306,6 +307,7 @@ function MainScreen() {
     if (s === "year-end") return <YearEndPage />;
     if (s === "share") return <ShareCardPage />;
     if (s === "ai-settings") return <AiSettingsPage />;
+    if (s === "rules") return <RulesPage />;
     const current = tab();
     if (current === "radio") return <RadioPage />;
     if (current === "library") return <LibraryPage />;

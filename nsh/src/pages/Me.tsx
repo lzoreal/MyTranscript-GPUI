@@ -12,6 +12,7 @@ import type { ScreenId } from "../store";
 import { Icon, Txt, pressMotion } from "../ui";
 import type { IconName } from "../ui";
 import { excerptStore, studyStore } from "../ai/state";
+import { ruleEntries } from "../ai/rules_state";
 
 interface RowProps {
   icon: IconName;
@@ -135,6 +136,13 @@ export function MePage() {
               label="AI 助手"
               testID="row-ai"
               onPress={() => openScreen("ai")}
+            />
+            <SettingsRow
+              icon="settings"
+              label="智能规则"
+              value={`${ruleEntries().filter((e) => e.enabled).length} 条启用`}
+              testID="row-rules"
+              onPress={() => openScreen("rules")}
             />
             <SettingsRow
               icon="queue"
