@@ -399,7 +399,7 @@ impl AppState {
                                 .hover_probe(format!("show-{slug}"), format!("show-{slug}")),
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.open_show_latest(&slug, cx);
+                            this.open_show(&slug, cx);
                         }))
                         .child(ui::cover_ring(self.rt.art(), p, 84., &show.slug))
                         .child(
@@ -555,7 +555,7 @@ impl AppState {
                         .bg(p.coverbg)
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.open_show_latest(&slug, cx);
+                            this.open_show(&slug, cx);
                         }))
                         .child(ui::cover_box(
                             self.rt.art(),

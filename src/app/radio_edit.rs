@@ -15,12 +15,12 @@ impl AppState {
         };
         let segs = radio_edit::pick(self.library.excerpts(), now, days, n);
         if segs.is_empty() {
-            self.toast("摘录本还是空的：先摘几句金句，再生成个人电台。", cx);
+            self.toast("摘录本还是空的：先摘几句金句，再生成摘录电台。", cx);
             return;
         }
         let mins = (radio_edit::total_secs(&segs) / 60.0).round().max(1.0) as u32;
         let label = format!(
-            "{}个人电台 · {} 段 · 约 {} 分钟",
+            "{}摘录电台 · {} 段 · 约 {} 分钟",
             if days >= 7 { "本周" } else { "今日" },
             segs.len(),
             mins
@@ -39,7 +39,7 @@ impl AppState {
         }
         self.ui.set_radio(String::new(), Vec::new());
         self.save();
-        self.toast("已清空个人电台", cx);
+        self.toast("已清空摘录电台", cx);
         cx.notify();
     }
 
@@ -60,7 +60,7 @@ impl AppState {
     pub fn radio_export_mix(&mut self, cx: &mut Context<Self>) {
         let segs = self.ui.radio_segs().clone();
         if segs.is_empty() {
-            self.toast("电台是空的：先生成今日或本周个人电台。", cx);
+            self.toast("摘录电台是空的：先生成今日或本周的。", cx);
             return;
         }
         let Some(ff) = crate::video::ffmpeg_path() else {

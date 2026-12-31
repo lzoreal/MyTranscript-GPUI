@@ -504,71 +504,65 @@ impl AppState {
                     .gap(px(8.))
                     .when(pstyle, |d| d.px(px(18.)).pb(px(10.)))
                     .children(
-                        [
-                            "technology",
-                            "design",
-                            "psychology",
-                            "history",
-                            "true crime",
-                        ]
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, label)| {
-                            div()
-                                .id(("disccat-chip", i))
-                                .relative()
-                                .flex()
-                                .items_center()
-                                .rounded(px(999.))
-                                .border_1()
-                                .border_color(self.rt.motion().hover_color(
-                                    format!("dcq-{i}"),
-                                    if light {
-                                        crate::theme::tokens::fixed_rgba_16223a1f()
-                                    } else if pstyle {
-                                        crate::theme::tokens::fixed_rgba_ffffff1a()
-                                    } else {
-                                        p.line
-                                    },
-                                    p.accent,
-                                ))
-                                .when(pstyle, |d| {
-                                    d.h(px(30.))
-                                        .px(px(10.))
-                                        .bg(crate::theme::tokens::clear())
-                                        .line_height(crate::ui::fs(11.))
-                                        .text_size(crate::ui::fs(11.))
-                                })
-                                .when(!pstyle, |d| {
-                                    d.h(px(28.))
-                                        .px(px(11.))
-                                        .bg(p.panel)
-                                        .text_size(crate::ui::fs(11.5))
-                                })
-                                .text_color(self.rt.motion().hover_color(
-                                    format!("dcq-{i}"),
-                                    if light {
-                                        p.muted
-                                    } else if pstyle {
-                                        crate::theme::tokens::fixed_rgba_f7f4ee9e()
-                                    } else {
-                                        p.muted
-                                    },
-                                    p.ink,
-                                ))
-                                .cursor_pointer()
-                                .child(label)
-                                .child(
-                                    self.rt
-                                        .motion()
-                                        .hover_probe(format!("dcq-{i}"), format!("dcq-{i}")),
-                                )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    *this.ui.disc_q_mut() = label.to_string();
-                                    this.rt.feed().run_search(label);
-                                    cx.notify();
-                                }))
-                        }),
+                        ["科技", "设计", "心理", "历史", "真实罪案"]
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, label)| {
+                                div()
+                                    .id(("disccat-chip", i))
+                                    .relative()
+                                    .flex()
+                                    .items_center()
+                                    .rounded(px(999.))
+                                    .border_1()
+                                    .border_color(self.rt.motion().hover_color(
+                                        format!("dcq-{i}"),
+                                        if light {
+                                            crate::theme::tokens::fixed_rgba_16223a1f()
+                                        } else if pstyle {
+                                            crate::theme::tokens::fixed_rgba_ffffff1a()
+                                        } else {
+                                            p.line
+                                        },
+                                        p.accent,
+                                    ))
+                                    .when(pstyle, |d| {
+                                        d.h(px(30.))
+                                            .px(px(10.))
+                                            .bg(crate::theme::tokens::clear())
+                                            .line_height(crate::ui::fs(11.))
+                                            .text_size(crate::ui::fs(11.))
+                                    })
+                                    .when(!pstyle, |d| {
+                                        d.h(px(28.))
+                                            .px(px(11.))
+                                            .bg(p.panel)
+                                            .text_size(crate::ui::fs(11.5))
+                                    })
+                                    .text_color(self.rt.motion().hover_color(
+                                        format!("dcq-{i}"),
+                                        if light {
+                                            p.muted
+                                        } else if pstyle {
+                                            crate::theme::tokens::fixed_rgba_f7f4ee9e()
+                                        } else {
+                                            p.muted
+                                        },
+                                        p.ink,
+                                    ))
+                                    .cursor_pointer()
+                                    .child(label)
+                                    .child(
+                                        self.rt
+                                            .motion()
+                                            .hover_probe(format!("dcq-{i}"), format!("dcq-{i}")),
+                                    )
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        *this.ui.disc_q_mut() = label.to_string();
+                                        this.rt.feed().run_search(label);
+                                        cx.notify();
+                                    }))
+                            }),
                     ),
             );
 

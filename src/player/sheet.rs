@@ -126,14 +126,8 @@ impl AppState {
             Sheet::NoteShow => ("关联节目", String::new()),
             Sheet::RadioQ => ("搜索电台", String::new()),
             Sheet::AddStation => ("添加直播流", String::new()),
-            Sheet::StationDetail => {
-                let d = self.ui.radio_detail();
-                let name = self
-                    .find_station("", &d.url)
-                    .map(|s| s.name)
-                    .unwrap_or_default();
-                ("电台", name)
-            }
+            // 电台名在详情正文里已是大标题，浮层头不再重复。
+            Sheet::StationDetail => ("电台", String::new()),
             // 节目名在 hero 里已经是大标题，浮层头不再重复。
             Sheet::PodcastDetail => ("播客详情", String::new()),
             Sheet::Type => ("阅读排版", String::new()),

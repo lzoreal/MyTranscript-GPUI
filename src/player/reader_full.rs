@@ -1104,7 +1104,7 @@ impl AppState {
                         div()
                             .id("rdx-clip")
                             .relative()
-                            .tooltip(ui::tip("把当前高亮句收进摘录本（可用来生成个人电台）"))
+                            .tooltip(ui::tip("把当前高亮句收进摘录本（可用来生成摘录电台）"))
                             .h(px(30.))
                             .px(px(14.))
                             .flex()

@@ -391,7 +391,7 @@ impl AppState {
             ),
         );
 
-        // —— 个人电台：从近 24 小时 / 7 天摘录挑 6–10 段拼一期，点条目直跳台 ——
+        // —— 摘录电台：从近 24 小时 / 7 天摘录挑 6–10 段拼一期，点条目直跳台 ——
         let radio_box = div().when(p.pack.island(), |d| d.mt(px(14.))).child({
             let segs = self.ui.radio_segs().clone();
             let label = self.ui.radio_label().clone();
@@ -402,7 +402,7 @@ impl AppState {
                         .py(px(12.))
                         .text_size(crate::ui::fs(11.5))
                         .text_color(p.muted)
-                        .child("还没有个人电台。"),
+                        .child("还没有摘录电台。"),
                 );
             }
             for (i, s) in segs.iter().enumerate() {
@@ -458,7 +458,7 @@ impl AppState {
                 );
             }
             let playable = !segs.is_empty();
-            card_shell(p, "个人电台", &label).child(rr).child(
+            card_shell(p, "摘录电台", &label).child(rr).child(
                 div()
                     .flex()
                     .items_center()
@@ -479,13 +479,13 @@ impl AppState {
                     .child(
                         ui::pill_button(self.rt.motion(), p, "生成今日", false)
                             .id("radio-day")
-                            .tooltip(ui::tip("从摘录本挑近 24 小时的片段，拼一期今日个人电台"))
+                            .tooltip(ui::tip("从摘录本挑近 24 小时的片段，拼一期今日摘录电台"))
                             .on_click(cx.listener(|this, _, _, cx| this.radio_build(1, cx))),
                     )
                     .child(
                         ui::pill_button(self.rt.motion(), p, "生成本周", false)
                             .id("radio-week")
-                            .tooltip(ui::tip("从摘录本挑近 7 天的片段，拼一期本周个人电台"))
+                            .tooltip(ui::tip("从摘录本挑近 7 天的片段，拼一期本周摘录电台"))
                             .on_click(cx.listener(|this, _, _, cx| this.radio_build(7, cx))),
                     )
                     .children(playable.then(|| {
@@ -499,7 +499,7 @@ impl AppState {
                     .children(playable.then(|| {
                         ui::pill_button(self.rt.motion(), p, "清空", false)
                             .id("radio-clear")
-                            .tooltip(ui::tip("清空当前个人电台"))
+                            .tooltip(ui::tip("清空当前摘录电台"))
                             .on_click(cx.listener(|this, _, _, cx| this.radio_clear(cx)))
                     })),
             )

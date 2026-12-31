@@ -208,10 +208,6 @@ impl AppState {
                     if r.count > 0 {
                         parts.push(format!("{} 集", r.count));
                     }
-                    let host = crate::app::show_host(&r.feed);
-                    if !host.is_empty() {
-                        parts.push(host);
-                    }
                     parts.join(" · ")
                 };
                 let on = self.feed_subscribed(&feed, &key);

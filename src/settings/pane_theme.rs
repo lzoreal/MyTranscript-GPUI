@@ -37,7 +37,7 @@ impl AppState {
         for pk in Pack::PACKS {
             cards.push((
                 pk.label(),
-                Some("竖栏档"),
+                None,
                 now_kind.palette().with_pack(pk),
                 builtin_active && now_pack == pk,
                 None,
