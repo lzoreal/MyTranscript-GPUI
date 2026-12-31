@@ -1,4 +1,4 @@
-import { Scroll, View, signal, windowSize, type ViewStyle } from "nsh";
+import { Image, Scroll, View, signal, windowSize, type ViewStyle } from "nsh";
 import {
   clearQueue,
   clearSleepTimer,
@@ -33,6 +33,7 @@ import {
 import type { Track } from "../store";
 import { activeLyricIndex } from "../content/lrc";
 import { alpha } from "../theme/color";
+import { recipeTokens } from "../theme/runtime";
 import type { ResolvedTheme } from "../theme/types";
 import { Chip, Cover, Icon, IconButton, ScreenHeader, Txt, formatBitrate, formatTime, pressMotion } from "../ui";
 import type { IconName } from "../ui";
@@ -380,11 +381,16 @@ function LyricsPanel(props: { r: ResolvedTheme; t: Track }) {
     const hasLyrics = Boolean(t.lyrics && t.lyrics.length > 0);
     const hasTranscript = Boolean(t.transcript && t.transcript.length > 0);
     const tab = playerTab();
+    const panel = recipeTokens(r, "panel", { surface: p.panel, radius: r.cardRadius, padding: 20 });
+    const panelBg = r.glass.enabled ? alpha(panel.surface || p.panel, r.glass.panelOpacity) : alpha(panel.surface || p.panel, 0.72);
+    const panelGlass = r.glass.enabled
+      ? { backdropFilter: `blur(${r.glass.blur}px)`, glassEffect: r.glass.material === "none" ? undefined : r.glass.material, glassTintColor: r.glass.tint }
+      : {};
 
     if (!hasLyrics && !hasTranscript) {
       const liveRadio = t.isLive || t.kind === "radio";
       return (
-        <View style={{ borderRadius: r.cardRadius, backgroundColor: alpha(p.panel, 0.72), padding: 22, gap: 8 }}>
+        <View style={{ borderRadius: panel.radius, backgroundColor: panelBg, padding: 22, gap: 8, ...panelGlass }}>
           <Txt size={15} weight={600} tone="soft">歌词</Txt>
           <Txt size={13.5} tone="muted" testID="player-no-lyrics">{liveRadio ? "直播电台暂无歌词" : "暂无歌词"}</Txt>
         </View>
@@ -394,7 +400,7 @@ function LyricsPanel(props: { r: ResolvedTheme; t: Track }) {
     const activeTab = tab === "transcript" && hasTranscript ? "transcript" : "lyrics";
 
     return (
-      <View style={{ borderRadius: r.cardRadius, backgroundColor: alpha(p.panel, 0.72), padding: 20, gap: 16 }}>
+      <View style={{ borderRadius: panel.radius, backgroundColor: panelBg, padding: 20, gap: 16, ...panelGlass }}>
         {hasTranscript ? (
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Chip label="歌词" selected={activeTab === "lyrics"} testID="player-tab-lyrics" onPress={() => playerTab.set("lyrics")} />
@@ -646,9 +652,15 @@ export function PlayerScreen() {
     const showCover = coverShape !== "hidden";
     const backgroundTone = t.tone ?? p.accent;
     const showGlow = r.effects.background === "glow" && !r.eink && !r.reduceMotion;
+    const coverGlow = r.effects.coverGlow && !r.eink && !r.reduceMotion;
+    const bgAsset = ps.background === "asset" && ps.backgroundAssetUrl && !r.eink ? ps.backgroundAssetUrl : null;
+    const coverBlur = ps.background === "cover_blur" && !r.eink;
 
     const coverBlock = showCover ? (
       <View style={{ alignItems: "center", justifyContent: "center" }}>
+        {coverGlow ? (
+          <View style={{ position: "absolute", width: ps.archetype === "poster" ? (wide ? 360 : coverSize) : ps.archetype === "minimal" ? 120 : coverSize, height: ps.archetype === "poster" ? (wide ? 360 : coverSize) : ps.archetype === "minimal" ? 120 : coverSize, borderRadius: 999, backgroundColor: alpha(backgroundTone, 0.28), filter: "blur(28px)" } as any} />
+        ) : null}
         <Cover
           title={t.title}
           artwork={t.artwork}
@@ -656,7 +668,7 @@ export function PlayerScreen() {
           size={ps.archetype === "minimal" ? 76 : ps.archetype === "poster" ? (wide ? 360 : coverSize) : coverSize}
           shape={ps.archetype === "vinyl" ? (coverShape === "disc" || coverShape === "circle" ? coverShape : "disc") : coverShape}
           radius={ps.archetype === "poster" ? r.cardRadius : undefined}
-          spinning={ps.archetype === "vinyl" && (playback().status === "playing" || playback().status === "loading")}
+          spinning={ps.archetype === "vinyl" && !r.reduceMotion && !r.eink && (playback().status === "playing" || playback().status === "loading")}
           glyphSize={ps.archetype === "minimal" ? 30 : 84}
           testID={`player-cover-${ps.archetype === "vinyl" ? "disc" : coverShape}`}
         />
@@ -710,7 +722,13 @@ export function PlayerScreen() {
 
     return (
       <View style={{ flex: 1, backgroundColor: p.bg }}>
-        <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none", backgroundImage: `linear-gradient(165deg, ${alpha(backgroundTone, r.eink ? 0 : 0.22)}, transparent 46%)` }} />
+        <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none", backgroundImage: `linear-gradient(165deg, ${alpha(backgroundTone, r.eink ? 0 : coverBlur ? 0.42 : 0.22)}, transparent 46%)` }} />
+        {bgAsset ? (
+          <Image src={bgAsset} style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.42 } as any} />
+        ) : null}
+        {bgAsset || coverBlur ? (
+          <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none", backgroundColor: alpha(p.bg, 0.58) }} />
+        ) : null}
         <ScreenHeader title="正在播放" onBack={goBack} />
         <Scroll style={{ flex: 1 }} contentStyle={{ alignItems: "stretch" }}>
           <View style={{ width: "100%", maxWidth: 1000, alignSelf: "center", paddingHorizontal: wide ? 28 : 22, paddingTop: 8, paddingBottom: 150 }}>
