@@ -1,13 +1,24 @@
 // Android settings 「系统与通知」 section: real permission state, host summary and manual refresh.
 import { View } from "nsh";
 import { Txt } from "../../ui";
-import { InfoRow, PillButton, SectionTitle } from "./parts";
-import { buildSystemSummary, permissionDetail, permissionLabel, permissionTone } from "./system";
+import { InfoRow, PillButton, SectionTitle, ToggleRow } from "./parts";
+import {
+  buildSystemSummary,
+  floatingSubtitleServiceLabel,
+  overlayPermissionDetail,
+  overlayPermissionLabel,
+  overlayPermissionTone,
+  permissionDetail,
+  permissionLabel,
+  permissionTone,
+} from "./system";
 import {
   refreshSystemStatus,
   requestSystemNotificationPermission,
+  requestSystemOverlayPermission,
   systemEnvironment,
   systemError,
+  systemFloatingSubtitle,
   systemLifecycle,
   systemLoaded,
   systemLoading,
@@ -17,6 +28,7 @@ import {
   systemPermissionLoaded,
   systemRequestingPermission,
   systemStatus,
+  toggleSystemFloatingSubtitle,
 } from "./systemState";
 
 export function SystemSection() {
@@ -37,6 +49,11 @@ export function SystemSection() {
     const permissionLoading = loading && !permissionReady;
     const permissionNote = initialLoading || permissionLoading ? "" : permissionDetail(permission, env);
     const noticeTone = notice?.kind === "error" ? "danger" : notice?.kind === "success" ? "accent" : "muted";
+    const overlay = systemFloatingSubtitle();
+    const overlayAvailable = env.android && env.hostAvailable;
+    const overlayLoading = initialLoading || !overlay.loaded;
+    const overlayNote = overlay.loaded ? overlayPermissionDetail(overlay.permission, env) : "";
+    const overlayReady = overlay.loaded && overlayAvailable;
 
     return (
       <View testID="android-settings-system" style={{ gap: 6 }}>
@@ -85,6 +102,46 @@ export function SystemSection() {
               void refreshSystemStatus();
             }}
           />
+        </View>
+        <View testID="android-settings-floating-subtitle" style={{ gap: 0, paddingTop: 2 }}>
+          <ToggleRow
+            label="悬浮字幕"
+            checked={overlay.enabled}
+            disabled={overlay.busy}
+            testID="android-settings-floating-subtitle-toggle"
+            onChange={(value) => {
+              void toggleSystemFloatingSubtitle(value);
+            }}
+          />
+          <InfoRow
+            label="悬浮窗权限"
+            value={overlayLoading ? "读取中…" : overlayPermissionLabel(overlay.permission)}
+            valueTone={overlay.loaded ? overlayPermissionTone(overlay.permission) : "muted"}
+            testID="android-settings-overlay-permission"
+          />
+          {overlayNote ? (
+            <Txt size={12} tone="muted" testID="android-settings-overlay-permission-detail">
+              {overlayNote}
+            </Txt>
+          ) : null}
+          {overlayReady ? (
+            <InfoRow
+              label="悬浮字幕服务"
+              value={floatingSubtitleServiceLabel(overlay.serviceRunning)}
+              valueTone={overlay.serviceRunning ? "accent" : "muted"}
+              testID="android-settings-floating-subtitle-service"
+            />
+          ) : null}
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", paddingTop: 4 }}>
+            <PillButton
+              label={overlay.permission === "granted" ? "权限设置" : "去授权"}
+              disabled={overlay.busy}
+              testID="android-settings-overlay-open-settings"
+              onPress={() => {
+                void requestSystemOverlayPermission();
+              }}
+            />
+          </View>
         </View>
         {notice ? (
           <Txt size={12} tone={noticeTone} testID="android-settings-system-notice">

@@ -51,6 +51,7 @@ import { LyricTuningEntry, LyricTuningSheet } from "./lyric/LyricTuningSheet";
 import { clamp01, lyricDimAlpha, lyricLineProgress, lyricWordSpans } from "./lyric/render";
 import { bootstrapLyricTuning, lyricTuning } from "./lyric/state";
 import { effectiveLyricTuning, lyricTuningCaps, type EffectiveLyricTuning } from "./lyric/tuning";
+import { ensureFloatingSubtitleWatcher, pushFloatingSubtitleFromPlayback } from "../../platform/androidFloatingSubtitle";
 
 type PlayerSheet = "more" | "speed" | "sleep" | "line" | "tuning" | null;
 
@@ -961,6 +962,13 @@ export function AndroidPlayerPage() {
   });
   effect(() => {
     void bootstrapLyricTuning();
+  });
+  effect(() => {
+    // Pushes the current sentence + next sentence to the system floating subtitle overlay
+    // (Android host only). Reading track()/playback() here tracks every sentence change; the
+    // host bridge dedupes identical frames, and the light watcher keeps it alive off-page.
+    pushFloatingSubtitleFromPlayback();
+    ensureFloatingSubtitleWatcher();
   });
   effect(() => {
     const r = resolvedTheme();

@@ -236,6 +236,7 @@ object HostRuntime {
                 publisher()?.cancel()
             }
             PlaybackService.onSessionChanged(ctx, session)
+            HostFloatingOverlay.syncWithSession(ctx, session)
             PlaybackWidgetProvider.refreshAll(ctx)
             reply.resolve(
                 mapOf(
@@ -249,7 +250,25 @@ object HostRuntime {
             reply.resolve(store()?.loadSession()?.toMap() ?: emptyMap<String, Any?>())
         }
         reg(view, "myt.android.lyrics.update") { data, reply ->
-            reply.resolve(handleLyricsUpdate(HostJson.toMap(data)))
+            val result = handleLyricsUpdate(HostJson.toMap(data))
+            FloatingSubtitleService.requestRefresh()
+            reply.resolve(result)
+        }
+        reg(view, "myt.android.overlay.status") { _, reply ->
+            val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
+            reply.resolve(HostFloatingOverlay.status(ctx))
+        }
+        reg(view, "myt.android.overlay.settings") { _, reply ->
+            val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
+            reply.resolve(HostFloatingOverlay.openSettings(ctx))
+        }
+        reg(view, "myt.android.overlay.setEnabled") { data, reply ->
+            val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
+            val enabled = HostJson.boolean(HostJson.toMap(data), "enabled")
+            reply.resolve(HostFloatingOverlay.setEnabled(ctx, enabled))
+        }
+        reg(view, "myt.android.overlay.update") { data, reply ->
+            reply.resolve(HostFloatingOverlay.update(HostJson.toMap(data)))
         }
         reg(view, "myt.android.lyrics.state") { _, reply ->
             val publisher = publisher()

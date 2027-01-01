@@ -154,6 +154,109 @@ export function permissionRequestFailureNotice(error: unknown): SystemNotice {
   return { kind: "error", text: `申请通知权限失败：${errorText(error)}` };
 }
 
+// ---------- floating subtitle overlay (system overlay permission + switch) ----------
+
+export interface FloatingSubtitleToggleResult {
+  enabled?: unknown;
+  serviceRunning?: unknown;
+  permission?: unknown;
+  errorCode?: unknown;
+}
+
+/** Overlay permission is granted by the system settings toggle, not a runtime dialog. */
+export function overlayPermissionLabel(raw: unknown): string {
+  switch (normalizePermissionState(raw)) {
+    case "granted":
+      return "已授权";
+    case "denied":
+      return "未授权";
+    case "prompt":
+      return "待授权";
+    default:
+      return "不可用";
+  }
+}
+
+export function overlayPermissionTone(raw: unknown): SystemValueTone {
+  switch (normalizePermissionState(raw)) {
+    case "granted":
+      return "accent";
+    case "denied":
+    case "prompt":
+      return "soft";
+    default:
+      return "muted";
+  }
+}
+
+export function overlayPermissionDetail(raw: unknown, env: SystemEnvironment): string {
+  switch (normalizePermissionState(raw)) {
+    case "granted":
+      return "";
+    case "denied":
+    case "prompt":
+      return "未授予“显示在其他应用上层”权限，悬浮字幕无法显示";
+    default:
+      if (!env.android) return "当前环境非 Android";
+      if (!env.hostAvailable) return "未连接宿主";
+      return "宿主未返回悬浮窗权限状态";
+  }
+}
+
+export function floatingSubtitleServiceLabel(running: unknown): string {
+  return running === true ? "运行中" : "未运行";
+}
+
+export function floatingSubtitlePermissionPromptNotice(): SystemNotice {
+  return { kind: "info", text: "请允许“显示在其他应用上层”以显示悬浮字幕" };
+}
+
+export function floatingSubtitlePermissionDeniedNotice(): SystemNotice {
+  return { kind: "error", text: "未授予“显示在其他应用上层”权限，悬浮字幕未开启" };
+}
+
+export function floatingSubtitleSanitizedNotice(): SystemNotice {
+  return { kind: "info", text: "未授予“显示在其他应用上层”权限，悬浮字幕已关闭" };
+}
+
+export function overlayPermissionGrantedNotice(): SystemNotice {
+  return { kind: "success", text: "已授予“显示在其他应用上层”权限" };
+}
+
+export function overlaySettingsPromptNotice(): SystemNotice {
+  return { kind: "info", text: "请在系统设置中允许“显示在其他应用上层”" };
+}
+
+export function overlaySettingsOpenFailureNotice(): SystemNotice {
+  return { kind: "error", text: "无法打开系统悬浮窗权限设置" };
+}
+
+export function floatingSubtitleUnavailableNotice(env: SystemEnvironment): SystemNotice {
+  if (!env.android) return { kind: "error", text: "当前环境非 Android，悬浮字幕不可用" };
+  return { kind: "error", text: "未连接 Android 宿主，悬浮字幕不可用" };
+}
+
+/** Message for the result of flipping the overlay switch; null result = host did not answer. */
+export function floatingSubtitleToggleNotice(
+  action: "enable" | "disable",
+  result: FloatingSubtitleToggleResult | null | undefined,
+): SystemNotice {
+  if (!result || typeof result !== "object") {
+    return { kind: "error", text: "悬浮字幕操作失败：宿主未响应" };
+  }
+  const enabled = result.enabled === true;
+  if (action === "disable") {
+    return enabled ? { kind: "error", text: "悬浮字幕未关闭，请重试" } : { kind: "success", text: "悬浮字幕已关闭" };
+  }
+  if (enabled) {
+    return { kind: "success", text: "悬浮字幕已开启：开始播放后显示悬浮窗，暂停时自动收起" };
+  }
+  if (result.errorCode === "overlay_permission_missing" || normalizePermissionState(result.permission) !== "granted") {
+    return floatingSubtitlePermissionDeniedNotice();
+  }
+  return { kind: "error", text: "悬浮字幕未开启，请重试" };
+}
+
 export function normalizeFocusProtocol(raw: unknown): SystemFocusProtocol | null {
   if (raw === "none" || raw === "legacy" || raw === "focus_v3") return raw;
   return null;
