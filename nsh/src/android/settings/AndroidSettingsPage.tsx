@@ -1,5 +1,5 @@
-// Android 设置页：外观、播放、下载入口、AI/转写入口、数据与存储、关于；所有开关写入真实 state/store。
-import { Scroll, Storage, View, signal } from "nsh";
+// Android 设置页：外观、播放、系统与通知、下载入口、AI/转写入口、数据与存储、关于；所有开关写入真实 state/store。
+import { Scroll, Storage, View, effect, signal } from "nsh";
 import { Slider } from "nsh/base";
 import {
   a11y,
@@ -33,6 +33,8 @@ import { plugins } from "../../plugins/registry";
 import { Chip, ScreenHeader, Txt } from "../../ui";
 import { ConfirmDialog, formatMinutes, InfoRow, NavRow, PillButton, SectionTitle, ToggleRow } from "./parts";
 import { computeListeningStats } from "./stats";
+import { SystemSection } from "./systemSection";
+import { invalidateSystemStatus, refreshSystemStatus } from "./systemState";
 
 type PendingConfirm = "listening" | "appearance";
 
@@ -264,6 +266,15 @@ function AboutSection() {
 }
 
 export function AndroidSettingsPage() {
+  effect(() => {
+    queueMicrotask(() => {
+      void refreshSystemStatus();
+    });
+    return () => {
+      invalidateSystemStatus();
+    };
+  });
+
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
@@ -286,6 +297,7 @@ export function AndroidSettingsPage() {
           <View style={{ width: "100%", alignSelf: "center", paddingHorizontal: 18, paddingTop: 2, paddingBottom: 150, gap: 26 }}>
             <AppearanceSection />
             <PlaybackSection />
+            <SystemSection />
             <View style={{ gap: 2 }}>
               <SectionTitle label="下载与离线" />
               <NavRow icon="download" label="下载管理" testID="android-settings-downloads" onPress={() => openScreen("android-downloads")} />
