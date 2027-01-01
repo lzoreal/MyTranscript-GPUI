@@ -301,7 +301,7 @@ jobs:
           if-no-files-found: error
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target-nsh-macos
       APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
@@ -317,6 +317,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
 
@@ -359,7 +360,7 @@ jobs:
           if-no-files-found: error
 
   ios:
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target-nsh-ios
       APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
@@ -373,6 +374,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
       - uses: Swatinem/rust-cache@v2
 
