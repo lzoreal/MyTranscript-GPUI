@@ -1,0 +1,71 @@
+// Outline glyphs the shared ui icon set does not carry (person, music note).
+// Same stroke language as src/ui.tsx icons: 24-unit grid, round caps and joins.
+
+import { Canvas } from "nsh";
+import { resolvedTheme } from "../../store";
+
+export type AndroidGlyphName = "person" | "music";
+
+export interface AndroidGlyphProps {
+  name: AndroidGlyphName;
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+}
+
+function drawGlyph(cx: any, size: number, name: AndroidGlyphName, color: string, sw: number): void {
+  const k = size / 24;
+  cx.clearRect(0, 0, size, size);
+  cx.save();
+  cx.scale(k, k);
+  cx.strokeStyle = color;
+  cx.fillStyle = color;
+  cx.lineWidth = sw;
+  cx.lineCap = "round";
+  cx.lineJoin = "round";
+  switch (name) {
+    case "person":
+      cx.beginPath();
+      cx.arc(12, 8.2, 3.4, 0, Math.PI * 2);
+      cx.stroke();
+      cx.beginPath();
+      cx.moveTo(4.8, 19.4);
+      cx.bezierCurveTo(5.4, 15.7, 8.2, 14, 12, 14);
+      cx.bezierCurveTo(15.8, 14, 18.6, 15.7, 19.2, 19.4);
+      cx.stroke();
+      break;
+    case "music":
+      cx.beginPath();
+      cx.moveTo(9.6, 17.4);
+      cx.lineTo(9.6, 6.4);
+      cx.lineTo(18.2, 4.6);
+      cx.lineTo(18.2, 15.4);
+      cx.stroke();
+      cx.beginPath();
+      cx.arc(7.5, 17.6, 2.2, 0, Math.PI * 2);
+      cx.fill();
+      cx.beginPath();
+      cx.arc(16.1, 15.6, 2.2, 0, Math.PI * 2);
+      cx.fill();
+      break;
+    default:
+      break;
+  }
+  cx.restore();
+}
+
+export function AndroidGlyph(props: AndroidGlyphProps) {
+  return () => {
+    const { name, size = 20, color, strokeWidth = 1.8 } = props;
+    return (
+      <Canvas
+        style={{ width: size, height: size }}
+        draw={(cx, canvasSize) => {
+          const palette = resolvedTheme().palette;
+          const c = color ?? palette.muted;
+          drawGlyph(cx, Math.min(canvasSize.width, canvasSize.height) || size, name, c, strokeWidth);
+        }}
+      />
+    );
+  };
+}

@@ -1,4 +1,4 @@
-import { Image, View, effect, mount, windowSize } from "nsh";
+import { Image, View, effect, mount, safeArea, windowSize } from "nsh";
 import {
   appearance,
   bootstrap,
@@ -61,6 +61,7 @@ import { RulesPage } from "./src/pages/Rules";
 import { ShareCardPage } from "./src/pages/ShareCard";
 import { AiSettingsPage } from "./src/pages/AiSettings";
 import { bootstrapAiState } from "./src/ai/state";
+import { AndroidShell, androidToastOffset } from "./src/android/AndroidShell";
 
 const TABS: Array<{ id: TabId; label: string; icon: IconName }> = [
   { id: "home", label: "首页", icon: "home" },
@@ -288,8 +289,15 @@ function ToastOverlay(props: { wide: boolean }) {
     const p = r.palette;
     const message = toast();
     if (!message) return null;
+    // Android floats a dock and a mini capsule at the bottom: lift the toast above them.
+    const bottom =
+      currentOs() === "android"
+        ? androidToastOffset() + safeArea().bottom
+        : props.wide
+          ? 96
+          : 148;
     return (
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: props.wide ? 96 : 148, alignItems: "center", pointerEvents: "none" }}>
+      <View style={{ position: "absolute", left: 0, right: 0, bottom, alignItems: "center", pointerEvents: "none" }}>
         <View testID="toast" style={{ backgroundColor: p.ink, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999 }}>
           <Txt size={13.5} weight={500} color={p.bg}>{message}</Txt>
         </View>
@@ -502,6 +510,15 @@ function App() {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
+    if (currentOs() === "android") {
+      return (
+        <View testID="android-root" style={{ flex: 1, position: "relative", overflow: "hidden", backgroundColor: p.bg }}>
+          <ThemeBackdrop />
+          <AndroidShell />
+          <ToastOverlay wide={false} />
+        </View>
+      );
+    }
     const ws = windowSize();
     const wide = ws.width >= 900;
 
