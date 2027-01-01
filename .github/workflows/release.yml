@@ -371,27 +371,63 @@ jobs:
           path: windows-release-out/*
           if-no-files-found: error
 
+  nsh-package:
+    needs: prepare
+    uses: ./.github/workflows/nsh-package.yml
+    with:
+      version: ${{ needs.prepare.outputs.name }}
+      build: ${{ needs.prepare.outputs.code }}
+      skip_windows: true
+    secrets: inherit
+
   publish-release:
-    needs: [prepare, android-release, windows-release]
+    needs: [prepare, android-release, windows-release, nsh-package]
     runs-on: ubuntu-latest
     steps:
       - name: Download workflow artifacts
         uses: actions/download-artifact@v4
         with:
           path: release-out
-          merge-multiple: true
+          merge-multiple: false
+          pattern: MyTranscript-*
 
       - name: Assemble release assets and SHA256SUMS
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
-          cd release-out
-          rm -f SHA256SUMS.txt
           VERSION="${{ needs.prepare.outputs.name }}"
+          rm -rf final && mkdir -p final
+          # Legacy Kotlin Android APKs (still consumed by the old in-app updater).
+          legacy="release-out/MyTranscript-${VERSION}"
+          if [ -d "$legacy" ]; then
+            cp "$legacy"/*.apk final/
+          fi
+          # Windows nsh build + update manifest/notes.
+          windows="release-out/MyTranscript-${VERSION}-windows"
+          if [ -d "$windows" ]; then
+            cp "$windows"/MyTranscript-*.zip "$windows"/MyTranscript-*-setup.exe final/
+            cp "$windows"/latest.json final/
+            if [ -f "$windows/latest.json.sig" ]; then cp "$windows/latest.json.sig" final/; fi
+            if [ -f "$windows/notes.md" ]; then cp "$windows/notes.md" final/; fi
+            for note in "$windows"/notes*.md; do [ -f "$note" ] && cp "$note" final/; done
+          fi
+          # Normalized nsh assets for Android/Web/Linux/macOS/iOS/iOS-simulator.
+          for target in android web linux macos ios; do
+            dir="release-out/MyTranscript-release-${target}"
+            if [ -d "$dir" ]; then
+              cp "$dir"/* final/
+            fi
+          done
+          cd final
           required=(
             "MyTranscript-${VERSION}-arm64-v8a.apk"
             "MyTranscript-${VERSION}-x86_64.apk"
+            "MyTranscript-${VERSION}-android.apk"
+            "MyTranscript-${VERSION}-web.zip"
+            "MyTranscript-${VERSION}-linux-x86_64.tar.gz"
+            "MyTranscript-${VERSION}-macos-universal.zip"
+            "MyTranscript-${VERSION}-ios-simulator.zip"
             "MyTranscript-${VERSION}-windows-x86_64.zip"
             "MyTranscript-${VERSION}-windows-x86_64-setup.exe"
             "latest.json"
@@ -399,9 +435,19 @@ jobs:
           for f in "${required[@]}"; do
             if [ ! -f "$f" ]; then
               echo "::error::missing release asset $f"
+              ls -la
               exit 1
             fi
           done
+          ios_found=0
+          for f in "MyTranscript-${VERSION}-ios.ipa" "MyTranscript-${VERSION}-ios-unsigned.zip"; do
+            if [ -f "$f" ]; then ios_found=1; fi
+          done
+          if [ "$ios_found" -ne 1 ]; then
+            echo "::error::missing iOS release asset (expected .ipa or unsigned .app zip)"
+            ls -la
+            exit 1
+          fi
           notes=(notes*.md)
           if [ "${#notes[@]}" -eq 0 ]; then
             echo "::error::missing desktop release notes (notes*.md)"
@@ -418,8 +464,8 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          cd release-out
-          files=(*.apk MyTranscript-*-windows-x86_64.zip MyTranscript-*-windows-x86_64-setup.exe latest.json notes*.md SHA256SUMS.txt)
+          cd final
+          files=(*.apk MyTranscript-*-web.zip MyTranscript-*-linux-*.tar.gz MyTranscript-*-macos-*.zip MyTranscript-*-ios-*.zip MyTranscript-*-ios.ipa MyTranscript-*-ios-simulator.zip MyTranscript-*-windows-x86_64.zip MyTranscript-*-windows-x86_64-setup.exe latest.json notes*.md SHA256SUMS.txt)
           if [ -f latest.json.sig ]; then
             files+=(latest.json.sig)
           fi
@@ -427,19 +473,26 @@ jobs:
             echo "::error::no release assets collected"
             exit 1
           fi
+          # De-duplicate (the ios*.zip / ios-simulator pattern overlap) while keeping deterministic order.
+          declare -A seen=()
+          unique=()
           for f in "${files[@]}"; do
-            if [ ! -f "$f" ]; then
-              echo "::error::missing release asset $f"
-              exit 1
+            if [ -z "${seen[$f]:-}" ] && [ -f "$f" ]; then
+              seen[$f]=1
+              unique+=("$f")
             fi
           done
+          if [ "${#unique[@]}" -eq 0 ]; then
+            echo "::error::no release assets collected"
+            exit 1
+          fi
           {
             echo 'files<<__RELEASE_FILES__'
-            printf 'release-out/%s\n' "${files[@]}"
+            printf 'final/%s\n' "${unique[@]}"
             echo '__RELEASE_FILES__'
           } >> "$GITHUB_OUTPUT"
           printf 'Release assets:\n'
-          printf '  %s\n' "${files[@]}"
+          printf '  %s\n' "${unique[@]}"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

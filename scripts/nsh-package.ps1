@@ -86,6 +86,30 @@ $script:NshJson = Join-Path $script:EntryFull "nsh.json"
 if (-not (Test-Path -LiteralPath $script:NshJson)) {
     throw "nsh.json not found at $($script:NshJson); pass -Entry pointing at the nsh app directory"
 }
+
+# CI release 调用时通过环境变量注入版本号（只改 runner 的工作区文件，不提交回仓库）；
+# 本地调试不设这两个变量，保持仓库里的 nsh.json 版本号不变。
+$releaseVersion = [Environment]::GetEnvironmentVariable("NSH_RELEASE_VERSION")
+$releaseBuild = [Environment]::GetEnvironmentVariable("NSH_RELEASE_BUILD")
+if ($releaseVersion -and $releaseVersion.Trim()) {
+    $normalizedVersion = $releaseVersion.Trim().TrimStart("v", "V")
+    if ($normalizedVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+        throw "NSH_RELEASE_VERSION '$releaseVersion' is not a valid x.y.z version"
+    }
+    $config = Get-Content -LiteralPath $script:NshJson -Raw | ConvertFrom-Json
+    $config.version = $normalizedVersion
+    if ($releaseBuild -and $releaseBuild.Trim()) {
+        $normalizedBuild = $releaseBuild.Trim()
+        if ($normalizedBuild -notmatch '^[0-9]+$') {
+            throw "NSH_RELEASE_BUILD '$releaseBuild' is not an integer"
+        }
+        $config.build = [int]$normalizedBuild
+    }
+    $json = $config | ConvertTo-Json -Depth 20
+    [IO.File]::WriteAllText($script:NshJson, $json, [Text.UTF8Encoding]::new($false))
+    Write-Host "Injected release version $normalizedVersion (build $($config.build)) into $($script:NshJson)"
+}
+
 $appConfig = Get-Content -LiteralPath $script:NshJson -Raw | ConvertFrom-Json
 $script:AppName = [string]$appConfig.name
 $script:AppVersion = [string]$appConfig.version

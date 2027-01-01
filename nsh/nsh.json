@@ -1,8 +1,8 @@
 {
   "name": "MyTranscript",
   "id": "com.myt.cover.nsh",
-  "version": "0.1.1",
-  "build": 2,
+  "version": "0.1.4",
+  "build": 104,
   "singleInstance": true,
   "schemes": ["myt"],
   "dependencies": {

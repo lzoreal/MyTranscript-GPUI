@@ -18,6 +18,23 @@ on:
     tags:
       - 'nsh-v*'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: '注入到 nsh/nsh.json 的发布版本号（不带 v，如 0.1.4）；留空则沿用仓库版本'
+        required: false
+        type: string
+        default: ''
+      build:
+        description: '注入到 nsh/nsh.json 的递增构建号（如 104）；留空则沿用仓库 build'
+        required: false
+        type: string
+        default: ''
+      skip_windows:
+        description: '跳过 Windows job（release.yml 已用独立 job 生成 Windows 更新包与 latest.json）'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,9 +45,12 @@ concurrency:
 
 env:
   NSH_VERSION: v0.12.0
+  NSH_RELEASE_VERSION: ${{ inputs.version }}
+  NSH_RELEASE_BUILD: ${{ inputs.build }}
 
 jobs:
   windows:
+    if: ${{ inputs.skip_windows != true }}
     runs-on: windows-latest
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}\target-nsh-windows
@@ -193,10 +213,20 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/nsh-package.ps1 -Target android -OutRoot nsh/dist
 
+      - name: Collect versioned release asset (Android)
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/nsh-release-asset.ps1 -Target android -OutRoot nsh/dist -DestRoot release-assets
+
       - uses: actions/upload-artifact@v4
         with:
           name: MyTranscript-android
           path: nsh/dist/android/**
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyTranscript-release-android
+          path: release-assets/**
           if-no-files-found: error
 
   web:
@@ -244,10 +274,20 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/nsh-package.ps1 -Target web -OutRoot nsh/dist
 
+      - name: Collect versioned release asset (Web)
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/nsh-release-asset.ps1 -Target web -OutRoot nsh/dist -DestRoot release-assets
+
       - uses: actions/upload-artifact@v4
         with:
           name: MyTranscript-web
           path: nsh/dist/web/**
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyTranscript-release-web
+          path: release-assets/**
           if-no-files-found: error
 
   linux:
@@ -294,10 +334,20 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/nsh-package.ps1 -Target linux -OutRoot nsh/dist
 
+      - name: Collect versioned release asset (Linux)
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/nsh-release-asset.ps1 -Target linux -OutRoot nsh/dist -DestRoot release-assets
+
       - uses: actions/upload-artifact@v4
         with:
           name: MyTranscript-linux
           path: nsh/dist/linux/**
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyTranscript-release-linux
+          path: release-assets/**
           if-no-files-found: error
 
   macos:
@@ -353,10 +403,20 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/nsh-package.ps1 -Target macos -OutRoot nsh/dist
 
+      - name: Collect versioned release asset (macOS)
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/nsh-release-asset.ps1 -Target macos -OutRoot nsh/dist -DestRoot release-assets
+
       - uses: actions/upload-artifact@v4
         with:
           name: MyTranscript-macos
           path: nsh/dist/macos/**
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyTranscript-release-macos
+          path: release-assets/**
           if-no-files-found: error
 
   ios:
@@ -414,6 +474,14 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/nsh-package.ps1 -Target ios -OutRoot nsh/dist
 
+      - name: Collect versioned release assets (iOS device + simulator)
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File scripts/nsh-release-asset.ps1 -Target ios -OutRoot nsh/dist -DestRoot release-assets
+          if ($LASTEXITCODE -ne 0) { throw "collect ios release asset failed" }
+          pwsh -NoProfile -File scripts/nsh-release-asset.ps1 -Target ios-simulator -OutRoot nsh/dist -DestRoot release-assets
+          if ($LASTEXITCODE -ne 0) { throw "collect ios-simulator release asset failed" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: MyTranscript-ios-simulator
@@ -424,4 +492,10 @@ jobs:
         with:
           name: MyTranscript-ios
           path: nsh/dist/ios/**
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyTranscript-release-ios
+          path: release-assets/**
           if-no-files-found: error
