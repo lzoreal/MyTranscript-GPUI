@@ -43,11 +43,12 @@ test("r9 ai page: episode switch clears ask state and a late answer cannot overw
 
   await app.press("id:ai-tab-ask");
   await app.waitFor("id:ai-ask-input");
-  await app.press("id:ai-ask-suggestion-0");
+  for (const ch of ["夜", "航"]) await app.type("id:ai-ask-input", ch);
+  await app.press("id:ai-ask-send");
   await app.waitFor("id:ai-ask-busy");
   expect(app.texts("id:ai-ask-busy")[0]).toBe("正在组织回答…");
   expect(app.viewStyle("id:ai-ask-answer")).toBeNull();
-  expect(app.value("id:ai-ask-input")).toBe("这集的核心观点是什么？");
+  expect(app.value("id:ai-ask-input")).toBe("夜航");
   expect(calls).toBe(1);
 
   // Episode changes while the first request is still in flight.
@@ -59,7 +60,8 @@ test("r9 ai page: episode switch clears ask state and a late answer cannot overw
   expect(app.accessibility("id:ai-tab-ask")!.selected).toBe(true);
 
   // New episode asks successfully while the old request is still pending.
-  await app.press("id:ai-ask-suggestion-1");
+  for (const ch of ["B", "e", "t", "a"]) await app.type("id:ai-ask-input", ch);
+  await app.press("id:ai-ask-send");
   await app.waitUntil(() => app.viewStyle("id:ai-ask-answer") !== null);
   expect(app.texts("id:ai-ask-answer").join(" ")).toContain("新单集回答");
   expect(app.texts("id:ai-ask-answer").join(" ")).not.toContain("旧单集");
@@ -187,7 +189,8 @@ test("r9 ai page: leaving and re-entering resets the tab and all ask/overview re
   await app.waitUntil(() => app.texts("id:ai-overview-source")[0] === "AI 概览");
   await app.press("id:ai-tab-ask");
   await app.waitFor("id:ai-ask-input");
-  await app.press("id:ai-ask-suggestion-0");
+  for (const ch of ["夜", "航"]) await app.type("id:ai-ask-input", ch);
+  await app.press("id:ai-ask-send");
   await app.waitFor("id:ai-ask-answer");
   expect(app.texts("id:ai-ask-answer").join(" ")).toContain("上次的回答");
 
@@ -313,7 +316,8 @@ test("r9 ai page: overview, ask and library errors show retry and succeed on ret
   // Ask: error shows reload chip; retry asks again and shows the answer.
   await app.press("id:ai-tab-ask");
   await app.waitFor("id:ai-ask-input");
-  await app.press("id:ai-ask-suggestion-0");
+  for (const ch of ["A", "l", "p", "h", "a"]) await app.type("id:ai-ask-input", ch);
+  await app.press("id:ai-ask-send");
   await app.waitFor("id:ai-ask-error");
   expect(app.texts("id:ai-ask-error")[0]).toContain("500");
   await app.waitFor("id:ai-ask-retry");

@@ -1,7 +1,15 @@
 // Episode Q&A and cross-episode Q&A pure logic (ported from mt-core ask.rs + crossask.rs).
 
+import { throwIfAborted } from "./http";
+import type { ChatClient } from "./llm";
+
 export const ASK_TOP = 8;
 export const LIB_TOP = ASK_TOP;
+/** Old Android AskPanel local retrieval preview: 6 rows, 350ms input debounce. */
+export const ASK_HIT_ROWS = 6;
+export const ASK_DEBOUNCE_MS = 350;
+/** Old Android AIController.askAiNow: shown locally when retrieval finds no matching lines. */
+export const ASK_EMPTY_HITS = "文字稿里没有检索到相关原话，换个关键词再试";
 
 export const ASK_SYSTEM =
   "你是播客文字稿的问答助手。\n规则：\n1. 只使用用户给出的 <片段> 作答，不要用片段之外的知识补全。\n2. 每个结论后面标出来源时间点，格式必须是 [m:ss] 或 [h:mm:ss]。\n3. 片段里没有相关信息时，直接回答「这集里没提到」，不要猜。\n4. 中文作答，简洁，最多 5 句；不要复述问题。";
@@ -266,4 +274,92 @@ export function askEpisode(cues: AskCue[], question: string, system = ASK_SYSTEM
 export function askLibrary(eps: CorpusEp[], question: string, system = LIB_SYSTEM): { system: string; user: string; hits: LibHit[] } {
   const hits = pickLibraryContext(eps, question, LIB_TOP);
   return { system, user: buildLibraryPrompt(question, hits), hits };
+}
+
+/** Local retrieval preview rows shown under the episode ask input (old Android HIT_ROWS = 6). */
+export function askHitsPreview(cues: AskCue[], question: string, limit = ASK_HIT_ROWS): Hit[] {
+  return searchCues(cues, question).slice(0, Math.max(0, limit));
+}
+
+export type EpisodeAskPlan =
+  | { ok: false; message: string; hits: [] }
+  | { ok: true; system: string; user: string; hits: Hit[] };
+
+/**
+ * Old Android AIController.askAiNow precondition: retrieve transcript lines first; when nothing
+ * matches, return the local notice instead of sending an empty `<片段>` block to the model.
+ */
+export function planEpisodeAsk(cues: AskCue[], question: string, system = ASK_SYSTEM): EpisodeAskPlan {
+  const hits = pickContext(cues, question, ASK_TOP);
+  if (hits.length === 0) return { ok: false, message: ASK_EMPTY_HITS, hits: [] };
+  return { ok: true, system, user: buildPrompt(question, hits), hits };
+}
+
+/** Send a ready episode ask prompt through a ChatClient with end-to-end AbortSignal support. */
+export async function requestEpisodeAnswer(
+  client: ChatClient,
+  plan: Extract<EpisodeAskPlan, { ok: true }>,
+  signal?: AbortSignal,
+): Promise<string> {
+  throwIfAborted(signal);
+  const raw = await client.chat(plan.system, plan.user, { signal });
+  throwIfAborted(signal);
+  return raw.trim();
+}
+
+export interface AskTimerApi {
+  setTimer(fn: () => void, ms: number): any;
+  clearTimer(id: any): void;
+}
+
+const DEFAULT_ASK_TIMER_API: AskTimerApi = {
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (id) => clearTimeout(id),
+};
+
+/**
+ * Debounced local-retrieval scheduler matching old Android AIController.onAskQueryChange:
+ * typing restarts the 350ms timer so only the latest non-blank query searches; cancel()
+ * drops a pending timer (episode switch / page leave); now() searches immediately (askSearchNow).
+ */
+export class AskSearchDebounce {
+  private timer: any = null;
+  private seq = 0;
+  private readonly delayMs: number;
+  private readonly api: AskTimerApi;
+
+  constructor(delayMs = ASK_DEBOUNCE_MS, api: AskTimerApi = DEFAULT_ASK_TIMER_API) {
+    this.delayMs = delayMs;
+    this.api = api;
+  }
+
+  get pending(): boolean {
+    return this.timer !== null;
+  }
+
+  cancel(): void {
+    this.seq += 1;
+    if (this.timer !== null) {
+      this.api.clearTimer(this.timer);
+      this.timer = null;
+    }
+  }
+
+  schedule(query: string, run: (query: string) => void): void {
+    this.cancel();
+    const q = query.trim();
+    if (!q) return;
+    const my = this.seq;
+    this.timer = this.api.setTimer(() => {
+      this.timer = null;
+      if (my !== this.seq) return;
+      run(q);
+    }, this.delayMs);
+  }
+
+  now(query: string, run: (query: string) => void): void {
+    this.cancel();
+    const q = query.trim();
+    if (q) run(q);
+  }
 }

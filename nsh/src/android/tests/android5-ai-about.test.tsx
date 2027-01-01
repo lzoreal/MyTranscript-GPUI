@@ -78,7 +78,8 @@ test("android AI page: configured model asks a question and shows answer citatio
   await app.press("id:ai-tab-ask");
   await app.waitFor("id:ai-ask-input");
   expect(app.viewStyle("id:ai-ask-unconfigured")).toBeNull();
-  await app.press("id:ai-ask-suggestion-0");
+  for (const ch of ["夜", "航"]) await app.type("id:ai-ask-input", ch);
+  await app.press("id:ai-ask-send");
   await app.waitFor("id:ai-ask-answer");
   expect(app.texts("id:ai-ask-answer").join(" ")).toContain("核心观点是保持好奇");
   expect(app.texts("id:ai-ask-answer").join(" ")).toContain("[0:02]");

@@ -4,9 +4,22 @@ import { Scroll, View, effect, signal } from "nsh";
 import { goBack, openScreen, resolvedTheme, track } from "../../store";
 import { ScreenHeader, Txt } from "../../ui";
 import { createHttpChatClient } from "../../ai/llm";
+import { isAbortError } from "../../ai/http";
 import { buildMindMap, mindmapMarkdown, mindmapSvg } from "../../ai/mindmap";
 import { extractMentions, overviewSystem, overviewUser, parseOverview, type Overview } from "../../ai/overview";
-import { askEpisode, askLibrary, clockLabel, splitCitations, splitLibraryCitations, type AskCue, type LibHit } from "../../ai/ask";
+import {
+  AskSearchDebounce,
+  askHitsPreview,
+  askLibrary,
+  clockLabel,
+  planEpisodeAsk,
+  requestEpisodeAnswer,
+  splitCitations,
+  splitLibraryCitations,
+  type AskCue,
+  type Hit,
+  type LibHit,
+} from "../../ai/ask";
 import { hitSourceLine, libraryCorpus, uniqueLibraryHits } from "../../ai/library";
 import {
   archivedTranscripts,
@@ -19,11 +32,14 @@ import {
 } from "../../ai/state";
 import { ActionChip } from "../transcript/AndroidUi";
 import { PillButton } from "../settings/parts";
+import type { Doc } from "../../transcript/document";
 import { ANDROID_DANGER, PillInput, errorText, llmModelReady } from "./parts";
 
 const activeTab = signal<"overview" | "mindmap" | "ask" | "library">("overview");
 const question = signal("");
-const answer = signal<{ text: string; error?: string } | null>(null);
+const askHits = signal<Hit[]>([]);
+const askSearched = signal(false);
+const answer = signal<{ text: string; error?: string; notice?: string } | null>(null);
 const askBusy = signal(false);
 const libQuestion = signal("");
 const libAnswer = signal<{ text: string; error?: string } | null>(null);
@@ -34,27 +50,67 @@ const overviewText = signal<Overview | null>(null);
 const overviewError = signal<string | null>(null);
 const overviewBusy = signal(false);
 
-// Request epochs: resetting the page or switching the current transcript bumps the epoch,
-// so late replies from the previous episode can never write into the new episode's state.
+// Request epochs: resetting the page or switching the current transcript bumps the epoch and
+// aborts the real AbortController, so late replies from the previous episode can never write
+// into the new episode's state and the old network request stops at the transport layer.
 let askSeq = 0;
 let askActive = 0;
+let askAbort: AbortController | null = null;
 let libSeq = 0;
 let libActive = 0;
+let libAbort: AbortController | null = null;
 let overviewSeq = 0;
 let overviewActive = 0;
+let overviewAbort: AbortController | null = null;
+const askSearchDebounce = new AskSearchDebounce();
+
+function abortRequest(ctrl: AbortController | null): void {
+  if (!ctrl) return;
+  try {
+    ctrl.abort();
+  } catch {}
+}
+
+function abortAsk(): void {
+  const ctrl = askAbort;
+  askAbort = null;
+  abortRequest(ctrl);
+}
+
+function abortLibrary(): void {
+  const ctrl = libAbort;
+  libAbort = null;
+  abortRequest(ctrl);
+}
+
+function abortOverview(): void {
+  const ctrl = overviewAbort;
+  overviewAbort = null;
+  abortRequest(ctrl);
+}
+
+function askCuesFrom(doc: Doc): AskCue[] {
+  return doc.cues.map((c) => [c.t, c.end, c.en || c.zh || "", c.zh ?? ""] as AskCue);
+}
 
 function invalidateRequests(): void {
   askSeq += 1;
   askActive = 0;
+  abortAsk();
+  askSearchDebounce.cancel();
   libSeq += 1;
   libActive = 0;
+  abortLibrary();
   overviewSeq += 1;
   overviewActive = 0;
+  abortOverview();
 }
 
 /** Clear everything scoped to the current episode/document; keep the selected tab on episode change. */
 function clearEpisodeState(): void {
   question.set("");
+  askHits.set([]);
+  askSearched.set(false);
   answer.set(null);
   askBusy.set(false);
   libQuestion.set("");
@@ -78,6 +134,8 @@ function AskTab() {
     const ready = llmModelReady();
     const doc = transcriptDoc();
     const ans = answer();
+    const hits = askHits();
+    const searched = askSearched();
     const hasCues = doc.cues.length > 0;
     if (!ready) {
       return (
@@ -88,31 +146,87 @@ function AskTab() {
       );
     }
     const suggestions = ["这集的核心观点是什么？", "有哪些值得记下来的方法或例子？"];
+    // Old Android AskPanel: typing restarts the 350ms local-retrieval debounce, cancels any
+    // in-flight AI answer and clears the previous answer; only the latest query searches.
+    const onQuestionChange = (v: string) => {
+      question.set(v);
+      if (askActive !== 0) {
+        askSeq += 1;
+        askActive = 0;
+        abortAsk();
+        askBusy.set(false);
+      }
+      answer.set(null);
+      askHits.set([]);
+      askSearched.set(false);
+      const docAtStart = transcriptDoc();
+      const epAtStart = currentEpisodeId();
+      askSearchDebounce.schedule(v, (q) => {
+        if (docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
+        askHits.set(askHitsPreview(askCuesFrom(docAtStart), q));
+        askSearched.set(true);
+      });
+    };
+    // Old Android "检索原话" (askSearchNow): immediate local retrieval, cancelling a pending debounce.
+    const searchNow = () => {
+      const docAtStart = transcriptDoc();
+      const epAtStart = currentEpisodeId();
+      askSearchDebounce.now(question(), (q) => {
+        if (docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
+        askHits.set(askHitsPreview(askCuesFrom(docAtStart), q));
+        askSearched.set(true);
+      });
+      if (!question().trim()) {
+        askHits.set([]);
+        askSearched.set(false);
+      }
+    };
     const submit = async (q: string) => {
       const text = q.trim();
       if (!text || askActive !== 0) return;
+      askSearchDebounce.cancel();
       question.set(text);
       const docAtStart = transcriptDoc();
       const epAtStart = currentEpisodeId();
       if (docAtStart.cues.length === 0) {
+        askHits.set([]);
+        askSearched.set(false);
         answer.set({ text: "", error: "这一集还没有可用文字稿，无法让 AI 回答" });
+        return;
+      }
+      const cues = askCuesFrom(docAtStart);
+      const plan = planEpisodeAsk(cues, text);
+      askHits.set(askHitsPreview(cues, text));
+      askSearched.set(true);
+      if (!plan.ok) {
+        // Old Android rule: no matching transcript lines -> local notice, no model request.
+        answer.set({ text: "", notice: plan.message });
         return;
       }
       const gen = ++askSeq;
       askActive = gen;
+      const ctrl = new AbortController();
+      askAbort = ctrl;
       askBusy.set(true);
       answer.set(null);
       try {
-        const cues: AskCue[] = docAtStart.cues.map((c) => [c.t, c.end, c.en || c.zh || "", c.zh ?? ""] as AskCue);
-        const prompt = askEpisode(cues, text);
         const http = createHttpChatClient(settings().llm);
-        const raw = await http.chat(prompt.system, prompt.user);
-        if (askActive !== gen || docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
+        const raw = await requestEpisodeAnswer(http, plan, ctrl.signal);
+        if (askActive !== gen || ctrl.signal.aborted || docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
         answer.set({ text: raw.trim() });
       } catch (e: any) {
-        if (askActive !== gen || docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
+        if (
+          askActive !== gen ||
+          ctrl.signal.aborted ||
+          isAbortError(e) ||
+          docAtStart !== transcriptDoc() ||
+          epAtStart !== currentEpisodeId()
+        ) {
+          return;
+        }
         answer.set({ text: "", error: errorText(e) });
       } finally {
+        if (askAbort === ctrl) askAbort = null;
         if (askActive === gen) {
           askActive = 0;
           askBusy.set(false);
@@ -125,7 +239,7 @@ function AskTab() {
           testID="ai-ask-input"
           value={question()}
           placeholder="问这一集"
-          onChange={(v) => question.set(v)}
+          onChange={onQuestionChange}
           onSubmit={() => void submit(question())}
         />
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
@@ -133,9 +247,13 @@ function AskTab() {
             <ActionChip label={sg} testID={`ai-ask-suggestion-${i}`} height={32} onPress={() => void submit(sg)} />
           ))}
         </View>
-        <PillButton label={askBusy() ? "思考中" : "提问"} primary disabled={askBusy()} testID="ai-ask-send" onPress={() => void submit(question())} />
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }} testID="ai-ask-actions">
+          <PillButton label={askBusy() ? "思考中" : "提问"} primary disabled={askBusy()} testID="ai-ask-send" onPress={() => void submit(question())} />
+          <ActionChip label="检索原话" testID="ai-ask-search" height={32} onPress={searchNow} />
+        </View>
         {!hasCues ? <Txt size={13} tone="dim" testID="ai-ask-empty">文字稿加载后可用</Txt> : null}
         {askBusy() ? <Txt size={13} tone="muted" testID="ai-ask-busy">正在组织回答…</Txt> : null}
+        {ans?.notice ? <Txt size={13.5} tone="muted" testID="ai-ask-nohits">{ans.notice}</Txt> : null}
         {ans?.error ? (
           <View style={{ gap: 8 }}>
             <Txt size={13.5} weight={500} color={ANDROID_DANGER} testID="ai-ask-error">{ans.error}</Txt>
@@ -144,7 +262,7 @@ function AskTab() {
             ) : null}
           </View>
         ) : null}
-        {ans && !ans.error && ans.text ? (
+        {ans && !ans.error && !ans.notice && ans.text ? (
           <View testID="ai-ask-answer" style={{ gap: 8 }}>
             {splitCitations(ans.text).map((part) =>
               part[1] === null ? (
@@ -153,6 +271,21 @@ function AskTab() {
                 <Txt size={12.5} font="mono" weight={600} tone="accent">{`[${part[0]}]`}</Txt>
               ),
             )}
+          </View>
+        ) : null}
+        {searched && hits.length === 0 && !ans?.notice ? (
+          <Txt size={13} tone="dim" testID="ai-ask-nomatch">没有找到相关原话</Txt>
+        ) : null}
+        {hits.length > 0 ? (
+          <View style={{ gap: 10 }} testID="ai-ask-hits">
+            <Txt size={12.5} tone="muted">{`命中 ${hits.length} 条`}</Txt>
+            {hits.map((h, i) => (
+              <View style={{ gap: 3 }} testID={`ai-ask-hit-${i}`}>
+                <Txt size={12} font="mono" weight={600} tone="accent">{clockLabel(h.start)}</Txt>
+                <Txt size={14} leading={21} tone="soft">{h.text}</Txt>
+                {h.zh && h.zh !== h.text ? <Txt size={12.5} leading={19} tone="muted">{h.zh}</Txt> : null}
+              </View>
+            ))}
           </View>
         ) : null}
       </View>
@@ -174,6 +307,19 @@ function LibraryTab() {
     }
     const hits = libHits();
     const ans = libAnswer();
+    const onLibQuestionChange = (v: string) => {
+      libQuestion.set(v);
+      // Editing the query cancels an in-flight library request and drops stale results.
+      if (libActive !== 0) {
+        libSeq += 1;
+        libActive = 0;
+        abortLibrary();
+        libBusy.set(false);
+      }
+      libAnswer.set(null);
+      libHits.set([]);
+      libSearched.set(false);
+    };
     const submit = async (q: string) => {
       const text = q.trim();
       if (!text || libActive !== 0) return;
@@ -185,20 +331,23 @@ function LibraryTab() {
       libQuestion.set(text);
       const gen = ++libSeq;
       libActive = gen;
+      const ctrl = new AbortController();
+      libAbort = ctrl;
       libBusy.set(true);
       libAnswer.set(null);
       try {
         const prompt = askLibrary(corpusAtStart, text);
         const found = uniqueLibraryHits(prompt.hits);
-        if (libActive !== gen) return;
+        if (libActive !== gen || ctrl.signal.aborted) return;
         libHits.set(found);
         libSearched.set(true);
         if (found.length === 0) return;
         if (!ready) return;
         const http = createHttpChatClient(settings().llm);
-        const raw = await http.chat(prompt.system, prompt.user);
+        const raw = await http.chat(prompt.system, prompt.user, { signal: ctrl.signal });
         if (
           libActive !== gen ||
+          ctrl.signal.aborted ||
           docAtStart !== transcriptDoc() ||
           epAtStart !== currentEpisodeId() ||
           archivedAtStart !== archivedTranscripts()
@@ -209,6 +358,8 @@ function LibraryTab() {
       } catch (e: any) {
         if (
           libActive !== gen ||
+          ctrl.signal.aborted ||
+          isAbortError(e) ||
           docAtStart !== transcriptDoc() ||
           epAtStart !== currentEpisodeId() ||
           archivedAtStart !== archivedTranscripts()
@@ -217,6 +368,7 @@ function LibraryTab() {
         }
         libAnswer.set({ text: "", error: errorText(e) });
       } finally {
+        if (libAbort === ctrl) libAbort = null;
         if (libActive === gen) {
           libActive = 0;
           libBusy.set(false);
@@ -236,7 +388,7 @@ function LibraryTab() {
           testID="ai-lib-input"
           value={libQuestion()}
           placeholder="问资料库"
-          onChange={(v) => libQuestion.set(v)}
+          onChange={onLibQuestionChange}
           onSubmit={() => void submit(libQuestion())}
         />
         <PillButton
@@ -290,10 +442,14 @@ export function AndroidAiPage() {
   let lastEpisode = currentEpisodeId();
   let lastDoc = transcriptDoc();
 
-  // Page entry: discard everything left from the previous visit and invalidate in-flight requests.
+  // Page entry: discard everything left from the previous visit and abort in-flight requests;
+  // leaving the page (effect cleanup) aborts whatever is still running.
   effect(() => {
     invalidateRequests();
     queueMicrotask(() => clearPageState());
+    return () => {
+      invalidateRequests();
+    };
   });
 
   // Episode or transcript document changed while the page stays open: reset per-episode state.
@@ -334,18 +490,40 @@ export function AndroidAiPage() {
       const titleAtStart = track()?.title ?? metaAtStart.title;
       const gen = ++overviewSeq;
       overviewActive = gen;
+      const ctrl = new AbortController();
+      overviewAbort = ctrl;
       overviewBusy.set(true);
       overviewError.set(null);
       try {
         const client = createHttpChatClient(settings().llm);
         const lines: Array<[number, string]> = docAtStart.cues.map((c) => [c.t, c.en || c.zh || ""]);
-        const raw = await client.chat(overviewSystem(settings().lang), overviewUser(metaAtStart.show, titleAtStart, "", lines, docAtStart.audio_secs));
-        if (overviewActive !== gen || docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
+        const raw = await client.chat(
+          overviewSystem(settings().lang),
+          overviewUser(metaAtStart.show, titleAtStart, "", lines, docAtStart.audio_secs),
+          { signal: ctrl.signal },
+        );
+        if (
+          overviewActive !== gen ||
+          ctrl.signal.aborted ||
+          docAtStart !== transcriptDoc() ||
+          epAtStart !== currentEpisodeId()
+        ) {
+          return;
+        }
         overviewText.set(parseOverview(raw));
       } catch (e: any) {
-        if (overviewActive !== gen || docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
+        if (
+          overviewActive !== gen ||
+          ctrl.signal.aborted ||
+          isAbortError(e) ||
+          docAtStart !== transcriptDoc() ||
+          epAtStart !== currentEpisodeId()
+        ) {
+          return;
+        }
         overviewError.set(errorText(e));
       } finally {
+        if (overviewAbort === ctrl) overviewAbort = null;
         if (overviewActive === gen) {
           overviewActive = 0;
           overviewBusy.set(false);
