@@ -21,6 +21,9 @@
 # 协作者本地笔记（不对应仓库产物）
 /.workbuddy/
 
+# 本机验收截图/日志（Android 模拟器验收等，不进仓）
+/artifacts/
+
 # Android 壳（android/）：Gradle/Kotlin 缓存、构建产物、本机生成的 JNI 动态库都不入库
 /android/.gradle/
 /android/.kotlin/

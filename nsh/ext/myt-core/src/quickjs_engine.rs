@@ -29,6 +29,12 @@ const MAX_STACK_SIZE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ENTRY_SOURCE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FILES: usize = 256;
 const HOST_MODULE_NAME: &str = "mytranscript";
+const MAX_HTTP_BODY_BYTES: usize = 4 * 1024 * 1024;
+const MAX_HTTP_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
+const MIN_HTTP_TIMEOUT_MS: u64 = 100;
+const MAX_HTTP_TIMEOUT_MS: u64 = 30_000;
+const DEFAULT_HTTP_TIMEOUT_MS: u64 = 10_000;
+const MAX_HTTP_HEADERS: usize = 64;
 
 /// 宿主 API 的策略与共享状态（原生闭包与实例方法共用）。
 struct BridgeState {
@@ -202,6 +208,178 @@ fn parse_config(raw: &str) -> Result<ActivateConfig, String> {
     })
 }
 
+#[derive(Debug)]
+struct HttpRequestSpec {
+    url: String,
+    method: String,
+    headers: Vec<(String, String)>,
+    body: Option<String>,
+    timeout_ms: u64,
+}
+
+fn parse_http_request(request_json: &str, granted: &HashSet<String>) -> Result<HttpRequestSpec, String> {
+    if !granted.contains("network.http") {
+        return Err("插件未授予权限：network.http".to_string());
+    }
+    let value: JsonValue =
+        serde_json::from_str(request_json).map_err(|err| format!("网络请求参数不是合法 JSON：{err}"))?;
+    let obj = value
+        .as_object()
+        .ok_or_else(|| "网络请求参数必须是 JSON 对象".to_string())?;
+    let url = obj
+        .get("url")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "网络请求缺少 url".to_string())?
+        .to_string();
+    if url.len() > 4096 {
+        return Err("网络请求 URL 过长".to_string());
+    }
+    if url.chars().any(|ch| ch.is_control() || ch.is_whitespace()) {
+        return Err("网络请求 URL 包含非法字符".to_string());
+    }
+    let lower = url.to_ascii_lowercase();
+    if !lower.starts_with("https://") {
+        return Err("插件网络请求仅允许 HTTPS".to_string());
+    }
+    let host = url["https://".len()..]
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("");
+    if host.is_empty() {
+        return Err("网络请求 URL 缺少主机名".to_string());
+    }
+    let method = obj
+        .get("method")
+        .and_then(|v| v.as_str())
+        .unwrap_or("GET")
+        .trim()
+        .to_ascii_uppercase();
+    if !matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS") {
+        return Err(format!("不支持的 HTTP 方法：{method}"));
+    }
+    let mut headers = Vec::new();
+    if let Some(map) = obj.get("headers") {
+        if !map.is_null() {
+            let map = map
+                .as_object()
+                .ok_or_else(|| "网络请求 headers 必须是对象".to_string())?;
+            if map.len() > MAX_HTTP_HEADERS {
+                return Err(format!("网络请求头数量超过上限（{MAX_HTTP_HEADERS}）"));
+            }
+            for (name, raw_value) in map {
+                let header_name = name.trim();
+                if header_name.is_empty()
+                    || !header_name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                {
+                    return Err(format!("非法请求头名称：{name}"));
+                }
+                let lower_name = header_name.to_ascii_lowercase();
+                if matches!(
+                    lower_name.as_str(),
+                    "host" | "content-length" | "connection" | "transfer-encoding" | "upgrade"
+                ) {
+                    return Err(format!("不允许设置请求头：{header_name}"));
+                }
+                let header_value = raw_value
+                    .as_str()
+                    .ok_or_else(|| format!("请求头 {header_name} 的值必须是字符串"))?;
+                if header_value.chars().any(|ch| ch == '\r' || ch == '\n' || ch == '\0') {
+                    return Err(format!("请求头 {header_name} 的值包含非法字符"));
+                }
+                headers.push((header_name.to_string(), header_value.to_string()));
+            }
+        }
+    }
+    let body = match obj.get("body") {
+        None | Some(JsonValue::Null) => None,
+        Some(JsonValue::String(text)) => {
+            if text.len() > MAX_HTTP_BODY_BYTES {
+                return Err(format!("网络请求体超过 {MAX_HTTP_BODY_BYTES} 字节上限"));
+            }
+            Some(text.clone())
+        }
+        Some(_) => return Err("网络请求体必须是字符串".to_string()),
+    };
+    let timeout_ms = obj
+        .get("timeoutMs")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(DEFAULT_HTTP_TIMEOUT_MS)
+        .clamp(MIN_HTTP_TIMEOUT_MS, MAX_HTTP_TIMEOUT_MS);
+    Ok(HttpRequestSpec {
+        url,
+        method,
+        headers,
+        body,
+        timeout_ms,
+    })
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "android", target_os = "ios"))]
+fn http_transport(spec: &HttpRequestSpec) -> Result<JsonValue, String> {
+    use std::io::Read;
+
+    let timeout = Duration::from_millis(spec.timeout_ms);
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(timeout.min(Duration::from_secs(10)))
+        .timeout(timeout)
+        .redirects(5)
+        .build();
+    let mut request = agent.request(&spec.method, &spec.url);
+    for (name, value) in &spec.headers {
+        request = request.set(name, value);
+    }
+    let sent = match &spec.body {
+        Some(body) => request.send_bytes(body.as_bytes()),
+        None => request.call(),
+    };
+    let response = match sent {
+        Ok(response) => response,
+        Err(ureq::Error::Status(_, response)) => response,
+        Err(ureq::Error::Transport(err)) => return Err(format!("网络请求失败：{err}")),
+    };
+    let status = response.status();
+    let status_text = response.status_text().to_string();
+    let headers = response.headers_names();
+    let mut header_map = serde_json::Map::new();
+    for name in headers {
+        if let Some(value) = response.header(&name) {
+            header_map.insert(name.to_ascii_lowercase(), JsonValue::String(value.to_string()));
+        }
+    }
+    let mut reader = response
+        .into_reader()
+        .take((MAX_HTTP_RESPONSE_BYTES as u64) + 1);
+    let mut buffer = Vec::new();
+    reader
+        .read_to_end(&mut buffer)
+        .map_err(|err| format!("读取网络响应失败：{err}"))?;
+    if buffer.len() > MAX_HTTP_RESPONSE_BYTES {
+        return Err(format!("网络响应超过 {MAX_HTTP_RESPONSE_BYTES} 字节上限"));
+    }
+    Ok(json!({
+        "status": status,
+        "statusText": status_text,
+        "headers": JsonValue::Object(header_map),
+        "body": String::from_utf8_lossy(&buffer).into_owned(),
+        "url": spec.url,
+    }))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "android", target_os = "ios")))]
+fn http_transport(_spec: &HttpRequestSpec) -> Result<JsonValue, String> {
+    Err("当前平台不支持插件同步网络请求（Web 端需由宿主桥提供 HTTP）".to_string())
+}
+
+fn host_fetch(request_json: &str, granted: &HashSet<String>) -> Result<String, String> {
+    let spec = parse_http_request(request_json, granted)?;
+    let response = http_transport(&spec)?;
+    serde_json::to_string(&response).map_err(|err| format!("序列化网络响应失败：{err}"))
+}
+
 /// 宿主 API 注入脚本：`globalThis.mytranscript` 与 `import ... from "mytranscript"` 同源。
 const BOOTSTRAP_JS: &str = r#"
 (function () {
@@ -232,8 +410,114 @@ const BOOTSTRAP_JS: &str = r#"
     error: function () { record("error", arguments); },
     debug: function () { record("debug", arguments); },
   };
+  function mytFetch(url, options) {
+    return Promise.resolve().then(function () {
+      var opts = options || {};
+      var request = {
+        url: String(url),
+        method: opts.method ? String(opts.method) : "GET",
+        headers: opts.headers || {},
+      };
+      if (opts.body !== undefined && opts.body !== null) {
+        request.body = typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
+      }
+      if (opts.timeoutMs !== undefined) request.timeoutMs = opts.timeoutMs;
+      else if (opts.timeout !== undefined) request.timeoutMs = opts.timeout;
+      var raw = globalThis.__myt_fetch(JSON.stringify(request));
+      var data = JSON.parse(raw);
+      var text = String(data.body === undefined || data.body === null ? "" : data.body);
+      var response = {
+        ok: data.status >= 200 && data.status < 300,
+        status: data.status,
+        statusText: data.statusText || "",
+        url: data.url || String(url),
+        headers: data.headers || {},
+        text: function () { return Promise.resolve(text); },
+        json: function () { return Promise.resolve().then(function () { return JSON.parse(text); }); },
+        arrayBuffer: function () {
+          return Promise.resolve().then(function () {
+            var bytes = new Uint8Array(text.length);
+            for (var i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i) & 0xff;
+            return bytes.buffer;
+          });
+        },
+      };
+      return response;
+    });
+  }
+  var lxHandlers = Object.create(null);
+  var lxSent = Object.create(null);
+  var lxShim = {
+    EVENT_NAMES: {
+      request: "request",
+      inited: "inited",
+      updateAlert: "updateAlert",
+      status: "status",
+    },
+    env: "mobile",
+    version: "2.0.0",
+    request: function (url, options, callback) {
+      var opts = options || {};
+      var fetchOpts = {
+        method: opts.method,
+        headers: opts.headers,
+        body: opts.body,
+        timeoutMs: opts.timeout !== undefined ? opts.timeout : opts.timeoutMs,
+      };
+      if (opts.form && (opts.body === undefined || opts.body === null)) {
+        var parts = [];
+        var keys = Object.keys(opts.form);
+        for (var i = 0; i < keys.length; i++) {
+          parts.push(encodeURIComponent(keys[i]) + "=" + encodeURIComponent(String(opts.form[keys[i]])));
+        }
+        fetchOpts.body = parts.join("&");
+        var headers = {};
+        var srcHeaders = opts.headers || {};
+        var headerKeys = Object.keys(srcHeaders);
+        for (var j = 0; j < headerKeys.length; j++) headers[headerKeys[j]] = srcHeaders[headerKeys[j]];
+        var hasContentType = headerKeys.some(function (name) { return String(name).toLowerCase() === "content-type"; });
+        if (!hasContentType) headers["content-type"] = "application/x-www-form-urlencoded";
+        fetchOpts.headers = headers;
+      }
+      var pending = mytFetch(url, fetchOpts).then(function (res) {
+        return res.text().then(function (text) {
+          var response = {
+            statusCode: res.status,
+            statusMessage: res.statusText,
+            headers: res.headers,
+            body: text,
+          };
+          if (typeof callback === "function") {
+            callback(null, response, text);
+            return undefined;
+          }
+          return response;
+        });
+      }, function (err) {
+        if (typeof callback === "function") {
+          callback(err, null, null);
+          return undefined;
+        }
+        throw err;
+      });
+      return pending;
+    },
+    on: function (name, handler) {
+      if (typeof handler === "function") lxHandlers[String(name)] = handler;
+    },
+    send: function (name, data) {
+      var key = String(name);
+      lxSent[key] = data;
+      var handler = lxHandlers[key];
+      if (typeof handler === "function") return handler(data);
+      return undefined;
+    },
+    __sent: lxSent,
+  };
+  globalThis.lx = lxShim;
   var api = {
     pluginId: pluginId,
+    fetch: mytFetch,
     providers: {
       register: function (role, implementation) {
         globalThis.__myt_providers_register(String(role), implementation);
@@ -336,6 +620,7 @@ const BOOTSTRAP_JS: &str = r#"
 const VIRTUAL_MODULE_JS: &str = r#"
 const api = globalThis.mytranscript;
 export const pluginId = api.pluginId;
+export const fetch = api.fetch;
 export const providers = api.providers;
 export const sources = api.sources;
 export const authorize = api.authorize;
@@ -576,6 +861,16 @@ impl Instance {
                 },
             )?;
             ctx.globals().set("__myt_authorize", authorize)?;
+
+            let fetch_cb = bridge.clone();
+            let host_fetch = Function::new(
+                ctx.clone(),
+                move |ctx, request_json: String| -> rquickjs::Result<String> {
+                    let granted = fetch_cb.borrow().grants.clone();
+                    host_fetch(&request_json, &granted).map_err(|message| Exception::throw_message(&ctx, &message))
+                },
+            )?;
+            ctx.globals().set("__myt_fetch", host_fetch)?;
             ctx.globals().set("__myt_plugin_id", config.plugin_id.clone())?;
             Ok(())
         });
@@ -964,6 +1259,74 @@ export default { activate() { providers.register("media.home", { async version()
         let out = invoke(id, "media.home.version", "{}").unwrap();
         assert_eq!(out, r#"{"v":1}"#);
         deactivate(id);
+    }
+
+    #[test]
+    fn network_bridge_enforces_grant_https_and_lx_request_callback() {
+        let id = "test.android.quickjs.network";
+        let _ = deactivate(id);
+        let source = r#"
+import { providers, fetch } from "mytranscript";
+export default {
+  activate() {
+    providers.register("audio.music", {
+      async viaFetch(payload) {
+        try {
+          await fetch((payload && payload.url) || "https://example.invalid/never-called");
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, message: String(err && err.message || err) };
+        }
+      },
+      async viaLx() {
+        return await new Promise(function (resolve) {
+          globalThis.lx.request("http://example.invalid/blocked", { method: "GET" }, function (err, resp, body) {
+            resolve({
+              hasResponse: resp !== null,
+              body: body,
+              message: err ? String(err.message || err) : "",
+            });
+          });
+        });
+      },
+    });
+  },
+};
+"#;
+        // Without network.http the host rejects both fetch() and lx.request().
+        activate(&config(id, source, json!({}))).expect("activate without grant");
+        let out: JsonValue = serde_json::from_str(&invoke(id, "audio.music.viaFetch", "{}").unwrap()).unwrap();
+        assert_eq!(out["ok"], false);
+        assert!(out["message"].as_str().unwrap().contains("未授予权限"), "unexpected: {out}");
+        let out: JsonValue = serde_json::from_str(&invoke(id, "audio.music.viaLx", "{}").unwrap()).unwrap();
+        assert_eq!(out["hasResponse"], false);
+        assert!(out["message"].as_str().unwrap().contains("未授予权限"), "unexpected: {out}");
+        deactivate(id);
+
+        // With the grant, non-HTTPS URLs are rejected before any socket is opened; lx.request
+        // forwards the same error to its node-style callback.
+        activate(&config(id, source, json!({ "granted": ["network.http"] }))).expect("activate with grant");
+        let out: JsonValue = serde_json::from_str(
+            &invoke(id, "audio.music.viaFetch", r#"{"url":"http://example.invalid/blocked"}"#).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(out["ok"], false);
+        assert!(out["message"].as_str().unwrap().contains("仅允许 HTTPS"), "unexpected: {out}");
+
+        let out: JsonValue = serde_json::from_str(&invoke(id, "audio.music.viaLx", "{}").unwrap()).unwrap();
+        assert_eq!(out["hasResponse"], false);
+        assert!(out["message"].as_str().unwrap().contains("仅允许 HTTPS"), "unexpected: {out}");
+        deactivate(id);
+
+        let grants: HashSet<String> = ["network.http".to_string()].into_iter().collect();
+        assert!(parse_http_request(r#"{"url":"http://example.test"}"#, &grants).unwrap_err().contains("HTTPS"));
+        assert!(parse_http_request(r#"{"url":"file:///etc/passwd"}"#, &grants).unwrap_err().contains("HTTPS"));
+        assert!(parse_http_request(r#"{"url":"https://example.test","headers":{"Host":"evil"}}"#, &grants).unwrap_err().contains("不允许设置"));
+        assert!(parse_http_request(r#"{"url":"https://example.test","headers":{"X-Test":"a\r\nb"}}"#, &grants).unwrap_err().contains("非法字符"));
+        assert!(parse_http_request(r#"{"url":"https://example.test","method":"TRACE"}"#, &grants).unwrap_err().contains("不支持的 HTTP 方法"));
+        let spec = parse_http_request(r#"{"url":"https://example.test/api","method":"post","timeoutMs":999999}"#, &grants).unwrap();
+        assert_eq!(spec.method, "POST");
+        assert_eq!(spec.timeout_ms, MAX_HTTP_TIMEOUT_MS);
     }
 
     #[test]
