@@ -1,7 +1,9 @@
 package com.myt.nshhost
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.os.Build
 import android.os.Bundle
@@ -147,6 +149,13 @@ internal object HostAsr {
         val language = HostJson.string(map, "language", "en").ifBlank { "en" }
         val maxSecs = HostJson.double(map, "maxSecs", 0.0).let { if (it.isFinite() && it > 0) it else 0.0 }
         val usesSpeech = d.backend != "vosk"
+        if (usesSpeech && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return linkedMapOf(
+                "ok" to false,
+                "errorCode" to "permission_denied",
+                "error" to "系统语音识别需要录音权限（请先请求 microphone 权限）",
+            )
+        }
         if (usesSpeech && !speechBusy.compareAndSet(false, true)) {
             return linkedMapOf(
                 "ok" to false,

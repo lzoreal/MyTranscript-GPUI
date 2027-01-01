@@ -11,6 +11,12 @@
 import { Clipboard, Picker, UrlScheme, host, platform } from "nsh";
 
 export type AndroidPermissionState = "granted" | "denied" | "prompt" | "unavailable";
+export type AndroidPermissionName = "notifications" | "microphone";
+export type AndroidLifecycleState = "foreground" | "background";
+export interface AndroidLifecycleEvent {
+  state: AndroidLifecycleState;
+  at?: number;
+}
 export type AndroidPlaybackStatus = "idle" | "loading" | "playing" | "paused" | "ended" | "error";
 export type AndroidTransportAction = "play" | "pause" | "toggle" | "next" | "prev" | "stop" | "seek";
 export type AndroidTabId = "home" | "radio" | "library" | "me";
@@ -127,6 +133,7 @@ export interface AndroidHostStatus {
   fileProviderAuthority?: string;
   hasTrack?: boolean;
   playbackStatus?: AndroidPlaybackStatus;
+  lifecycle?: AndroidLifecycleState;
   limitations?: string[];
   navigationMode?: "gesture" | "gesture_two_button" | "buttons" | "unknown";
   screenWidthDp?: number;
@@ -140,6 +147,7 @@ export interface AndroidHostStatus {
 const EVENT_TRANSPORT = "myt.android.transport";
 const EVENT_AUDIO_FOCUS = "myt.android.audiofocus";
 const EVENT_DEEPLINK = "myt.android.deeplink";
+const EVENT_LIFECYCLE = "myt.android.lifecycle";
 const DEEP_LINK_SCHEME = "myt";
 
 /** True when running on Android (with or without the native host library). */
@@ -385,6 +393,28 @@ export function onAudioFocus(listener: (event: AndroidAudioFocusEvent) => void):
   }
 }
 
+/** Listens for app foreground/background transitions reported by the native host. */
+export function onLifecycle(listener: (event: AndroidLifecycleEvent) => void): () => void {
+  if (!hostAvailable()) return () => {};
+  try {
+    return host.on<Record<string, unknown>>(EVENT_LIFECYCLE, (data) => {
+      const state = data?.state === "foreground" || data?.state === "background" ? data.state : null;
+      if (!state) return;
+      const at = typeof data?.at === "number" && Number.isFinite(data.at) ? data.at : undefined;
+      listener({ state, at });
+    });
+  } catch {
+    return () => {};
+  }
+}
+
+/** Current foreground/background state from the native host; `null` off Android. */
+export async function appLifecycleState(): Promise<AndroidLifecycleState | null> {
+  if (!hostAvailable()) return null;
+  const res = await callAndroidHost<{ state?: string }>("myt.android.lifecycle.state", {}, 2000);
+  return res?.state === "foreground" || res?.state === "background" ? res.state : null;
+}
+
 // ---------- deep links ----------
 
 function decodeComponent(value: string): string {
@@ -518,11 +548,24 @@ function normalizePermission(raw: unknown): AndroidPermissionState {
   return "unavailable";
 }
 
+/** Current state of a runtime permission (`notifications` or `microphone`); `unavailable` off Android. */
+export async function permissionStatus(name: AndroidPermissionName): Promise<AndroidPermissionState> {
+  if (!hostAvailable()) return "unavailable";
+  const res = await callAndroidHost<{ status?: string }>("myt.android.permissions.status", { name }, 2500);
+  return normalizePermission(res?.status);
+}
+
+/** Shows the system runtime-permission prompt and resolves with the user's answer. */
+export async function requestPermission(name: AndroidPermissionName): Promise<AndroidPermissionState> {
+  if (!hostAvailable()) return "unavailable";
+  const res = await callAndroidHost<{ status?: string }>("myt.android.permissions.request", { name }, 0);
+  if (!res) return "denied";
+  return normalizePermission(res.status);
+}
+
 /** Current POST_NOTIFICATIONS state; `unavailable` on non-Android builds. */
 export async function notificationPermission(): Promise<AndroidPermissionState> {
-  if (!hostAvailable()) return "unavailable";
-  const res = await callAndroidHost<{ status?: string }>("myt.android.permissions.status", { name: "notifications" }, 2500);
-  return normalizePermission(res?.status);
+  return permissionStatus("notifications");
 }
 
 /** Shows the system notification permission prompt and resolves with the user's answer. */

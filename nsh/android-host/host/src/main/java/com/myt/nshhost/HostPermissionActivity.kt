@@ -8,8 +8,8 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 
 /**
- * Invisible activity that asks the system for a runtime permission (currently only
- * POST_NOTIFICATIONS) and reports the answer to the pending host.call.
+ * Invisible activity that asks the system for a runtime permission (POST_NOTIFICATIONS or
+ * RECORD_AUDIO) and reports the answer to the pending host.call.
  */
 class HostPermissionActivity : Activity() {
     private var handled = false

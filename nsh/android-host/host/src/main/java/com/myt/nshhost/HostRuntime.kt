@@ -61,6 +61,10 @@ object HostRuntime {
     private var pendingDeepLink: String? = null
     private val pendingEvents = ArrayList<Pair<String, Any?>>()
     private var pendingPermissionReply: NshHostReply? = null
+    private var pendingPermissionName: String = "notifications"
+    private var startedActivities = 0
+    @Volatile
+    private var foregroundState = false
     private var pendingPickerReply: NshHostReply? = null
     private var pendingSave: PendingSave? = null
 
@@ -80,6 +84,8 @@ object HostRuntime {
 
         override fun onActivityStarted(activity: Activity) {
             attachActivity(activity)
+            startedActivities += 1
+            if (startedActivities == 1) setForeground(true)
         }
 
         override fun onActivityResumed(activity: Activity) {
@@ -88,7 +94,10 @@ object HostRuntime {
 
         override fun onActivityPaused(activity: Activity) {}
 
-        override fun onActivityStopped(activity: Activity) {}
+        override fun onActivityStopped(activity: Activity) {
+            startedActivities = (startedActivities - 1).coerceAtLeast(0)
+            if (startedActivities == 0) setForeground(false)
+        }
 
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
 
@@ -111,6 +120,36 @@ object HostRuntime {
 
     private fun ensureInit(context: Context?) {
         if (!initialized && context != null) init(context)
+    }
+
+    private fun setForeground(value: Boolean) {
+        if (foregroundState == value) return
+        foregroundState = value
+        send(
+            EVENT_LIFECYCLE,
+            mapOf(
+                "state" to if (value) "foreground" else "background",
+                "at" to System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    private fun lifecycleState(): String = if (foregroundState) "foreground" else "background"
+
+    private fun permissionFor(name: String): Pair<String, String>? = when (name) {
+        "notifications" -> "notifications" to Manifest.permission.POST_NOTIFICATIONS
+        "microphone", "record_audio" -> "microphone" to Manifest.permission.RECORD_AUDIO
+        else -> null
+    }
+
+    private fun permissionStatus(context: Context, name: String): String = when (name) {
+        "notifications" -> notificationPermission(context)
+        "microphone" -> if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            "granted"
+        } else {
+            "prompt"
+        }
+        else -> "unsupported"
     }
 
     private fun store(): HostStore? = store
@@ -221,10 +260,7 @@ object HostRuntime {
         reg(view, "myt.android.permissions.status") { data, reply ->
             val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
             val name = HostJson.string(HostJson.toMap(data), "name", "notifications")
-            val status = when (name) {
-                "notifications" -> notificationPermission(ctx)
-                else -> "unsupported"
-            }
+            val status = permissionStatus(ctx, name)
             reply.resolve(
                 mapOf(
                     "name" to name,
@@ -236,12 +272,15 @@ object HostRuntime {
         reg(view, "myt.android.permissions.request") { data, reply ->
             val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
             val name = HostJson.string(HostJson.toMap(data), "name", "notifications")
-            if (name != "notifications") {
+            val target = permissionFor(name)
+            if (target == null) {
                 reply.reject("unsupported_permission")
                 return@reg
             }
-            if (notificationPermission(ctx) == "granted") {
-                reply.resolve(mapOf("name" to name, "status" to "granted"))
+            val canonicalName = target.first
+            val androidPermission = target.second
+            if (permissionStatus(ctx, canonicalName) == "granted") {
+                reply.resolve(mapOf("name" to canonicalName, "status" to "granted"))
                 return@reg
             }
             if (pendingPermissionReply != null) {
@@ -249,12 +288,16 @@ object HostRuntime {
                 return@reg
             }
             pendingPermissionReply = reply
+            pendingPermissionName = canonicalName
             try {
-                HostPermissionActivity.launch(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                HostPermissionActivity.launch(ctx, androidPermission)
             } catch (error: Throwable) {
                 pendingPermissionReply = null
                 throw error
             }
+        }
+        reg(view, "myt.android.lifecycle.state") { _, reply ->
+            reply.resolve(mapOf("state" to lifecycleState()))
         }
         reg(view, "myt.android.files.pick") { data, reply ->
             val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
@@ -432,13 +475,15 @@ object HostRuntime {
 
     fun completePermission(status: String) {
         val reply = pendingPermissionReply
+        val name = pendingPermissionName
         pendingPermissionReply = null
+        pendingPermissionName = "notifications"
         if (reply == null) return
         val ctx = appContext
         runCatching {
             reply.resolve(
                 mapOf(
-                    "name" to "notifications",
+                    "name" to name,
                     "status" to status,
                     "notificationsEnabled" to (ctx?.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() ?: false),
                 )
@@ -706,6 +751,7 @@ object HostRuntime {
         result["fileProviderAuthority"] = "${ctx?.packageName ?: ""}.hostfiles"
         result["hasTrack"] = session.hasTrack
         result["playbackStatus"] = session.status
+        result["lifecycle"] = lifecycleState()
         result["limitations"] = limitations(publisher)
         return result
     }
@@ -775,12 +821,16 @@ object HostRuntime {
     fun resetForTest() {
         pendingPickerReply = null
         pendingPermissionReply = null
+        pendingPermissionName = "notifications"
         pendingSave = null
+        startedActivities = 0
+        foregroundState = false
     }
 
     const val EVENT_TRANSPORT = "myt.android.transport"
     const val EVENT_AUDIO_FOCUS = "myt.android.audiofocus"
     const val EVENT_DEEPLINK = "myt.android.deeplink"
+    const val EVENT_LIFECYCLE = "myt.android.lifecycle"
     private const val MAX_SHARE_BYTES = 32L * 1024 * 1024
     private const val MAX_SAVE_BASE64_BYTES = 64L * 1024 * 1024
     private const val MAX_SAVE_TEXT_BYTES = 32L * 1024 * 1024
