@@ -62,6 +62,16 @@ object HostRuntime {
     private val pendingEvents = ArrayList<Pair<String, Any?>>()
     private var pendingPermissionReply: NshHostReply? = null
     private var pendingPickerReply: NshHostReply? = null
+    private var pendingSave: PendingSave? = null
+
+    private class PendingSave(
+        val name: String,
+        val mime: String,
+        val text: String,
+        val base64: String,
+        val sourcePath: String,
+        val reply: NshHostReply,
+    )
 
     private val lifecycle = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -260,10 +270,63 @@ object HostRuntime {
                     context = ctx,
                     mimeTypes = mimeTypes,
                     multiple = HostJson.boolean(map, "multiple"),
-                    maxBytes = HostJson.long(map, "maxBytes", HostPickerActivity.DEFAULT_MAX_BYTES),
+                    maxBytes = HostJson.long(map, "maxBytes", if (HostJson.boolean(map, "cacheFile")) HostPickerActivity.DEFAULT_CACHE_MAX_BYTES else HostPickerActivity.DEFAULT_MAX_BYTES),
+                    cacheFile = HostJson.boolean(map, "cacheFile"),
                 )
             } catch (error: Throwable) {
                 pendingPickerReply = null
+                throw error
+            }
+        }
+        reg(view, "myt.android.files.save") { data, reply ->
+            val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
+            if (pendingSave != null) {
+                reply.reject("save_in_progress")
+                return@reg
+            }
+            val map = HostJson.toMap(data)
+            val rawName = HostJson.string(map, "name", "export.bin")
+            val name = rawName.map { ch -> if (ch == '/' || ch == '\\' || ch.isISOControl()) '_' else ch }
+                .joinToString("").trim().take(120).ifBlank { "export.bin" }
+            val mimeInput = HostJson.string(map, "mime").trim()
+            val mime = if (mimeInput.isNotBlank()) mimeInput else guessMime(name)
+            val text = HostJson.string(map, "text")
+            val base64 = HostJson.string(map, "base64")
+            val path = HostJson.string(map, "path").trim()
+            when {
+                base64.isBlank() && text.isEmpty() && path.isBlank() -> {
+                    reply.reject("no_content")
+                    return@reg
+                }
+                base64.isNotBlank() && base64.length.toLong() > MAX_SAVE_BASE64_BYTES * 4 / 3 + 16 -> {
+                    reply.reject("file_too_large")
+                    return@reg
+                }
+                text.length.toLong() > MAX_SAVE_TEXT_BYTES -> {
+                    reply.reject("file_too_large")
+                    return@reg
+                }
+                path.isNotBlank() -> {
+                    val source = File(path).canonicalFile
+                    val cacheRoot = ctx.cacheDir.canonicalFile
+                    val filesRoot = ctx.filesDir.canonicalFile
+                    val allowed = source.path.startsWith(cacheRoot.path + File.separator) ||
+                        source.path.startsWith(filesRoot.path + File.separator)
+                    if (!allowed || !source.isFile) {
+                        reply.reject("file_not_saveable")
+                        return@reg
+                    }
+                    if (source.length() > MAX_SAVE_COPY_BYTES) {
+                        reply.reject("file_too_large")
+                        return@reg
+                    }
+                }
+            }
+            pendingSave = PendingSave(name, mime, text, base64, path, reply)
+            try {
+                HostSaveActivity.launch(ctx, name, mime)
+            } catch (error: Throwable) {
+                pendingSave = null
                 throw error
             }
         }
@@ -390,6 +453,81 @@ object HostRuntime {
         runCatching {
             if (error != null) reply.reject(error) else reply.resolve(mapOf("files" to files))
         }
+    }
+
+    /** Called by [HostSaveActivity] with the chosen document Uri (null = cancelled/unavailable). */
+    fun completeSave(uri: Uri?) {
+        val pending = pendingSave
+        pendingSave = null
+        if (pending == null) return
+        val ctx = appContext
+        if (uri == null || ctx == null) {
+            runCatching { pending.reply.resolve(mapOf("saved" to false, "cancelled" to true)) }
+            return
+        }
+        Thread({
+            val result = writeSavedContent(ctx, uri, pending)
+            mainHandler.post { runCatching { pending.reply.resolve(result) } }
+        }, "myt-host-save").apply { isDaemon = true }.start()
+    }
+
+    private fun writeSavedContent(context: Context, uri: Uri, pending: PendingSave): Map<String, Any?> {
+        return try {
+            var written = 0L
+            val stream = context.contentResolver.openOutputStream(uri, "w")
+                ?: return mapOf("saved" to false, "cancelled" to false, "errorCode" to "io_error", "error" to "无法打开输出文件")
+            stream.use { out ->
+                when {
+                    pending.sourcePath.isNotBlank() -> {
+                        val source = File(pending.sourcePath)
+                        if (source.length() > MAX_SAVE_COPY_BYTES) throw IllegalArgumentException("文件超过大小上限")
+                        source.inputStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                out.write(buffer, 0, read)
+                                written += read
+                            }
+                        }
+                    }
+                    pending.base64.isNotBlank() -> {
+                        val bytes = Base64.decode(pending.base64, Base64.DEFAULT)
+                        if (bytes.size.toLong() > MAX_SAVE_BASE64_BYTES) throw IllegalArgumentException("内容超过大小上限")
+                        out.write(bytes)
+                        written = bytes.size.toLong()
+                    }
+                    else -> {
+                        val bytes = pending.text.toByteArray(Charsets.UTF_8)
+                        if (bytes.size.toLong() > MAX_SAVE_TEXT_BYTES) throw IllegalArgumentException("内容超过大小上限")
+                        out.write(bytes)
+                        written = bytes.size.toLong()
+                    }
+                }
+                out.flush()
+            }
+            linkedMapOf(
+                "saved" to true,
+                "cancelled" to false,
+                "uri" to uri.toString(),
+                "name" to pending.name,
+                "mime" to pending.mime,
+                "size" to written,
+            )
+        } catch (error: Throwable) {
+            linkedMapOf(
+                "saved" to false,
+                "cancelled" to false,
+                "errorCode" to "io_error",
+                "error" to "写入文件失败：${error.message ?: "未知错误"}",
+            )
+        }
+    }
+
+    private fun guessMime(name: String): String {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        if (extension.isEmpty()) return "application/octet-stream"
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
     }
 
     // ---------- events to the app ----------
@@ -637,10 +775,14 @@ object HostRuntime {
     fun resetForTest() {
         pendingPickerReply = null
         pendingPermissionReply = null
+        pendingSave = null
     }
 
     const val EVENT_TRANSPORT = "myt.android.transport"
     const val EVENT_AUDIO_FOCUS = "myt.android.audiofocus"
     const val EVENT_DEEPLINK = "myt.android.deeplink"
     private const val MAX_SHARE_BYTES = 32L * 1024 * 1024
+    private const val MAX_SAVE_BASE64_BYTES = 64L * 1024 * 1024
+    private const val MAX_SAVE_TEXT_BYTES = 32L * 1024 * 1024
+    private const val MAX_SAVE_COPY_BYTES = 512L * 1024 * 1024
 }

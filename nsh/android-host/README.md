@@ -62,6 +62,7 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a --out dist\android\rele
 | `TransportReceiver` | exported=false | 通知栏按钮广播 `com.myt.nshhost.action.TRANSPORT`（extra `transport`）与停止/删除通知 |
 | `PlaybackWidgetProvider` | exported=true，`APPWIDGET_UPDATE` + `@xml/widget_myt_info` | 桌面小组件（标题/状态 + 上一首/播放暂停/下一首）；自定义动作 `com.myt.nshhost.action.WIDGET_TRANSPORT` |
 | `DeepLinkActivity` | exported=true, translucent, scheme `myt` | `myt://` VIEW 入口，转交 `HostRuntime.deliverDeepLink`，回到桌面（back）取消 |
+| `HostSaveActivity` | exported=false, translucent | `myt.android.files.save` 的 `ACTION_CREATE_DOCUMENT` 壳，结果回 `HostRuntime.completeSave` |
 | `HostPermissionActivity` | exported=false, translucent | 请求 `POST_NOTIFICATIONS` 的透明壳（不依赖 androidx） |
 | `HostPickerActivity` | exported=false, translucent | `ACTION_OPEN_DOCUMENT` 文件选择壳（文本读文本、其他给 base64，默认上限 1 MiB/文件、最多 8 个） |
 
@@ -85,7 +86,8 @@ JS 用 `host.call(name, data, {timeout})`，宿主用 `reply.resolve(map)`/`repl
 | `myt.android.lyrics.state` | `{}` | `{protocol, hyperOs, available}` |
 | `myt.android.permissions.status` | `{name:"notifications"}` | `{name, status:"granted"\|"prompt", notificationsEnabled}` |
 | `myt.android.permissions.request` | `{name:"notifications"}` | 异步 `{name, status:"granted"\|"denied"\|"cancelled"}`（系统弹窗结果）；已有请求时 reject `permission_request_in_progress` |
-| `myt.android.files.pick` | `{mimeTypes?, multiple?, maxBytes?}` | `{files:[{name, size, mime, text? \| base64?, tooLarge?}]}`；取消返回空数组 |
+| `myt.android.files.pick` | `{mimeTypes?, multiple?, maxBytes?, cacheFile?}` | `{files:[{name, size, mime, text? \| base64?, tooLarge?, path?, error?}]}`；取消返回空数组。`cacheFile:true` 时宿主把文件流式复制到 cacheDir/host-import/ 并返回 `path`（单文件默认上限 256 MiB、最高 512 MiB，保留最近 12 个导入），不走 base64 桥；默认仍为 ≤8 MiB 且 base64 ≤512 KiB |
+| `myt.android.files.save` | `{name, mime?, text? \| base64? \| path?}` | 拉起系统 `ACTION_CREATE_DOCUMENT`（`HostSaveActivity`，内容保存在宿主 pending 状态不经 Intent 传递），工作线程写入：成功 `{saved:true, uri, name, mime, size}`，取消 `{saved:false, cancelled:true}`，失败 `{saved:false, errorCode:"io_error", error}`；reject `save_in_progress`/`no_content`/`file_too_large`/`file_not_saveable`。上限：base64 64 MiB、text 32 MiB、`path` 仅 cache/files 内 ≤512 MiB |
 | `myt.android.share.text` | `{text, title?}` | `{shared, via:"chooser"}` |
 | `myt.android.share.file` | `{name, base64 \| path}` | `{shared, uri, name, mime}`；`path` 只允许应用 cache/files 目录内、≤32 MiB |
 | `myt.android.deeplink.current` | `{}` | `{url}`（最近一次 `myt://`，无则空串） |

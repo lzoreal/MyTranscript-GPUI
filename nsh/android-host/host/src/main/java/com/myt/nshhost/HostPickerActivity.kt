@@ -5,10 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.webkit.MimeTypeMap
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Invisible activity that opens the system document picker (ACTION_OPEN_DOCUMENT) for the app
@@ -19,14 +22,18 @@ import java.io.ByteArrayOutputStream
 class HostPickerActivity : Activity() {
     private var handled = false
     private var multiple = false
+    private var cacheFile = false
     private var maxBytes = DEFAULT_MAX_BYTES
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) return
         multiple = intent?.getBooleanExtra(EXTRA_MULTIPLE, false) ?: false
-        maxBytes = (intent?.getLongExtra(EXTRA_MAX_BYTES, DEFAULT_MAX_BYTES) ?: DEFAULT_MAX_BYTES)
-            .coerceIn(1L, MAX_ACCEPTED_BYTES)
+        cacheFile = intent?.getBooleanExtra(EXTRA_CACHE_FILE, false) ?: false
+        val defaultMax = if (cacheFile) DEFAULT_CACHE_MAX_BYTES else DEFAULT_MAX_BYTES
+        val acceptedMax = if (cacheFile) MAX_CACHE_ACCEPTED_BYTES else MAX_ACCEPTED_BYTES
+        maxBytes = (intent?.getLongExtra(EXTRA_MAX_BYTES, defaultMax) ?: defaultMax)
+            .coerceIn(1L, acceptedMax)
         val mimeTypes = intent?.getStringArrayExtra(EXTRA_MIME_TYPES)?.filter { it.isNotBlank() } ?: emptyList()
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
@@ -113,6 +120,13 @@ class HostPickerActivity : Activity() {
         result["name"] = name
         result["mime"] = mime
         if (size >= 0) result["size"] = size
+        if (cacheFile) {
+            if (size > maxBytes) {
+                result["tooLarge"] = true
+                return result
+            }
+            return cacheUri(uri, name, mime, size, result)
+        }
         if (size > maxBytes) {
             result["tooLarge"] = true
             return result
@@ -149,6 +163,55 @@ class HostPickerActivity : Activity() {
         return result
     }
 
+    /** Copies the picked document into app-private cache so large media never crosses the JS bridge. */
+    private fun cacheUri(uri: Uri, name: String, mime: String, declaredSize: Long, result: LinkedHashMap<String, Any?>): Map<String, Any?> {
+        val dir = File(cacheDir, "host-import")
+        if (!dir.exists() && !dir.mkdirs()) {
+            result["error"] = "io_error"
+            return result
+        }
+        pruneImports(dir)
+        val target = File(dir, "import-${SystemClock.elapsedRealtime()}-${System.nanoTime() and 0xffff}-$name")
+        try {
+            var total = 0L
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(target).use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > maxBytes) throw TooLargeException()
+                        out.write(buffer, 0, read)
+                    }
+                }
+            } ?: throw IllegalStateException("open_failed")
+            result["size"] = total
+            result["path"] = target.absolutePath
+            return result
+        } catch (_: TooLargeException) {
+            runCatching { target.delete() }
+            result.remove("size")
+            if (declaredSize < 0) result.remove("size")
+            result["tooLarge"] = true
+            return result
+        } catch (_: Throwable) {
+            runCatching { target.delete() }
+            result["error"] = "io_error"
+            return result
+        }
+    }
+
+    private fun pruneImports(dir: File) {
+        val files = dir.listFiles()?.filter { it.isFile } ?: return
+        if (files.size <= MAX_CACHED_IMPORTS) return
+        files.sortedBy { it.lastModified() }
+            .take(files.size - MAX_CACHED_IMPORTS)
+            .forEach { runCatching { it.delete() } }
+    }
+
+    private class TooLargeException : RuntimeException()
+
     private fun isTextual(mime: String, name: String): Boolean {
         val lower = mime.lowercase()
         if (lower.startsWith("text/")) return true
@@ -172,9 +235,13 @@ class HostPickerActivity : Activity() {
         const val EXTRA_MIME_TYPES = "mimeTypes"
         const val EXTRA_MULTIPLE = "multiple"
         const val EXTRA_MAX_BYTES = "maxBytes"
+        const val EXTRA_CACHE_FILE = "cacheFile"
         const val DEFAULT_MAX_BYTES = 2L * 1024 * 1024
         const val MAX_ACCEPTED_BYTES = 8L * 1024 * 1024
+        const val DEFAULT_CACHE_MAX_BYTES = 256L * 1024 * 1024
+        const val MAX_CACHE_ACCEPTED_BYTES = 512L * 1024 * 1024
         private const val MAX_FILES = 8
+        private const val MAX_CACHED_IMPORTS = 12
         private const val MAX_BASE64_BYTES = 512 * 1024
         private val TEXTUAL_MIMES = setOf(
             "application/json",
@@ -188,11 +255,12 @@ class HostPickerActivity : Activity() {
             "json", "txt", "md", "xml", "m3u", "m3u8", "pls", "lrc", "js", "css", "csv", "yaml", "yml",
         )
 
-        fun launch(context: Context, mimeTypes: List<String>?, multiple: Boolean, maxBytes: Long) {
+        fun launch(context: Context, mimeTypes: List<String>?, multiple: Boolean, maxBytes: Long, cacheFile: Boolean = false) {
             val intent = Intent(context, HostPickerActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 .putExtra(EXTRA_MULTIPLE, multiple)
                 .putExtra(EXTRA_MAX_BYTES, maxBytes)
+                .putExtra(EXTRA_CACHE_FILE, cacheFile)
             if (!mimeTypes.isNullOrEmpty()) {
                 intent.putExtra(EXTRA_MIME_TYPES, mimeTypes.take(16).toTypedArray())
             }
