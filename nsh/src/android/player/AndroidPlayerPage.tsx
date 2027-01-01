@@ -1,4 +1,4 @@
-import { Scroll, View, createAnimatedValue, effect, signal, windowSize } from "nsh";
+import { Scroll, Text, View, createAnimatedValue, effect, signal, windowSize } from "nsh";
 import {
   clearSleepTimer,
   cycleRepeat,
@@ -27,6 +27,7 @@ import {
 } from "../../store";
 import type { LyricLine } from "../../data/content";
 import { Chip, Cover, Icon, IconButton, Txt, formatTime, pressMotion } from "../../ui";
+import { alpha } from "../../theme/color";
 import {
   Glyph,
   GlyphButton,
@@ -45,8 +46,13 @@ import {
   sleepSummary,
   speedLabel,
 } from "./parts";
+import { LyricEffectLayer, lyricFxPhase } from "./lyric/LyricEffectLayer";
+import { LyricTuningEntry, LyricTuningSheet } from "./lyric/LyricTuningSheet";
+import { clamp01, lyricDimAlpha, lyricLineProgress, lyricWordSpans } from "./lyric/render";
+import { bootstrapLyricTuning, lyricTuning } from "./lyric/state";
+import { effectiveLyricTuning, lyricTuningCaps, type EffectiveLyricTuning } from "./lyric/tuning";
 
-type PlayerSheet = "more" | "speed" | "sleep" | "line" | null;
+type PlayerSheet = "more" | "speed" | "sleep" | "line" | "tuning" | null;
 
 interface LineTarget {
   time: number;
@@ -319,13 +325,47 @@ function TransportRow(props: { t: Track }) {
   };
 }
 
-function LyricsLineView(props: { index: number; line: LyricLine; title: string }) {
+function LyricsLineView(props: { index: number; line: LyricLine; title: string; tuning: EffectiveLyricTuning }) {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
     const current = playback().current;
     const lines = track()?.lyrics ?? [];
+    const tuning = props.tuning;
     const active = lineIndexAt(lines, current) === props.index;
+    const layout = tuning.layout;
+    const align = tuning.align === "left" ? "left" : "center";
+    const size = active ? 16 * tuning.currentScale : 15.5 * tuning.otherScale;
+    const leading = Math.round(size * (active ? 1.46 : 1.55));
+    const paddingBase = layout === "focus" ? 12 : layout === "paper" ? 10 : layout === "split" ? 6 : 8;
+    const paddingVertical = Math.round(paddingBase * tuning.lineGapScale * 10) / 10;
+    const opacity = active ? 1 : lyricDimAlpha(tuning);
+    const textStyle: Record<string, any> = {};
+    let color = active ? p.ink : p.muted;
+    const weight: 500 | 700 = active ? 700 : 500;
+    let wordSpans: ReturnType<typeof lyricWordSpans> | null = null;
+
+    if (active) {
+      if (tuning.highlight === "gradient") {
+        textStyle.backgroundImage = `linear-gradient(90deg, ${p.accent}, ${p.accent2})`;
+        textStyle.backgroundClip = "text";
+        color = "transparent";
+      } else if (tuning.highlight === "word" || tuning.highlight === "word_sweep") {
+        const nextTime = lines[props.index + 1]?.time ?? props.line.time + 4;
+        const progress = clamp01(lyricLineProgress(current, props.line.time, nextTime));
+        wordSpans = lyricWordSpans(props.line.text, tuning.highlight, progress);
+      }
+      if (tuning.effect === "glow") {
+        textStyle.textShadow = `0 0 ${Math.round(10 * tuning.effectIntensity + 4)}px ${alpha(p.accent, 0.75)}`;
+      } else if (tuning.effect === "snow") {
+        textStyle.textShadow = `0 0 ${Math.round(8 * tuning.effectIntensity + 2)}px ${alpha(p.bright || p.accent, 0.35)}`;
+      } else if (tuning.effect === "sand") {
+        textStyle.textShadow = `0 1px ${Math.round(6 * tuning.effectIntensity + 1)}px ${alpha(p.accent2 || p.accent, 0.45)}`;
+      } else if (tuning.effect === "ripple" || tuning.effect === "wave") {
+        textStyle.textShadow = `0 ${Math.round(2 + tuning.effectIntensity * 4)}px ${Math.round(8 * tuning.effectIntensity + 2)}px ${alpha(p.accent, 0.4)}`;
+      }
+    }
+
     return (
       <View
         role="button"
@@ -337,20 +377,42 @@ function LyricsLineView(props: { index: number; line: LyricLine; title: string }
           sheet.set("line");
         }}
         delayLongPress={420}
-        style={{ paddingVertical: 8 }}
+        style={{
+          width: layout === "split" ? "50%" : "100%",
+          paddingVertical,
+          paddingHorizontal: layout === "split" ? 4 : 0,
+          alignItems: align === "left" ? "flex-start" : "center",
+        }}
       >
         <Txt
-          size={active ? 18.5 : 15.5}
-          weight={active ? 700 : 500}
-          color={active ? p.ink : p.muted}
-          leading={active ? 27 : 24}
-          style={{ opacity: active ? 1 : 0.72 }}
+          testID={`android-player-lyric-text-${props.index}`}
+          size={size}
+          weight={weight}
+          color={color}
+          leading={leading}
+          align={align}
+          style={{ width: "100%", opacity, ...textStyle }}
         >
-          {props.line.text}
+          {wordSpans && wordSpans.length > 0
+            ? wordSpans.map((span) => (
+                <Text style={{ opacity: span.opacity, color: span.current ? p.accent : p.ink }}>
+                  {span.text}
+                </Text>
+              ))
+            : props.line.text}
         </Txt>
       </View>
     );
   };
+}
+
+function focusLyricIndexes(count: number, active: number): number[] {
+  const center = active >= 0 ? Math.min(count - 1, active) : 0;
+  const start = Math.max(0, center - 1);
+  const end = Math.min(count, start + 3);
+  const out: number[] = [];
+  for (let i = start; i < end; i++) out.push(i);
+  return out;
 }
 
 function TranscriptLineView(props: { index: number; time: number; speaker: string; text: string; title: string }) {
@@ -488,11 +550,42 @@ function LyricsPanel(props: { t: Track }) {
         </View>
       );
     }
+    const tune = lyricTuning();
+    const caps = lyricTuningCaps(r);
+    const tuning = effectiveLyricTuning(r.lyricStyle, tune, caps);
+    const layout = tuning.layout;
+    const gapBase = layout === "scroll" ? 2 : layout === "focus" ? 4 : layout === "split" ? 4 : 6;
+    const linesGap = gapBase * tuning.lineGapScale;
+    const current = playback().current;
+    const activeIndex = lineIndexAt(lines, current);
+    const indexes = layout === "focus" ? focusLyricIndexes(lines.length, activeIndex) : lines.map((_, i) => i);
+    const paper = layout === "paper";
     return (
-      <View style={{ gap: 2, paddingBottom: 8 }}>
-        {lines.map((line, i) => (
-          <LyricsLineView index={i} line={line} title={t.title} />
-        ))}
+      <View style={{ gap: 8, paddingBottom: 8 }}>
+        {!isRadioTrack(t) ? <LyricTuningEntry onOpen={() => sheet.set("tuning")} /> : null}
+        <View
+          testID="android-lyric-tuning-surface"
+          style={[
+            { position: "relative", overflow: "hidden" },
+            paper ? { backgroundColor: p.panel2, borderRadius: 18, padding: 16 } : null,
+          ]}
+        >
+          {tuning.effect !== "none" && tuning.effectIntensity > 0 ? (
+            <LyricEffectLayer effect={tuning.effect} intensity={tuning.effectIntensity} />
+          ) : null}
+          <View
+            style={{
+              flexDirection: layout === "split" ? "row" : "column",
+              flexWrap: layout === "split" ? "wrap" : "nowrap",
+              alignItems: "flex-start",
+              gap: linesGap,
+            }}
+          >
+            {indexes.map((i) => (
+              <LyricsLineView index={i} line={lines[i]} title={t.title} tuning={tuning} />
+            ))}
+          </View>
+        </View>
       </View>
     );
   };
@@ -866,6 +959,18 @@ export function AndroidPlayerPage() {
       playerDragY.set(0);
     };
   });
+  effect(() => {
+    void bootstrapLyricTuning();
+  });
+  effect(() => {
+    const r = resolvedTheme();
+    const tuning = effectiveLyricTuning(r.lyricStyle, lyricTuning(), lyricTuningCaps(r));
+    const t = track();
+    const visible = Boolean(t && !isRadioTrack(t) && (t.lyrics?.length ?? 0) > 0 && trackTab(t) === "lyrics");
+    if (!visible || tuning.effect === "none" || tuning.effectIntensity <= 0 || r.eink || r.reduceMotion) return;
+    const timer = setInterval(() => lyricFxPhase.set((lyricFxPhase() + 0.015) % 1), 90);
+    return () => clearInterval(timer);
+  });
 
   return () => {
     const r = resolvedTheme();
@@ -880,6 +985,7 @@ export function AndroidPlayerPage() {
         <SpeedSheet />
         <SleepSheet />
         <LineSheet />
+        <LyricTuningSheet open={sheet() === "tuning"} onClose={closeSheet} />
       </View>
     );
   };
