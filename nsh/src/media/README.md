@@ -77,6 +77,18 @@ import {
   - 视频播客：`probeMedia` 展示元数据、`extractVideoFrame` 取预览图（`dataUrl` 可直接给 nsh `Image`）。
   - 本地转写：`startAsrJob`/`transcribeAudio` 配合 `segmentsToDoc` 即可替换演示稿；相关状态键仍沿用 `mt.nsh.transcript`。
 
+## Android 原生后端（`src/media/android.ts`）
+
+Android 端不依赖 ffmpeg/python：`video.ts` / `audio.ts` 在未显式注入后端时，若 `isAndroid() && hostAvailable()` 成立，自动改用 `androidVideoBackend` / `androidAudioBackend`（`label: "android:host-media"`），通过宿主桥调用系统媒体框架：
+
+- `probe` → `myt.android.media.probe`（MediaExtractor + MediaMetadataRetriever）：容器/MIME/时长/大小/轨道（codec 名映射 h264/hevc/vp9/av1/aac/mp3/opus/vorbis/flac 等）。
+- `extractFrame` → `myt.android.media.frame`（MediaMetadataRetriever.getFrameAtTime 优先同步帧回落到最近帧，等比缩放到 `maxWidth`，JPEG q85 base64 + dataUrl）；无视频轨/时间点无帧时分别返回 `unsupported_format` / `no_frame`。
+- `analyze` → `myt.android.media.analyze`（MediaCodec 解码 + 帧 RMS 分桶 + 静音区间，口径与 Rust `analyze_bytes` 一致，支持 Opus/WebM 等 symphonia 不覆盖的格式）。
+- `toWav16k` → `myt.android.media.wav16k`（MediaCodec 解码 + 流式线性重采样到 16 kHz 单声道 16-bit WAV；≤16 MiB 回 base64，更大文件回缓存路径，文件输入可指定 cache/files 内的 `outputPath`）。
+- `ffmpegStatus()` → `{ available:false, backend:"android-media", nativeExtraction:true, error:"…不使用 ffmpeg…" }`：ffmpeg 本身仍不可用（如实上报），但探测/抽帧/音频解码由系统媒体框架提供。
+- 降级边界：宿主桥缺失或调用超时（probe/frame 30 s，analyze/wav16k 120 s）返回 `capability_unavailable`；输入为空返回 `invalid_input`；宿主错误码（`unsupported_format`/`unsupported_codec`/`input_too_large`/`decode_failed`/`timeout` 等）原样透传。非 Android 或单测环境（`isAndroid() === false`）不启用该后端，行为与原来完全一致。
+- 传入 `MediaInput.kind === "file"` 且路径以 `content://` 开头时按 Android URI 交给宿主解析；普通路径仅允许读取真实存在的文件（≤256 MiB）。
+
 ## 测试
 
 ```powershell

@@ -3,6 +3,7 @@
 
 import { MediaVideo } from "myt-core";
 import { bytesToBase64 } from "../plugins/base64";
+import { androidHostMediaActive, androidVideoBackend as hostAndroidVideoBackend } from "./android";
 import {
   errorText,
   fail,
@@ -54,6 +55,10 @@ export interface FfmpegStatus {
   path: string;
   version: string;
   error?: string;
+  /** 实际提供媒体能力的外部后端标识（如 `android-media`），原生 myt-core 时不填。 */
+  backend?: string;
+  /** 非 ffmpeg 的原生抽帧/探测是否可用（如 Android 系统媒体框架）。 */
+  nativeExtraction?: boolean;
 }
 
 /** 可注入的视频后端接口（测试/平台原生桥接实现）。 */
@@ -165,13 +170,20 @@ export const nativeVideoBackend: VideoBackend = {
 
 let activeVideoBackend: VideoBackend = nativeVideoBackend;
 
+/** 未显式注入后端时，Android + 宿主桥可用则自动切换到系统媒体后端。 */
+function effectiveVideoBackend(): VideoBackend {
+  return activeVideoBackend === nativeVideoBackend && androidHostMediaActive()
+    ? hostAndroidVideoBackend
+    : activeVideoBackend;
+}
+
 /** 注入自定义视频后端（传 `null` 恢复原生实现）。 */
 export function setVideoBackend(backend: VideoBackend | null): void {
   activeVideoBackend = backend ?? nativeVideoBackend;
 }
 
 export function getVideoBackend(): VideoBackend {
-  return activeVideoBackend;
+  return effectiveVideoBackend();
 }
 
 /** 探测媒体容器/时长/轨道元数据（音频容器同样可用）。 */
@@ -180,11 +192,11 @@ export async function probeMedia(
   hint?: string,
   backend?: VideoBackend,
 ): Promise<MediaProbeResult> {
-  const b = backend ?? activeVideoBackend;
+  const b = backend ?? effectiveVideoBackend();
   return b.probe(input, hint);
 }
 
-/** 提取指定时间点的一帧 JPEG（需要 ffmpeg 后端；默认 640 宽，保持比例）。 */
+/** 提取指定时间点的一帧 JPEG（需要 ffmpeg 或平台原生后端；默认 640 宽，保持比例）。 */
 export async function extractVideoFrame(
   input: MediaInput,
   timeSecs: number,
@@ -194,14 +206,14 @@ export async function extractVideoFrame(
   if (!Number.isFinite(timeSecs) || timeSecs < 0) {
     return fail<FrameExtractionSuccess>("invalid_input", "抽帧时间必须是非负秒数");
   }
-  const b = backend ?? activeVideoBackend;
+  const b = backend ?? effectiveVideoBackend();
   const maxWidth = options.maxWidth && options.maxWidth > 0 ? Math.min(4096, Math.round(options.maxWidth)) : 640;
   return b.extractFrame(input, timeSecs, maxWidth);
 }
 
 /** 查询当前后端的 ffmpeg 可用性；不可用时 `error` 说明原因。 */
 export async function ffmpegStatus(backend?: VideoBackend): Promise<FfmpegStatus> {
-  const b = backend ?? activeVideoBackend;
+  const b = backend ?? effectiveVideoBackend();
   return b.ffmpeg();
 }
 

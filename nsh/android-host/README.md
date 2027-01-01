@@ -90,6 +90,12 @@ JS 用 `host.call(name, data, {timeout})`，宿主用 `reply.resolve(map)`/`repl
 | `myt.android.share.file` | `{name, base64 \| path}` | `{shared, uri, name, mime}`；`path` 只允许应用 cache/files 目录内、≤32 MiB |
 | `myt.android.deeplink.current` | `{}` | `{url}`（最近一次 `myt://`，无则空串） |
 | `myt.android.widget.refresh` | `{}` | `{ok:true}` |
+| `myt.android.media.status` | `{}` | `{ok, probe, frame, analyze, wav16k, ffmpeg:false, backend, targetSampleRate}` |
+| `myt.android.media.probe` | `{base64 \| path \| uri, name?}` | 工作线程执行 `MediaExtractor`/`MediaMetadataRetriever`，返回 `{ok, errorCode?, error?, format, container, mime, durationSecs, sizeBytes, streams[{kind, codec, durationSecs, width, height, sampleRate, channels, bitDepth, bitrateKbps}]}` |
+| `myt.android.media.frame` | `{base64 \| path \| uri, name?, timeSecs, maxWidth?}` | `MediaMetadataRetriever.getFrameAtTime`（优先同步帧，回落最近帧）→ 等比缩放 JPEG(85) base64，返回 `{ok, errorCode?, error?, base64, mime, width, height, timeSecs, bytes}` |
+| `myt.android.media.analyze` | `{base64 \| path \| uri, name?, bucketMs?}` | `MediaCodec` 解码 PCM（16-bit/float、多声道下混）→ 与 Rust 同口径的帧 RMS 分桶，返回 `{ok, format, sampleRate, channels, bucketMs, durationSecs, peaks[], peak, rmsMean, silences[{start,end}]}` |
+| `myt.android.media.wav16k` | `{base64 \| path \| uri, name?, outputPath?}` | `MediaExtractor`+`MediaCodec` 解码 + 流式线性重采样为 16 kHz 单声道 16-bit WAV，返回 `{ok, base64?, outputPath?, sampleRate:16000, channels:1, samples, durationSecs, peak, usedFfmpeg:false}`；≤16 MiB 直接回 base64，更大时回缓存文件路径；`outputPath` 仅允许 cache/files 目录内 |
+| `myt.android.media.*` 降级 | — | 每个入口捕获异常并返回 `{ok:false, errorCode, error}`（`invalid_input`/`input_too_large`/`io_error`/`unsupported_format`/`unsupported_codec`/`invalid_media`/`no_frame`/`decode_failed`/`timeout`），不伪造帧或音频数据 |
 
 宿主推给 JS 的事件：
 

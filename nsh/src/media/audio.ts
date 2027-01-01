@@ -3,6 +3,7 @@
 
 import { MediaAudio } from "myt-core";
 import { bytesToBase64 } from "../plugins/base64";
+import { androidAudioBackend as hostAndroidAudioBackend, androidHostMediaActive } from "./android";
 import {
   clampBucketMs,
   errorText,
@@ -122,13 +123,20 @@ export const nativeAudioBackend: AudioBackend = {
 
 let activeAudioBackend: AudioBackend = nativeAudioBackend;
 
+/** 未显式注入后端时，Android + 宿主桥可用则自动切换到系统媒体后端。 */
+function effectiveAudioBackend(): AudioBackend {
+  return activeAudioBackend === nativeAudioBackend && androidHostMediaActive()
+    ? hostAndroidAudioBackend
+    : activeAudioBackend;
+}
+
 /** 注入自定义音频后端（传 `null` 恢复原生实现）。 */
 export function setAudioBackend(backend: AudioBackend | null): void {
   activeAudioBackend = backend ?? nativeAudioBackend;
 }
 
 export function getAudioBackend(): AudioBackend {
-  return activeAudioBackend;
+  return effectiveAudioBackend();
 }
 
 /** 生成 RMS 包络上的静音区间（阈值 `< SILENT_RMS`，最短 `SILENT_MIN_SECS`）。 */
@@ -227,7 +235,7 @@ export async function analyzeAudio(
   options: { bucketMs?: number } = {},
   backend?: AudioBackend,
 ): Promise<AudioAnalysis> {
-  const b = backend ?? activeAudioBackend;
+  const b = backend ?? effectiveAudioBackend();
   const bucketMs = clampBucketMs(options.bucketMs);
   return b.analyze(input, bucketMs);
 }
@@ -238,6 +246,6 @@ export async function toWav16k(
   outputPath?: string,
   backend?: AudioBackend,
 ): Promise<Wav16kResult> {
-  const b = backend ?? activeAudioBackend;
+  const b = backend ?? effectiveAudioBackend();
   return b.toWav16k(input, outputPath);
 }

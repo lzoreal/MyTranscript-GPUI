@@ -280,6 +280,33 @@ object HostRuntime {
             appContext?.let { PlaybackWidgetProvider.refreshAll(it) }
             reply.resolve(mapOf("ok" to true))
         }
+        reg(view, "myt.android.media.status") { _, reply ->
+            reply.resolve(HostMedia.status())
+        }
+        regAsync(view, "myt.android.media.probe") { ctx, map -> HostMedia.probe(ctx, map) }
+        regAsync(view, "myt.android.media.frame") { ctx, map -> HostMedia.frame(ctx, map) }
+        regAsync(view, "myt.android.media.analyze") { ctx, map -> HostMedia.analyze(ctx, map) }
+        regAsync(view, "myt.android.media.wav16k") { ctx, map -> HostMedia.wav16k(ctx, map) }
+    }
+
+    /** Runs [work] on a daemon worker thread and resolves the reply on the main thread. */
+    private fun regAsync(view: NshView, name: String, work: (Context, Map<String, Any?>?) -> Map<String, Any?>) {
+        reg(view, name) { data, reply ->
+            val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
+            val map = HostJson.toMap(data)
+            Thread({
+                val result = try {
+                    work(ctx, map)
+                } catch (error: Throwable) {
+                    Log.w(TAG, "host async $name failed", error)
+                    mapOf("ok" to false, "errorCode" to "internal", "error" to (error.message ?: "host_error"))
+                }
+                mainHandler.post {
+                    runCatching { reply.resolve(result) }
+                        .onFailure { Log.w(TAG, "host async $name reply failed", it) }
+                }
+            }, "myt-host-$name").apply { isDaemon = true }.start()
+        }
     }
 
     private fun reg(view: NshView, name: String, block: (Any?, NshHostReply) -> Unit) {
