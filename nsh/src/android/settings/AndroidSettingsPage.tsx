@@ -39,6 +39,8 @@ import { ensureLibraryBoot } from "../library/state";
 import { bootstrapAndroidTranscript } from "../transcript/transcriptState";
 import { backupOverview } from "./backupRuntime";
 import { backupBusy, backupNotice, clearBackupNotice, runBackupExport, runBackupImport } from "./backupActions";
+import { loadWebDavConfig } from "./webdavActions";
+import { BackupWebDavSection } from "./backupWebDavSection";
 
 type PendingConfirm = "listening" | "appearance";
 
@@ -244,6 +246,7 @@ function DataSection() {
           <InfoRow label="播客订阅" value={`${overview.subscriptions} 个`} testID="android-settings-backup-subscriptions" />
           <InfoRow label="关注 / 收藏" value={`${overview.following} / ${overview.favorites}`} testID="android-settings-backup-favorites" />
           <InfoRow label="历史" value={`${overview.history} 条`} testID="android-settings-backup-history" />
+          <InfoRow label="播放进度" value={`${overview.playbackRecords} 集`} testID="android-settings-backup-playback" />
           <InfoRow
             label="单集收藏 / 书签"
             value={`${overview.episodeFavorites} / ${overview.libraryBookmarks + overview.readingBookmarks}`}
@@ -286,6 +289,7 @@ function DataSection() {
             {notice.text}
           </Txt>
         ) : null}
+        <BackupWebDavSection />
       </View>
     );
   };
@@ -307,6 +311,7 @@ export function AndroidSettingsPage() {
   effect(() => {
     queueMicrotask(() => {
       clearBackupNotice();
+      void loadWebDavConfig();
       void ensureLibraryBoot();
       void bootstrapAndroidTranscript();
       void bootstrapAiState();

@@ -92,6 +92,20 @@ function sampleData(): BackupData {
   ];
   data.library.inbox = { auto: false, read: { "sub-1|ep-1": 1000 }, removed: {} };
   data.library.downloadPrefs = { includeTranscript: true, wifiOnly: true };
+  data.library.records = [
+    {
+      key: "sub-1|ep-1",
+      subId: "sub-1",
+      guid: "ep-1",
+      show: "节目一",
+      title: "第一集",
+      artwork: "",
+      positionSec: 42.5,
+      durationSec: 120,
+      finished: false,
+      updatedAt: 1000,
+    },
+  ];
   data.listening.entries = [{ episodeId: "ep-1", show: "节目一", title: "第一集", seconds: 30, month: "2026-12", date: "2026-12-31" }];
   data.listening.finished = [{ episodeId: "ep-1", show: "节目一", title: "第一集", seconds: 120, month: "2026-12", date: "2026-12-31" }];
   const vocab = newVocabItem("hello", 1000);
@@ -182,6 +196,7 @@ test("backup file name uses local time and snapshot header is versioned with ski
   expect(snapshot.skipped).toEqual([...SKIPPED_SENSITIVE_FIELDS]);
   expect(snapshot.skipped).toContain("settings.llm.key");
   expect(snapshot.skipped).toContain("settings.translate.key");
+  expect(snapshot.skipped).toContain("settings.webdav（WebDAV 地址、用户名与密码）");
   expect(snapshot.skipped).toContain("plugins（插件配置与凭据）");
   expect(utf8ByteLength("a中😀")).toBe(8);
 });
@@ -227,6 +242,8 @@ test("field-level validation reports every bad path and rejects the whole file w
   root.data.reading.readerPrefs.fontSp = 100;
   root.data.study.status.bad = "weird";
   root.data.preferences.rules = "x";
+  root.data.library.records[0].positionSec = -1;
+  root.data.library.records[0].subId = "";
   const res = parseSnapshot(JSON.stringify(root));
   expect(res.ok).toBe(false);
   if (res.ok) return;
@@ -237,6 +254,8 @@ test("field-level validation reports every bad path and rejects the whole file w
   expect(joined).toContain("data.reading.readerPrefs.fontSp：不能大于 28");
   expect(joined).toContain("data.study.status.bad：取值无效");
   expect(joined).toContain("data.preferences.rules：应为数组");
+  expect(joined).toContain("data.library.records[0].positionSec：不能小于 0");
+  expect(joined).toContain("data.library.records[0].subId：不能为空");
 });
 
 test("array caps, missing sections and extra sensitive fields follow strict whitelist rules", () => {
@@ -258,6 +277,8 @@ test("array caps, missing sections and extra sensitive fields follow strict whit
   withSecret.data.preferences.ai.llm.key = "sk-never-restore";
   withSecret.data.preferences.ai.translate.key = "tr-never-restore";
   withSecret.data.preferences.ai.extra = { token: "nope" };
+  withSecret.data.library.records[0].password = "never-record-secret";
+  withSecret.data.library.records[0].extra = "drop-me";
   const ok = parseSnapshot(JSON.stringify(withSecret));
   expect(ok.ok).toBe(true);
   if (ok.ok) {
@@ -265,7 +286,11 @@ test("array caps, missing sections and extra sensitive fields follow strict whit
     expect(text).not.toContain("sk-never-restore");
     expect(text).not.toContain("tr-never-restore");
     expect(text).not.toContain("nope");
+    expect(text).not.toContain("never-record-secret");
+    expect(text).not.toContain("drop-me");
     expect((ok.snapshot.data.preferences.ai.llm as any).key).toBeUndefined();
+    expect((ok.snapshot.data.library.records[0] as any).password).toBeUndefined();
+    expect((ok.snapshot.data.library.records[0] as any).extra).toBeUndefined();
   }
 });
 
@@ -368,9 +393,11 @@ test("restore report counts incoming records and summary lists non-empty groups"
   expect(report.listeningEntries).toBe(1);
   expect(report.vocab).toBe(1);
   expect(report.excerpts).toBe(1);
-  expect(report.total).toBe(13);
+  expect(report.playbackRecords).toBe(1);
+  expect(report.total).toBe(14);
   const text = restoreSummary(report);
-  expect(text).toContain("已恢复 13 条");
+  expect(text).toContain("已恢复 14 条");
+  expect(text).toContain("播放进度 1");
   expect(text).toContain("订阅 1");
   expect(text).toContain("收藏 2");
   expect(text).toContain("收听 2");

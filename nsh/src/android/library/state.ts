@@ -216,6 +216,81 @@ export function localHistoryEntries(): PlaybackRecord[] {
   return Object.values(records).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+/** Public copy of local playback progress records, for backup/sync snapshots. */
+export function exportPlaybackRecords(): PlaybackRecord[] {
+  historyVersion();
+  return Object.values(records)
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((r) => ({ ...r }));
+}
+
+function sanitizePlaybackRecord(raw: PlaybackRecord): PlaybackRecord | null {
+  if (!raw || typeof raw !== "object") return null;
+  if (typeof raw.subId !== "string" || raw.subId.trim().length === 0) return null;
+  if (typeof raw.guid !== "string" || raw.guid.trim().length === 0) return null;
+  const subId = raw.subId;
+  const guid = raw.guid;
+  const key = episodeKey(subId, guid);
+  const num = (value: unknown, fallback = 0): number => {
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+  };
+  return {
+    key,
+    subId,
+    guid,
+    show: typeof raw.show === "string" ? raw.show : "",
+    title: typeof raw.title === "string" && raw.title ? raw.title : "未命名单集",
+    artwork: typeof raw.artwork === "string" ? raw.artwork : "",
+    positionSec: num(raw.positionSec),
+    durationSec: num(raw.durationSec),
+    finished: Boolean(raw.finished),
+    updatedAt: num(raw.updatedAt),
+  };
+}
+
+function playbackProgressRank(record: PlaybackRecord): number {
+  return record.finished ? Number.MAX_SAFE_INTEGER : Math.max(0, record.positionSec);
+}
+
+/**
+ * Merges restored playback records into local progress without clearing local-only records.
+ * Matching keys keep the larger progress (finished wins); ties go to the newer updatedAt.
+ * Returns how many local records were added or updated.
+ */
+export function restorePlaybackRecords(incoming: readonly PlaybackRecord[]): number {
+  if (!Array.isArray(incoming) || incoming.length === 0) return 0;
+  historyVersion();
+  let applied = 0;
+  const nextDismissed = { ...dismissedHistory() };
+  let dismissedChanged = false;
+  // Merge into a working copy first so invalid input never leaves partial writes on failure.
+  const next: Record<string, PlaybackRecord> = { ...records };
+  for (const raw of incoming) {
+    const rec = sanitizePlaybackRecord(raw);
+    if (!rec) continue;
+    const prev = next[rec.key];
+    const take =
+      !prev ||
+      playbackProgressRank(rec) > playbackProgressRank(prev) ||
+      (playbackProgressRank(rec) === playbackProgressRank(prev) && rec.updatedAt >= prev.updatedAt);
+    if (!take) continue;
+    next[rec.key] = rec;
+    applied++;
+    if (nextDismissed[rec.key]) {
+      delete nextDismissed[rec.key];
+      dismissedChanged = true;
+    }
+  }
+  if (applied === 0) return 0;
+  for (const key of Object.keys(records)) delete records[key];
+  for (const [key, rec] of Object.entries(next)) records[key] = rec;
+  if (dismissedChanged) dismissedHistory.set(nextDismissed);
+  historyVersion.update((v) => v + 1);
+  persistSoon(50);
+  return applied;
+}
+
 export interface HistoryEntry {
   key: string;
   subId: string;
