@@ -60,4 +60,10 @@ internal object HostJson {
     }
 
     fun int(map: Map<String, Any?>?, key: String, fallback: Int = 0): Int = long(map, key, fallback.toLong()).toInt()
+
+    fun double(map: Map<String, Any?>?, key: String, fallback: Double = 0.0): Double = when (val v = map?.get(key)) {
+        is Number -> v.toDouble()
+        is String -> v.toDoubleOrNull() ?: fallback
+        else -> fallback
+    }
 }

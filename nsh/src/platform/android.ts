@@ -11,6 +11,12 @@
 import { Clipboard, Picker, UrlScheme, host, platform } from "nsh";
 
 export type AndroidPermissionState = "granted" | "denied" | "prompt" | "unavailable";
+export type AndroidPermissionName = "notifications" | "microphone";
+export type AndroidLifecycleState = "foreground" | "background";
+export interface AndroidLifecycleEvent {
+  state: AndroidLifecycleState;
+  at?: number;
+}
 export type AndroidPlaybackStatus = "idle" | "loading" | "playing" | "paused" | "ended" | "error";
 export type AndroidTransportAction = "play" | "pause" | "toggle" | "next" | "prev" | "stop" | "seek";
 export type AndroidTabId = "home" | "radio" | "library" | "me";
@@ -71,12 +77,41 @@ export interface AndroidPickedFile {
   text?: string;
   base64?: string;
   tooLarge?: boolean;
+  /** `cacheFile: true` 时宿主复制到应用私有缓存的绝对路径（可直接作为 MediaInput.file） */
+  path?: string;
+  /** 读取/复制失败时的宿主错误码（如 `io_error`） */
+  error?: string;
 }
 
 export interface AndroidPickOptions {
   mimeTypes?: string[];
   multiple?: boolean;
   maxBytes?: number;
+  /**
+   * true 时宿主把所选文件复制到 cacheDir/host-import/ 并通过 `path` 返回（单文件默认上限 256 MiB、
+   * 最高 512 MiB），不走 base64 桥；false/缺省保持原行为（≤8 MiB 且 base64 ≤512 KiB）。
+   */
+  cacheFile?: boolean;
+}
+
+export interface AndroidSaveFile {
+  name: string;
+  mime?: string;
+  text?: string;
+  base64?: string;
+  /** 应用 cache/files 目录内的源文件路径（≤512 MiB），复制到用户选择的位置 */
+  path?: string;
+}
+
+export interface AndroidSaveResult {
+  saved: boolean;
+  cancelled?: boolean;
+  uri?: string;
+  name?: string;
+  mime?: string;
+  size?: number;
+  errorCode?: string;
+  error?: string;
 }
 
 export interface AndroidHostStatus {
@@ -98,6 +133,7 @@ export interface AndroidHostStatus {
   fileProviderAuthority?: string;
   hasTrack?: boolean;
   playbackStatus?: AndroidPlaybackStatus;
+  lifecycle?: AndroidLifecycleState;
   limitations?: string[];
   navigationMode?: "gesture" | "gesture_two_button" | "buttons" | "unknown";
   screenWidthDp?: number;
@@ -111,6 +147,7 @@ export interface AndroidHostStatus {
 const EVENT_TRANSPORT = "myt.android.transport";
 const EVENT_AUDIO_FOCUS = "myt.android.audiofocus";
 const EVENT_DEEPLINK = "myt.android.deeplink";
+const EVENT_LIFECYCLE = "myt.android.lifecycle";
 const DEEP_LINK_SCHEME = "myt";
 
 /** True when running on Android (with or without the native host library). */
@@ -356,6 +393,28 @@ export function onAudioFocus(listener: (event: AndroidAudioFocusEvent) => void):
   }
 }
 
+/** Listens for app foreground/background transitions reported by the native host. */
+export function onLifecycle(listener: (event: AndroidLifecycleEvent) => void): () => void {
+  if (!hostAvailable()) return () => {};
+  try {
+    return host.on<Record<string, unknown>>(EVENT_LIFECYCLE, (data) => {
+      const state = data?.state === "foreground" || data?.state === "background" ? data.state : null;
+      if (!state) return;
+      const at = typeof data?.at === "number" && Number.isFinite(data.at) ? data.at : undefined;
+      listener({ state, at });
+    });
+  } catch {
+    return () => {};
+  }
+}
+
+/** Current foreground/background state from the native host; `null` off Android. */
+export async function appLifecycleState(): Promise<AndroidLifecycleState | null> {
+  if (!hostAvailable()) return null;
+  const res = await callAndroidHost<{ state?: string }>("myt.android.lifecycle.state", {}, 2000);
+  return res?.state === "foreground" || res?.state === "background" ? res.state : null;
+}
+
 // ---------- deep links ----------
 
 function decodeComponent(value: string): string {
@@ -489,11 +548,24 @@ function normalizePermission(raw: unknown): AndroidPermissionState {
   return "unavailable";
 }
 
+/** Current state of a runtime permission (`notifications` or `microphone`); `unavailable` off Android. */
+export async function permissionStatus(name: AndroidPermissionName): Promise<AndroidPermissionState> {
+  if (!hostAvailable()) return "unavailable";
+  const res = await callAndroidHost<{ status?: string }>("myt.android.permissions.status", { name }, 2500);
+  return normalizePermission(res?.status);
+}
+
+/** Shows the system runtime-permission prompt and resolves with the user's answer. */
+export async function requestPermission(name: AndroidPermissionName): Promise<AndroidPermissionState> {
+  if (!hostAvailable()) return "unavailable";
+  const res = await callAndroidHost<{ status?: string }>("myt.android.permissions.request", { name }, 0);
+  if (!res) return "denied";
+  return normalizePermission(res.status);
+}
+
 /** Current POST_NOTIFICATIONS state; `unavailable` on non-Android builds. */
 export async function notificationPermission(): Promise<AndroidPermissionState> {
-  if (!hostAvailable()) return "unavailable";
-  const res = await callAndroidHost<{ status?: string }>("myt.android.permissions.status", { name: "notifications" }, 2500);
-  return normalizePermission(res?.status);
+  return permissionStatus("notifications");
 }
 
 /** Shows the system notification permission prompt and resolves with the user's answer. */
@@ -614,6 +686,39 @@ export async function shareFile(file: { name: string; text?: string; base64?: st
   if (!base64) return false;
   const res = await callAndroidHost<{ shared?: boolean }>("myt.android.share.file", { name: file.name, base64 }, 5000);
   return res?.shared === true;
+}
+
+/**
+ * Exports a text/binary file or an app-private source file through the system document creator
+ * (ACTION_CREATE_DOCUMENT) so the user picks where to save it. Resolves a structured result on
+ * Android; returns `{ saved:false, errorCode:"unavailable" }` when the host is absent.
+ */
+export async function saveFile(file: AndroidSaveFile): Promise<AndroidSaveResult> {
+  if (!hostAvailable()) {
+    return { saved: false, errorCode: "unavailable", error: "Android 宿主不可用" };
+  }
+  if (!file || typeof file.name !== "string" || file.name.trim().length === 0) {
+    return { saved: false, errorCode: "invalid_input", error: "缺少文件名" };
+  }
+  const hasText = typeof file.text === "string" && file.text.length > 0;
+  const hasBase64 = typeof file.base64 === "string" && file.base64.length > 0;
+  const hasPath = typeof file.path === "string" && file.path.length > 0;
+  if (!hasText && !hasBase64 && !hasPath) {
+    return { saved: false, errorCode: "no_content", error: "没有可保存的内容" };
+  }
+  const res = await callAndroidHost<AndroidSaveResult>(
+    "myt.android.files.save",
+    {
+      name: file.name.trim(),
+      mime: file.mime ?? "",
+      text: hasText ? file.text : "",
+      base64: hasBase64 ? file.base64 : "",
+      path: hasPath ? file.path : "",
+    },
+    0,
+  );
+  if (!res) return { saved: false, errorCode: "unavailable", error: "Android 宿主不可用" };
+  return res;
 }
 
 // ---------- widget ----------

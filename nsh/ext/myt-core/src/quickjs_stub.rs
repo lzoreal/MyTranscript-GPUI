@@ -1,4 +1,4 @@
-//! 非桌面平台（Web / Android / iOS）的显式降级：不编入 QuickJS 引擎。
+//! 非原生平台（Web / iOS 等未编入 QuickJS 的目标）的显式降级：不编入 QuickJS 引擎。
 
 pub fn available() -> bool {
     false

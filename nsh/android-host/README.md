@@ -62,6 +62,7 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a --out dist\android\rele
 | `TransportReceiver` | exported=false | 通知栏按钮广播 `com.myt.nshhost.action.TRANSPORT`（extra `transport`）与停止/删除通知 |
 | `PlaybackWidgetProvider` | exported=true，`APPWIDGET_UPDATE` + `@xml/widget_myt_info` | 桌面小组件（标题/状态 + 上一首/播放暂停/下一首）；自定义动作 `com.myt.nshhost.action.WIDGET_TRANSPORT` |
 | `DeepLinkActivity` | exported=true, translucent, scheme `myt` | `myt://` VIEW 入口，转交 `HostRuntime.deliverDeepLink`，回到桌面（back）取消 |
+| `HostSaveActivity` | exported=false, translucent | `myt.android.files.save` 的 `ACTION_CREATE_DOCUMENT` 壳，结果回 `HostRuntime.completeSave` |
 | `HostPermissionActivity` | exported=false, translucent | 请求 `POST_NOTIFICATIONS` 的透明壳（不依赖 androidx） |
 | `HostPickerActivity` | exported=false, translucent | `ACTION_OPEN_DOCUMENT` 文件选择壳（文本读文本、其他给 base64，默认上限 1 MiB/文件、最多 8 个） |
 
@@ -83,19 +84,33 @@ JS 用 `host.call(name, data, {timeout})`，宿主用 `reply.resolve(map)`/`repl
 | `myt.android.session.state` | `{}` | 宿主缓存的最近会话 |
 | `myt.android.lyrics.update` | `AndroidLyricsPayload`（`enabled/synced/trackTitle/artist/stationName/positionMs/lines[{timeMs,text}]`） | `{published, protocol, reason, hyperOs, activeLine}`；`enabled=false` 或空行则取消歌词通知 |
 | `myt.android.lyrics.state` | `{}` | `{protocol, hyperOs, available}` |
-| `myt.android.permissions.status` | `{name:"notifications"}` | `{name, status:"granted"\|"prompt", notificationsEnabled}` |
-| `myt.android.permissions.request` | `{name:"notifications"}` | 异步 `{name, status:"granted"\|"denied"\|"cancelled"}`（系统弹窗结果）；已有请求时 reject `permission_request_in_progress` |
-| `myt.android.files.pick` | `{mimeTypes?, multiple?, maxBytes?}` | `{files:[{name, size, mime, text? \| base64?, tooLarge?}]}`；取消返回空数组 |
+| `myt.android.permissions.status` | `{name:"notifications" \| "microphone"}` | `{name, status:"granted"\|"prompt"\|"unsupported", notificationsEnabled}`；`microphone` 对应 `RECORD_AUDIO` 运行时权限 |
+| `myt.android.permissions.request` | `{name:"notifications" \| "microphone"}` | 异步 `{name, status:"granted"\|"denied"\|"cancelled"}`（系统弹窗结果）；已有请求时 reject `permission_request_in_progress`，未知权限 reject `unsupported_permission` |
+| `myt.android.lifecycle.state` | `{}` | `{state:"foreground"\|"background"}`（按已 start 的 Activity 计数，辅助透明 Activity 切换不闪烁） |
+| `myt.android.files.pick` | `{mimeTypes?, multiple?, maxBytes?, cacheFile?}` | `{files:[{name, size, mime, text? \| base64?, tooLarge?, path?, error?}]}`；取消返回空数组。`cacheFile:true` 时宿主把文件流式复制到 cacheDir/host-import/ 并返回 `path`（单文件默认上限 256 MiB、最高 512 MiB，保留最近 12 个导入），不走 base64 桥；默认仍为 ≤8 MiB 且 base64 ≤512 KiB |
+| `myt.android.files.save` | `{name, mime?, text? \| base64? \| path?}` | 拉起系统 `ACTION_CREATE_DOCUMENT`（`HostSaveActivity`，内容保存在宿主 pending 状态不经 Intent 传递），工作线程写入：成功 `{saved:true, uri, name, mime, size}`，取消 `{saved:false, cancelled:true}`，失败 `{saved:false, errorCode:"io_error", error}`；reject `save_in_progress`/`no_content`/`file_too_large`/`file_not_saveable`。上限：base64 64 MiB、text 32 MiB、`path` 仅 cache/files 内 ≤512 MiB |
 | `myt.android.share.text` | `{text, title?}` | `{shared, via:"chooser"}` |
 | `myt.android.share.file` | `{name, base64 \| path}` | `{shared, uri, name, mime}`；`path` 只允许应用 cache/files 目录内、≤32 MiB |
 | `myt.android.deeplink.current` | `{}` | `{url}`（最近一次 `myt://`，无则空串） |
 | `myt.android.widget.refresh` | `{}` | `{ok:true}` |
+| `myt.android.media.status` | `{}` | `{ok, probe, frame, analyze, wav16k, ffmpeg:false, backend, targetSampleRate}` |
+| `myt.android.media.probe` | `{base64 \| path \| uri, name?}` | 工作线程执行 `MediaExtractor`/`MediaMetadataRetriever`，返回 `{ok, errorCode?, error?, format, container, mime, durationSecs, sizeBytes, streams[{kind, codec, durationSecs, width, height, sampleRate, channels, bitDepth, bitrateKbps}]}` |
+| `myt.android.media.frame` | `{base64 \| path \| uri, name?, timeSecs, maxWidth?}` | `MediaMetadataRetriever.getFrameAtTime`（优先同步帧，回落最近帧）→ 等比缩放 JPEG(85) base64，返回 `{ok, errorCode?, error?, base64, mime, width, height, timeSecs, bytes}` |
+| `myt.android.media.analyze` | `{base64 \| path \| uri, name?, bucketMs?}` | `MediaCodec` 解码 PCM（16-bit/float、多声道下混）→ 与 Rust 同口径的帧 RMS 分桶，返回 `{ok, format, sampleRate, channels, bucketMs, durationSecs, peaks[], peak, rmsMean, silences[{start,end}]}` |
+| `myt.android.media.wav16k` | `{base64 \| path \| uri, name?, outputPath?}` | `MediaExtractor`+`MediaCodec` 解码 + 流式线性重采样为 16 kHz 单声道 16-bit WAV，返回 `{ok, base64?, outputPath?, sampleRate:16000, channels:1, samples, durationSecs, peak, usedFfmpeg:false}`；≤16 MiB 直接回 base64，更大时回缓存文件路径；`outputPath` 仅允许 cache/files 目录内 |
+| `myt.android.media.*` 降级 | — | 每个入口捕获异常并返回 `{ok:false, errorCode, error}`（`invalid_input`/`input_too_large`/`io_error`/`unsupported_format`/`unsupported_codec`/`invalid_media`/`no_frame`/`decode_failed`/`timeout`），不伪造帧或音频数据 |
+| `myt.android.asr.status` | `{}` | `{ok, backend, version, reason, platform:"android"}`；引擎选择：`vosk`（存在 `org.vosk.Recognizer` 且 `files/vosk/model/{am/final.mdl,conf/model.conf}` 就绪）→ `android-speech-ondevice`（API 31+ 设备端识别）→ `android-speech`（API 33+ 系统识别器 + `EXTRA_PREFER_OFFLINE`）；都不可用时 `ok:false` 且 `reason` 列出缺失项 |
+| `myt.android.asr.start` | `{base64 \| path \| uri, name?, model?, language?, maxSecs?}` | 异步入队；成功 `{ok:true, jobId}`，失败 `{ok:false, errorCode, error}`（`engine_unavailable` / `permission_denied`（系统识别器未授 `RECORD_AUDIO`，先请求 `microphone` 权限）/ `engine_busy` / `invalid_input`）。工作线程先 `HostMedia.prepareWav16k` 解码（按 `maxSecs` 截断），再转写 |
+| `myt.android.asr.poll` | `{jobId}` | `{jobId, state:"running"\|"done"\|"error"\|"cancelled"\|"unknown", phase, pct, atSecs, durationSecs, segments[{t,end,text}], errorCode, error, model, language}` |
+| `myt.android.asr.cancel` | `{jobId}` | `{ok:true, cancelled:boolean}`；Vosk 在分块间响应取消，系统识别器 `cancel()+destroy()` 并唤醒等待 |
+| `myt.android.asr.*` 边界 | — | Vosk 返回逐句词级时间戳；系统 `SpeechRecognizer` 只返回整段文本（无时间戳），返回单个 `[0, durationSecs]` 真实文本分段（时间粗粒度、不伪造）；系统错误码映射为 `network_unavailable`/`no_speech`/`engine_busy`/`permission_denied`/`language_unavailable`/`speech_service_error` 等；当前 APK 未打包 Vosk JNI，默认走系统识别器 |
 
 宿主推给 JS 的事件：
 
 - `myt.android.transport` `{action:"play"|"pause"|"toggle"|"next"|"prev"|"stop"|"seek", positionMs?, at}`：
   来自通知栏按钮、MediaSession 回调（锁屏/蓝牙/媒体键）、小组件（进程不在时先拉起应用再投递）、noisy 暂停。
 - `myt.android.audiofocus` `{state:"becomingNoisy"}`（见下方「音频焦点」）。
+- `myt.android.lifecycle` `{state:"foreground"|"background", at}`：首个 Activity start 或最后一个 Activity stop 时发送。
 - `myt.android.deeplink` `{url}`：`DeepLinkActivity` 收到 `myt://` 后转发。
 
 TS 适配层的降级：非 Android 或 `host.available()` 为假时，`nativeMediaHostActive()` 为假，所有 `sync*`

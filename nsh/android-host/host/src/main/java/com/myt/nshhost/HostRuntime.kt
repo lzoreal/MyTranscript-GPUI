@@ -61,7 +61,21 @@ object HostRuntime {
     private var pendingDeepLink: String? = null
     private val pendingEvents = ArrayList<Pair<String, Any?>>()
     private var pendingPermissionReply: NshHostReply? = null
+    private var pendingPermissionName: String = "notifications"
+    private var startedActivities = 0
+    @Volatile
+    private var foregroundState = false
     private var pendingPickerReply: NshHostReply? = null
+    private var pendingSave: PendingSave? = null
+
+    private class PendingSave(
+        val name: String,
+        val mime: String,
+        val text: String,
+        val base64: String,
+        val sourcePath: String,
+        val reply: NshHostReply,
+    )
 
     private val lifecycle = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -70,6 +84,8 @@ object HostRuntime {
 
         override fun onActivityStarted(activity: Activity) {
             attachActivity(activity)
+            startedActivities += 1
+            if (startedActivities == 1) setForeground(true)
         }
 
         override fun onActivityResumed(activity: Activity) {
@@ -78,7 +94,10 @@ object HostRuntime {
 
         override fun onActivityPaused(activity: Activity) {}
 
-        override fun onActivityStopped(activity: Activity) {}
+        override fun onActivityStopped(activity: Activity) {
+            startedActivities = (startedActivities - 1).coerceAtLeast(0)
+            if (startedActivities == 0) setForeground(false)
+        }
 
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
 
@@ -101,6 +120,36 @@ object HostRuntime {
 
     private fun ensureInit(context: Context?) {
         if (!initialized && context != null) init(context)
+    }
+
+    private fun setForeground(value: Boolean) {
+        if (foregroundState == value) return
+        foregroundState = value
+        send(
+            EVENT_LIFECYCLE,
+            mapOf(
+                "state" to if (value) "foreground" else "background",
+                "at" to System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    private fun lifecycleState(): String = if (foregroundState) "foreground" else "background"
+
+    private fun permissionFor(name: String): Pair<String, String>? = when (name) {
+        "notifications" -> "notifications" to Manifest.permission.POST_NOTIFICATIONS
+        "microphone", "record_audio" -> "microphone" to Manifest.permission.RECORD_AUDIO
+        else -> null
+    }
+
+    private fun permissionStatus(context: Context, name: String): String = when (name) {
+        "notifications" -> notificationPermission(context)
+        "microphone" -> if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            "granted"
+        } else {
+            "prompt"
+        }
+        else -> "unsupported"
     }
 
     private fun store(): HostStore? = store
@@ -211,10 +260,7 @@ object HostRuntime {
         reg(view, "myt.android.permissions.status") { data, reply ->
             val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
             val name = HostJson.string(HostJson.toMap(data), "name", "notifications")
-            val status = when (name) {
-                "notifications" -> notificationPermission(ctx)
-                else -> "unsupported"
-            }
+            val status = permissionStatus(ctx, name)
             reply.resolve(
                 mapOf(
                     "name" to name,
@@ -226,12 +272,15 @@ object HostRuntime {
         reg(view, "myt.android.permissions.request") { data, reply ->
             val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
             val name = HostJson.string(HostJson.toMap(data), "name", "notifications")
-            if (name != "notifications") {
+            val target = permissionFor(name)
+            if (target == null) {
                 reply.reject("unsupported_permission")
                 return@reg
             }
-            if (notificationPermission(ctx) == "granted") {
-                reply.resolve(mapOf("name" to name, "status" to "granted"))
+            val canonicalName = target.first
+            val androidPermission = target.second
+            if (permissionStatus(ctx, canonicalName) == "granted") {
+                reply.resolve(mapOf("name" to canonicalName, "status" to "granted"))
                 return@reg
             }
             if (pendingPermissionReply != null) {
@@ -239,12 +288,16 @@ object HostRuntime {
                 return@reg
             }
             pendingPermissionReply = reply
+            pendingPermissionName = canonicalName
             try {
-                HostPermissionActivity.launch(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                HostPermissionActivity.launch(ctx, androidPermission)
             } catch (error: Throwable) {
                 pendingPermissionReply = null
                 throw error
             }
+        }
+        reg(view, "myt.android.lifecycle.state") { _, reply ->
+            reply.resolve(mapOf("state" to lifecycleState()))
         }
         reg(view, "myt.android.files.pick") { data, reply ->
             val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
@@ -260,10 +313,63 @@ object HostRuntime {
                     context = ctx,
                     mimeTypes = mimeTypes,
                     multiple = HostJson.boolean(map, "multiple"),
-                    maxBytes = HostJson.long(map, "maxBytes", HostPickerActivity.DEFAULT_MAX_BYTES),
+                    maxBytes = HostJson.long(map, "maxBytes", if (HostJson.boolean(map, "cacheFile")) HostPickerActivity.DEFAULT_CACHE_MAX_BYTES else HostPickerActivity.DEFAULT_MAX_BYTES),
+                    cacheFile = HostJson.boolean(map, "cacheFile"),
                 )
             } catch (error: Throwable) {
                 pendingPickerReply = null
+                throw error
+            }
+        }
+        reg(view, "myt.android.files.save") { data, reply ->
+            val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
+            if (pendingSave != null) {
+                reply.reject("save_in_progress")
+                return@reg
+            }
+            val map = HostJson.toMap(data)
+            val rawName = HostJson.string(map, "name", "export.bin")
+            val name = rawName.map { ch -> if (ch == '/' || ch == '\\' || ch.isISOControl()) '_' else ch }
+                .joinToString("").trim().take(120).ifBlank { "export.bin" }
+            val mimeInput = HostJson.string(map, "mime").trim()
+            val mime = if (mimeInput.isNotBlank()) mimeInput else guessMime(name)
+            val text = HostJson.string(map, "text")
+            val base64 = HostJson.string(map, "base64")
+            val path = HostJson.string(map, "path").trim()
+            when {
+                base64.isBlank() && text.isEmpty() && path.isBlank() -> {
+                    reply.reject("no_content")
+                    return@reg
+                }
+                base64.isNotBlank() && base64.length.toLong() > MAX_SAVE_BASE64_BYTES * 4 / 3 + 16 -> {
+                    reply.reject("file_too_large")
+                    return@reg
+                }
+                text.length.toLong() > MAX_SAVE_TEXT_BYTES -> {
+                    reply.reject("file_too_large")
+                    return@reg
+                }
+                path.isNotBlank() -> {
+                    val source = File(path).canonicalFile
+                    val cacheRoot = ctx.cacheDir.canonicalFile
+                    val filesRoot = ctx.filesDir.canonicalFile
+                    val allowed = source.path.startsWith(cacheRoot.path + File.separator) ||
+                        source.path.startsWith(filesRoot.path + File.separator)
+                    if (!allowed || !source.isFile) {
+                        reply.reject("file_not_saveable")
+                        return@reg
+                    }
+                    if (source.length() > MAX_SAVE_COPY_BYTES) {
+                        reply.reject("file_too_large")
+                        return@reg
+                    }
+                }
+            }
+            pendingSave = PendingSave(name, mime, text, base64, path, reply)
+            try {
+                HostSaveActivity.launch(ctx, name, mime)
+            } catch (error: Throwable) {
+                pendingSave = null
                 throw error
             }
         }
@@ -279,6 +385,47 @@ object HostRuntime {
         reg(view, "myt.android.widget.refresh") { _, reply ->
             appContext?.let { PlaybackWidgetProvider.refreshAll(it) }
             reply.resolve(mapOf("ok" to true))
+        }
+        reg(view, "myt.android.media.status") { _, reply ->
+            reply.resolve(HostMedia.status())
+        }
+        regAsync(view, "myt.android.media.probe") { ctx, map -> HostMedia.probe(ctx, map) }
+        regAsync(view, "myt.android.media.frame") { ctx, map -> HostMedia.frame(ctx, map) }
+        regAsync(view, "myt.android.media.analyze") { ctx, map -> HostMedia.analyze(ctx, map) }
+        regAsync(view, "myt.android.media.wav16k") { ctx, map -> HostMedia.wav16k(ctx, map) }
+        regAsync(view, "myt.android.asr.status") { ctx, _ -> HostAsr.status(ctx) }
+        regAsync(view, "myt.android.asr.start") { ctx, map -> HostAsr.start(ctx, map) }
+        reg(view, "myt.android.asr.poll") { data, reply ->
+            val map = HostJson.toMap(data)
+            reply.resolve(HostAsr.poll(HostJson.string(map, "jobId")))
+        }
+        reg(view, "myt.android.asr.cancel") { data, reply ->
+            val jobId = HostJson.string(HostJson.toMap(data), "jobId")
+            reply.resolve(mapOf("ok" to true, "cancelled" to HostAsr.cancel(jobId)))
+        }
+    }
+
+    internal fun postMain(block: () -> Unit) {
+        mainHandler.post(block)
+    }
+
+    /** Runs [work] on a daemon worker thread and resolves the reply on the main thread. */
+    private fun regAsync(view: NshView, name: String, work: (Context, Map<String, Any?>?) -> Map<String, Any?>) {
+        reg(view, name) { data, reply ->
+            val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
+            val map = HostJson.toMap(data)
+            Thread({
+                val result = try {
+                    work(ctx, map)
+                } catch (error: Throwable) {
+                    Log.w(TAG, "host async $name failed", error)
+                    mapOf("ok" to false, "errorCode" to "internal", "error" to (error.message ?: "host_error"))
+                }
+                mainHandler.post {
+                    runCatching { reply.resolve(result) }
+                        .onFailure { Log.w(TAG, "host async $name reply failed", it) }
+                }
+            }, "myt-host-$name").apply { isDaemon = true }.start()
         }
     }
 
@@ -328,13 +475,15 @@ object HostRuntime {
 
     fun completePermission(status: String) {
         val reply = pendingPermissionReply
+        val name = pendingPermissionName
         pendingPermissionReply = null
+        pendingPermissionName = "notifications"
         if (reply == null) return
         val ctx = appContext
         runCatching {
             reply.resolve(
                 mapOf(
-                    "name" to "notifications",
+                    "name" to name,
                     "status" to status,
                     "notificationsEnabled" to (ctx?.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() ?: false),
                 )
@@ -349,6 +498,81 @@ object HostRuntime {
         runCatching {
             if (error != null) reply.reject(error) else reply.resolve(mapOf("files" to files))
         }
+    }
+
+    /** Called by [HostSaveActivity] with the chosen document Uri (null = cancelled/unavailable). */
+    fun completeSave(uri: Uri?) {
+        val pending = pendingSave
+        pendingSave = null
+        if (pending == null) return
+        val ctx = appContext
+        if (uri == null || ctx == null) {
+            runCatching { pending.reply.resolve(mapOf("saved" to false, "cancelled" to true)) }
+            return
+        }
+        Thread({
+            val result = writeSavedContent(ctx, uri, pending)
+            mainHandler.post { runCatching { pending.reply.resolve(result) } }
+        }, "myt-host-save").apply { isDaemon = true }.start()
+    }
+
+    private fun writeSavedContent(context: Context, uri: Uri, pending: PendingSave): Map<String, Any?> {
+        return try {
+            var written = 0L
+            val stream = context.contentResolver.openOutputStream(uri, "w")
+                ?: return mapOf("saved" to false, "cancelled" to false, "errorCode" to "io_error", "error" to "无法打开输出文件")
+            stream.use { out ->
+                when {
+                    pending.sourcePath.isNotBlank() -> {
+                        val source = File(pending.sourcePath)
+                        if (source.length() > MAX_SAVE_COPY_BYTES) throw IllegalArgumentException("文件超过大小上限")
+                        source.inputStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                out.write(buffer, 0, read)
+                                written += read
+                            }
+                        }
+                    }
+                    pending.base64.isNotBlank() -> {
+                        val bytes = Base64.decode(pending.base64, Base64.DEFAULT)
+                        if (bytes.size.toLong() > MAX_SAVE_BASE64_BYTES) throw IllegalArgumentException("内容超过大小上限")
+                        out.write(bytes)
+                        written = bytes.size.toLong()
+                    }
+                    else -> {
+                        val bytes = pending.text.toByteArray(Charsets.UTF_8)
+                        if (bytes.size.toLong() > MAX_SAVE_TEXT_BYTES) throw IllegalArgumentException("内容超过大小上限")
+                        out.write(bytes)
+                        written = bytes.size.toLong()
+                    }
+                }
+                out.flush()
+            }
+            linkedMapOf(
+                "saved" to true,
+                "cancelled" to false,
+                "uri" to uri.toString(),
+                "name" to pending.name,
+                "mime" to pending.mime,
+                "size" to written,
+            )
+        } catch (error: Throwable) {
+            linkedMapOf(
+                "saved" to false,
+                "cancelled" to false,
+                "errorCode" to "io_error",
+                "error" to "写入文件失败：${error.message ?: "未知错误"}",
+            )
+        }
+    }
+
+    private fun guessMime(name: String): String {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        if (extension.isEmpty()) return "application/octet-stream"
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
     }
 
     // ---------- events to the app ----------
@@ -527,6 +751,7 @@ object HostRuntime {
         result["fileProviderAuthority"] = "${ctx?.packageName ?: ""}.hostfiles"
         result["hasTrack"] = session.hasTrack
         result["playbackStatus"] = session.status
+        result["lifecycle"] = lifecycleState()
         result["limitations"] = limitations(publisher)
         return result
     }
@@ -596,10 +821,18 @@ object HostRuntime {
     fun resetForTest() {
         pendingPickerReply = null
         pendingPermissionReply = null
+        pendingPermissionName = "notifications"
+        pendingSave = null
+        startedActivities = 0
+        foregroundState = false
     }
 
     const val EVENT_TRANSPORT = "myt.android.transport"
     const val EVENT_AUDIO_FOCUS = "myt.android.audiofocus"
     const val EVENT_DEEPLINK = "myt.android.deeplink"
+    const val EVENT_LIFECYCLE = "myt.android.lifecycle"
     private const val MAX_SHARE_BYTES = 32L * 1024 * 1024
+    private const val MAX_SAVE_BASE64_BYTES = 64L * 1024 * 1024
+    private const val MAX_SAVE_TEXT_BYTES = 32L * 1024 * 1024
+    private const val MAX_SAVE_COPY_BYTES = 512L * 1024 * 1024
 }

@@ -12,7 +12,13 @@ mt-core = { path = "../../../crates/mt-core" }
 serde_json = "1"
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "flac", "ogg", "vorbis", "isomp4", "wav", "pcm", "adpcm"] }
 
-# 原生 QuickJS 插件运行时只在桌面端编入；Web / Android / iOS 走 quickjs_stub.rs 显式降级。
-# 复用 nsh 宿主自身链接的 quickjs-jit（crate 别名 rquickjs），避免与 nsh-js 的 QuickJS 符号重复。
+# 原生 QuickJS 插件运行时在桌面端与 Android 端编入；Web / iOS 走 quickjs_stub.rs 显式降级。
+# 复用 nsh 宿主自身链接的 quickjs-jit（crate 别名 rquickjs），避免与 nsh-js 的 QuickJS 符号重复：
+# nsh-platform-android 同样依赖 nsh-js（rquickjs/quickjs-jit，且启用 bindgen），Android 打包时两处
+# 共用同一份 QuickJS 静态库与符号，不引入第二套引擎。quickjs-jit 0.15.5 未内置 android 目标的
+# 绑定，Android 端必须启用 `bindgen`（与 nsh-js 一致，需要 libclang + NDK clang 交叉编译环境）。
 [target.'cfg(all(not(target_arch = "wasm32"), any(target_os = "windows", target_os = "macos", target_os = "linux")))'.dependencies]
 rquickjs = { package = "quickjs-jit", version = "=0.15.5", default-features = false, features = ["std", "loader"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+rquickjs = { package = "quickjs-jit", version = "=0.15.5", default-features = false, features = ["std", "loader", "bindgen"] }
