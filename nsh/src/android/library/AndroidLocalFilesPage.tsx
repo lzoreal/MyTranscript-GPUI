@@ -1,6 +1,6 @@
 // Android-first Local files: pick/save files, play/transcribe/import subtitles, delete.
 
-import { View, Picker, signal } from "nsh";
+import { View, Picker, effect, signal } from "nsh";
 import { Input } from "nsh/base";
 import { openScreen, resolvedTheme, showToast } from "../../store";
 import { Txt } from "../../ui";
@@ -27,6 +27,7 @@ const linkBusy = signal(false);
 const pageError = signal<string | null>(null);
 const transcribeId = signal<string | null>(null);
 const transcribeStatus = signal<string | null>(null);
+const confirmRemoveId = signal<string | null>(null);
 let cancelTranscribe = false;
 
 const MAX_LOCAL_BYTES = 64 * 1024 * 1024;
@@ -215,49 +216,79 @@ function LocalFileRow(props: { rec: LocalFileRecord }) {
           ? "可导入转写"
           : "未转写";
     const initials = rec.name.trim().slice(0, 2).toUpperCase() || "AU";
+    const confirming = confirmRemoveId() === rec.id;
     return (
-      <View testID={`localfile-row-${rec.id}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 }}>
-        <View
-          role="button"
-          accessibilityLabel={`打开 ${rec.name}`}
-          testID={`localfile-open-${rec.id}`}
-          onPress={() => void openLocalFile(rec)}
-          style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1 }}
-        >
-          <View style={{ width: 48, height: 48, borderRadius: 13, backgroundColor: rec.transcribed ? p.accent : p.panel2, alignItems: "center", justifyContent: "center" }}>
-            <Txt size={14} weight={700} color={rec.transcribed ? p.on_accent : p.soft}>
-              {initials}
-            </Txt>
+      <View testID={`localfile-row-${rec.id}`} style={{ paddingVertical: 10, gap: 8 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View
+            role="button"
+            accessibilityLabel={`打开 ${rec.name}`}
+            testID={`localfile-open-${rec.id}`}
+            onPress={() => void openLocalFile(rec)}
+            style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1 }}
+          >
+            <View style={{ width: 48, height: 48, borderRadius: 13, backgroundColor: rec.transcribed ? p.accent : p.panel2, alignItems: "center", justifyContent: "center" }}>
+              <Txt size={14} weight={700} color={rec.transcribed ? p.on_accent : p.soft}>
+                {initials}
+              </Txt>
+            </View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Txt size={14.5} weight={600} numberOfLines={2}>
+                {rec.name}
+              </Txt>
+              <Txt size={12} tone={active || rec.transcribed ? "accent" : "dim"} numberOfLines={1}>
+                {`${formatBytes(rec.size)} · ${kindLabel(rec)} · ${status}`}
+              </Txt>
+            </View>
           </View>
-          <View style={{ flex: 1, gap: 3 }}>
-            <Txt size={14.5} weight={600} numberOfLines={2}>
-              {rec.name}
-            </Txt>
-            <Txt size={12} tone={active || rec.transcribed ? "accent" : "dim"} numberOfLines={1}>
-              {`${formatBytes(rec.size)} · ${kindLabel(rec)} · ${status}`}
-            </Txt>
-          </View>
+          {rec.kind === "audio" || rec.kind === "video" ? (
+            <ActionPill
+              label={active ? "取消" : "转写"}
+              small
+              testID={`localfile-transcribe-${rec.id}`}
+              onPress={() => {
+                if (active) {
+                  cancelTranscribe = true;
+                  transcribeStatus.set("正在取消…");
+                } else void transcribeLocal(rec);
+              }}
+            />
+          ) : null}
+          {confirming ? null : (
+            <IconAction
+              icon="close"
+              label={`移除本地文件 ${rec.name}`}
+              testID={`localfile-remove-${rec.id}`}
+              onPress={() => confirmRemoveId.set(rec.id)}
+            />
+          )}
         </View>
-        {rec.kind === "audio" || rec.kind === "video" ? (
-          <ActionPill
-            label={active ? "取消" : "转写"}
-            small
-            testID={`localfile-transcribe-${rec.id}`}
-            onPress={() => {
-              if (active) {
-                cancelTranscribe = true;
-                transcribeStatus.set("正在取消…");
-              } else void transcribeLocal(rec);
-            }}
-          />
+        {confirming ? (
+          <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 8 }}>
+            <ActionPill label="取消" small testID={`localfile-remove-cancel-${rec.id}`} onPress={() => confirmRemoveId.set(null)} />
+            <ActionPill
+              label="确认移除"
+              small
+              primary
+              testID={`localfile-remove-confirm-${rec.id}`}
+              onPress={() => {
+                removeLocalFile(rec.id);
+                confirmRemoveId.set(null);
+              }}
+            />
+          </View>
         ) : null}
-        <IconAction icon="close" label={`移除本地文件 ${rec.name}`} testID={`localfile-remove-${rec.id}`} onPress={() => removeLocalFile(rec.id)} />
       </View>
     );
   };
 }
 
 export function AndroidLocalFilesPage() {
+  effect(() => {
+    queueMicrotask(() => {
+      confirmRemoveId.set(null);
+    });
+  });
   return () => {
     const r = resolvedTheme();
     const p = r.palette;

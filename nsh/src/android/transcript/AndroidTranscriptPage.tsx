@@ -9,11 +9,10 @@ import { clockLabel } from "../../transcript/document";
 import { displayName } from "../../transcript/speaker";
 import { Study, STATUS_KNOWN, STATUS_LEARNING } from "../../study/srs";
 import { commitStudy, currentEpisodeId, speakerNames, studyStore, transcriptDoc, transcriptMeta } from "../../ai/state";
-import { ActionChip, EmptyHint, Glyph, GlyphButton } from "./AndroidUi";
+import { ActionChip, EmptyHint, Glyph, GlyphButton, InlineError } from "./AndroidUi";
 import {
   TR_TABS,
   bookmarksFor,
-  bootstrapAndroidTranscript,
   closeTrSheet,
   intensiveOpen,
   isBookmarked,
@@ -29,6 +28,8 @@ import {
   trSheet,
   type TrTab,
 } from "./transcriptState";
+import { importSubtitleFromClipboard, pickAndImportSubtitle, transferError } from "./transcriptTransfer";
+import { openAsrPanel } from "./TranscriptPanels";
 import { activeCueIndex, pauseOrResume, repeatLoop, seekToTranscriptTime, stopRepeat, tickRepeatLoop, toggleRepeatAt } from "./transcriptPlayback";
 import { TranscriptRow } from "./TranscriptRow";
 import { WordSheet } from "./WordSheet";
@@ -62,7 +63,6 @@ export function AndroidTranscriptPage() {
   let lastAutoEp = "";
 
   effect(() => {
-    void bootstrapAndroidTranscript();
     queueMicrotask(() => {
       closeTrSheet();
       trFocus.set(false);
@@ -303,6 +303,29 @@ export function AndroidTranscriptPage() {
       </View>
     );
 
+    const renderEmptyText = () => (
+      <View testID="tr-empty" style={{ alignItems: "center", paddingHorizontal: 24, paddingTop: 48, gap: 16 }}>
+        <Txt size={16} weight={600} tone="soft" align="center">
+          还没有文字稿
+        </Txt>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
+          <ActionChip
+            testID="tr-empty-import-file"
+            label="导入字幕文件"
+            tone="accent"
+            onPress={() => void pickAndImportSubtitle()}
+          />
+          <ActionChip
+            testID="tr-empty-import-clipboard"
+            label="从剪贴板导入"
+            onPress={() => void importSubtitleFromClipboard()}
+          />
+          <ActionChip testID="tr-empty-asr" label="离线转写" onPress={openAsrPanel} />
+        </View>
+        <InlineError text={transferError()} testID="tr-empty-error" />
+      </View>
+    );
+
     const renderTextTab = () => (
       <>
         {trSearchOpen() ? renderSearchBar() : null}
@@ -316,7 +339,7 @@ export function AndroidTranscriptPage() {
         <RepeatStatusRow />
         <Scroll testID="tr-lines-scroll" style={{ flex: 1 }} contentStyle={{ paddingTop: 4, paddingBottom: 22 }}>
           {doc.cues.length === 0 ? (
-            <EmptyHint text="还没有文字稿" testID="tr-empty" />
+            renderEmptyText()
           ) : (
             <View style={{ opacity: blind ? 0.16 : 1 }}>
               {doc.cues.map((cue, i) => {
