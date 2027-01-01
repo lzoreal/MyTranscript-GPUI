@@ -1,10 +1,10 @@
-// Outline glyphs the shared ui icon set does not carry (person, music note).
+// Outline glyphs the shared ui icon set does not carry (person, music note, reorder chevrons).
 // Same stroke language as src/ui.tsx icons: 24-unit grid, round caps and joins.
 
 import { Canvas } from "nsh";
 import { resolvedTheme } from "../../store";
 
-export type AndroidGlyphName = "person" | "music";
+export type AndroidGlyphName = "person" | "music" | "up" | "down";
 
 export interface AndroidGlyphProps {
   name: AndroidGlyphName;
@@ -47,6 +47,20 @@ function drawGlyph(cx: any, size: number, name: AndroidGlyphName, color: string,
       cx.beginPath();
       cx.arc(16.1, 15.6, 2.2, 0, Math.PI * 2);
       cx.fill();
+      break;
+    case "up":
+      cx.beginPath();
+      cx.moveTo(7.2, 14.2);
+      cx.lineTo(12, 9.4);
+      cx.lineTo(16.8, 14.2);
+      cx.stroke();
+      break;
+    case "down":
+      cx.beginPath();
+      cx.moveTo(7.2, 9.8);
+      cx.lineTo(12, 14.6);
+      cx.lineTo(16.8, 9.8);
+      cx.stroke();
       break;
     default:
       break;

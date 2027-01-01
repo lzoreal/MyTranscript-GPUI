@@ -6,6 +6,7 @@ import { pluginDisplayStatus } from "../../plugins/manager";
 import { plugins } from "../../plugins/registry";
 import { listeningLog } from "../../study/listening_store";
 import { ensureLibraryBoot, episodeFavorites, historyTimeline } from "../library/state";
+import { openDockConfig } from "../shell/dockStore";
 import { computeListeningStats } from "./stats";
 import { formatMinutes, NavRow, SectionTitle } from "./parts";
 import { Icon, Txt, pressMotion } from "../../ui";
@@ -116,6 +117,7 @@ export function AndroidMePage() {
             <NavRow icon="theme" label="主题与样式" value={theme ? theme.name : undefined} testID="android-me-themes" onPress={() => openScreen("android-theme-editor")} />
             <NavRow icon="plugin" label="插件管理" value={`${enabledCount} / ${list.length} 启用`} testID="android-me-plugins" onPress={() => openScreen("android-plugin-management")} />
             <NavRow icon="disc" label="音源" value={audioSourceCount > 0 ? `${audioSourceCount} 个来源` : "由插件提供"} testID="android-me-audio-sources" onPress={() => openScreen("android-audio-sources")} />
+            <NavRow icon="home" label="底栏自定义" testID="android-me-dock-config" onPress={openDockConfig} />
           </View>
         </View>
       </Scroll>
