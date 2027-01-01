@@ -1,31 +1,29 @@
 //! 原生 QuickJS 插件运行时（nshm 入口）。
 //!
-//! 桌面端（Windows / macOS / Linux）与 Android 端编入真实的 QuickJS 引擎（`rquickjs`），
-//! 每个已激活插件持有独立的 `Runtime` / `Context`；Web、iOS 等未编入引擎的平台走明确降级实现，
+//! 桌面端（Windows / macOS / Linux）、Android、iOS 与 Web（wasm32）编入真实的 QuickJS 引擎（`rquickjs`），
+//! 每个已激活插件持有独立的 `Runtime` / `Context`；其余未编入引擎的平台走明确降级实现，
 //! 所有调用返回「原生 QuickJS 运行时不可用」，TS 侧据此回退到「需 QuickJS 运行时」状态。
 
 use nsh_core::prelude::*;
 
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    any(
-        target_os = "windows",
-        target_os = "macos",
-        target_os = "linux",
-        target_os = "android"
-    )
+#[cfg(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android",
+    target_os = "ios",
+    all(target_arch = "wasm32", target_os = "unknown")
 ))]
 #[path = "quickjs_engine.rs"]
 mod engine;
 
-#[cfg(not(all(
-    not(target_arch = "wasm32"),
-    any(
-        target_os = "windows",
-        target_os = "macos",
-        target_os = "linux",
-        target_os = "android"
-    )
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android",
+    target_os = "ios",
+    all(target_arch = "wasm32", target_os = "unknown")
 )))]
 #[path = "quickjs_stub.rs"]
 mod engine;
@@ -36,7 +34,7 @@ pub struct QuickJs;
 
 #[module]
 impl QuickJs {
-    /// 当前平台是否编入原生 QuickJS 引擎（Web/iOS 返回 false）。
+    /// 当前平台是否编入原生 QuickJS 引擎（未编入引擎的目标返回 false）。
     pub fn available() -> bool {
         engine::available()
     }

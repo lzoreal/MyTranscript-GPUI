@@ -36,7 +36,8 @@
   },
   "ios": {
     "infoPlist": {
-      "UIBackgroundModes": ["audio"]
+      "UIBackgroundModes": ["audio"],
+      "NSMicrophoneUsageDescription": "用于录制语音并转写为文字"
     }
   }
 }

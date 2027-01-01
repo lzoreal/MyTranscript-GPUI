@@ -37,19 +37,19 @@ export function floatingCaptionWindowOptions(): WindowOptions {
     defaultPosition: "center",
     frame: "none",
     transparent: true,
-    pointerEvents: "none",
+    pointerEvents: "auto",
     level: "aboveDock",
     taskbar: false,
     focusable: false,
     activate: false,
     resizable: false,
-    movable: false,
+    movable: true,
     minimizable: false,
     maximizable: false,
     closable: false,
     closeOnBlur: false,
     closeOnEscape: false,
-    restoreBounds: false,
+    restoreBounds: true,
   };
 }
 
@@ -63,6 +63,7 @@ function FloatingCaptionsView() {
     return (
       <View
         testID="floating-captions"
+        desktop={{ windowDrag: true }}
         style={{
           flex: 1,
           borderRadius: 20,
