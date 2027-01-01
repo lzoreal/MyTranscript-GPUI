@@ -1,11 +1,120 @@
-import { View } from "nsh";
-import { Txt } from "../../ui";
+// Android「我的」页：头像与版本、真实收听摘要、内容/学习/管理入口。
+import { Scroll, View } from "nsh";
+import { activeThemeId, appVersionLabel, favorites, findTheme, history, openScreen, resolvedTheme } from "../../store";
+import { excerptStore, studyStore } from "../../ai/state";
+import { pluginDisplayStatus } from "../../plugins/manager";
+import { plugins } from "../../plugins/registry";
+import { listeningLog } from "../../study/listening_store";
+import { computeListeningStats } from "./stats";
+import { formatMinutes, NavRow, SectionTitle } from "./parts";
+import { Icon, Txt, pressMotion } from "../../ui";
 
-// Android-first parity placeholder. Owner stream replaces this page implementation.
+function ProfileHeader() {
+  return () => {
+    const r = resolvedTheme();
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingTop: 18 }}>
+        <View
+          style={{
+            width: 56,
+            height: 56,
+            borderRadius: 16,
+            backgroundColor: "#1E3E59",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 5,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 5 }}>
+            <View style={{ width: 6, height: 17, borderRadius: 3, backgroundColor: "#FFFFFF" }} />
+            <View style={{ width: 6, height: 12, borderRadius: 3, backgroundColor: "#FFFFFF" }} />
+            <View style={{ width: 6, height: 21, borderRadius: 3, backgroundColor: "#FFFFFF" }} />
+          </View>
+          <View style={{ width: 27, height: 5, borderRadius: 3, backgroundColor: "#7FE5C6" }} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Txt font="title" size={20} weight={700}>MyTranscript</Txt>
+          <Txt size={13} tone="muted" testID="android-me-version">{appVersionLabel()}</Txt>
+        </View>
+      </View>
+    );
+  };
+}
+
+function ListeningSummary() {
+  return () => {
+    const r = resolvedTheme();
+    const p = r.palette;
+    const stats = computeListeningStats(listeningLog());
+    const hasData = stats.totalSeconds >= 1;
+    return (
+      <View
+        role="button"
+        accessibilityLabel="收听统计"
+        testID="android-me-stats"
+        onPress={() => openScreen("android-stats")}
+        style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, ...pressMotion(r) } as any}
+        activeStyle={{ opacity: 0.65 } as any}
+      >
+        <View style={{ flex: 1, gap: 4 }}>
+          {hasData ? (
+            <>
+              <Txt font="title" size={24} weight={700} testID="android-me-total">
+                累计 {formatMinutes(stats.totalSeconds)}
+              </Txt>
+              <Txt size={13} tone="muted" testID="android-me-summary">
+                本月 {formatMinutes(stats.currentMonthSeconds)} · 连续 {stats.streakDays} 天 · 听过 {stats.listenedEpisodes} 集
+              </Txt>
+            </>
+          ) : (
+            <>
+              <Txt size={17} weight={600} tone="soft">还没有收听记录</Txt>
+              <Txt size={12.5} tone="muted">开始播放后自动统计</Txt>
+            </>
+          )}
+        </View>
+        <Icon name="chevron-right" size={17} color={p.dim} />
+      </View>
+    );
+  };
+}
+
 export function AndroidMePage() {
-  return (
-    <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-      <Txt>Android Me 页面迁移中</Txt>
-    </View>
-  );
+  return () => {
+    const theme = findTheme(activeThemeId());
+    const list = plugins();
+    const enabledCount = list.filter((pl) => pluginDisplayStatus(pl) === "running").length;
+    const audioSourceCount = list.filter((pl) => Boolean(pl.manifest.audioSource) || pl.manifest.provides.includes("media.home")).length;
+    const study = studyStore();
+    const excerpts = excerptStore();
+
+    return (
+      <Scroll style={{ flex: 1 }} contentStyle={{ alignItems: "stretch" }}>
+        <View style={{ width: "100%", alignSelf: "center", paddingHorizontal: 18, paddingBottom: 160, gap: 22 }}>
+          <ProfileHeader />
+          <ListeningSummary />
+
+          <View style={{ gap: 2 }}>
+            <SectionTitle label="内容" />
+            <NavRow icon="heart" label="收藏" value={`${favorites().length} 个`} testID="android-me-favorites" onPress={() => openScreen("android-favorites")} />
+            <NavRow icon="queue" label="历史" value={`${history().length} 条`} testID="android-me-history" onPress={() => openScreen("android-history")} />
+            <NavRow icon="download" label="下载" testID="android-me-downloads" onPress={() => openScreen("android-downloads")} />
+            <NavRow icon="library" label="笔记" testID="android-me-notes" onPress={() => openScreen("android-notes")} />
+            <NavRow icon="disc" label="本地文件" testID="android-me-localfiles" onPress={() => openScreen("android-localfiles")} />
+            <NavRow icon="theme" label="学习与摘录" value={`${study.vocab.length} 词 · ${excerpts.items.length} 摘录`} testID="android-me-study" onPress={() => openScreen("study")} />
+            <NavRow icon="settings" label="转写与字幕" testID="android-me-transcript" onPress={() => openScreen("transcript")} />
+            <NavRow icon="info" label="年度回顾" testID="android-me-year-end" onPress={() => openScreen("year-end")} />
+          </View>
+
+          <View style={{ gap: 2 }}>
+            <SectionTitle label="管理" />
+            <NavRow icon="settings" label="设置" testID="android-me-settings" onPress={() => openScreen("android-settings")} />
+            <NavRow icon="theme" label="主题与样式" value={theme ? theme.name : undefined} testID="android-me-themes" onPress={() => openScreen("android-theme-editor")} />
+            <NavRow icon="plugin" label="插件管理" value={`${enabledCount} / ${list.length} 启用`} testID="android-me-plugins" onPress={() => openScreen("android-plugin-management")} />
+            <NavRow icon="disc" label="音源" value={audioSourceCount > 0 ? `${audioSourceCount} 个来源` : "由插件提供"} testID="android-me-audio-sources" onPress={() => openScreen("android-audio-sources")} />
+          </View>
+        </View>
+      </Scroll>
+    );
+  };
 }
