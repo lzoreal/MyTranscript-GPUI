@@ -3,10 +3,11 @@
 // Every action commits to the persisted home layout immediately and the home page re-renders.
 
 import { Canvas, Scroll, View, safeArea, signal, windowSize } from "nsh";
-import { resolvedTheme } from "../../store";
+import { resolvedTheme, screen, track } from "../../store";
 import { Icon, Txt, pressMotion } from "../../ui";
 import { alpha, luminance } from "../../theme/color";
 import type { IconName } from "../../ui";
+import { chromeState, chromeTopOffset } from "../shell/navigation";
 import { musicAvailability } from "./adapters";
 import {
   HOME_CATEGORIES,
@@ -35,6 +36,17 @@ export const homeModulesSheetOpen = signal(false);
 export const homeModulesSheetView = signal<"layout" | "gallery">("layout");
 export const homeGalleryCategory = signal<HomeModuleCategory | "all">("all");
 const dragOverKey = signal<HomeModuleKey | null>(null);
+
+/** Bottom padding that keeps the sheet footer above the floating dock / mini player. */
+function sheetBottomPad(): number {
+  const insets = safeArea();
+  const chrome = chromeState(screen(), track() !== null);
+  return Math.max(insets.bottom, 10) + 8 + chromeTopOffset(chrome);
+}
+
+function sheetMaxHeight(): number {
+  return Math.max(340, Math.round(windowSize().height * 0.84));
+}
 
 export function openHomeModulesSheet(): void {
   homeModulesSheetView.set("layout");
@@ -75,6 +87,12 @@ const MODULE_ICONS: Record<HomeModuleKey, IconName> = {
   Vocab: "library",
   Music: "disc",
   Radio: "radio",
+  Heatmap: "queue",
+  Milestone: "info",
+  Categories: "library",
+  Achievements: "check",
+  YearMonths: "queue",
+  RandomPick: "shuffle",
 };
 
 function GridGlyph() {
@@ -398,7 +416,6 @@ function LayoutView() {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const ws = windowSize();
     const layout = homeLayoutState();
     const hidden = parseHidden(layout.hidden);
     const blocked = blockedModules();
@@ -408,7 +425,7 @@ function LayoutView() {
     const enabled = enabledCount(layout, blocked);
     const total = HOME_MODULES.length;
     const changed = !isDefaultLayout(layout);
-    const listMaxH = Math.max(220, Math.round(ws.height * 0.52));
+    const listMaxH = Math.max(160, sheetMaxHeight() - 140 - sheetBottomPad());
     return (
       <>
         <SheetHeader title="调整布局" showReset={changed} testID="android-home-modules-title" />
@@ -586,6 +603,83 @@ function VariantPreview(props: { module: HomeModuleKey; variant: string }) {
         );
       case "Vocab":
         return col([ink(0.34, 12, 46, 4), ink(0.22, 5, "86%"), ink(0.12, 4, 60)]);
+      case "Heatmap": {
+        const levels = [0.2, 0.15, 0.55, 0.15, 0.35, 0.15, 0.15, 0.86, 0.4, 0.15, 0.6, 0.28, 0.15, 0.3, 1, 0.5, 0.2, 0.15, 0.45, 0.7, 0.15, 0.25, 0.15, 0.15];
+        return (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 3 }}>
+            {levels.map((o) => (
+              <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: p.accent, opacity: o }} />
+            ))}
+          </View>
+        );
+      }
+      case "Milestone":
+        return col([
+          row([ink(0.36, 18, 34, 4), ink(0.18, 6, 18, 3)], { alignItems: "flex-end", gap: 4 }),
+          ink(0.14, 4, 46),
+          row(
+            [0, 1, 2].map(() =>
+              col([ink(0.32, 9, 18, 3), ink(0.12, 3, 16)], { flex: 1 }),
+            ),
+            { gap: 8, marginTop: 2 } as any,
+          ),
+        ]);
+      case "Categories":
+        return col([
+          row([ink(0.3, 5, 48), ink(0.14, 4, 22)], { justifyContent: "space-between" } as any),
+          accent(0.85, 4, "100%", 2),
+          row([ink(0.24, 5, 36), ink(0.14, 4, 20)], { justifyContent: "space-between" } as any),
+          accent(0.4, 4, "64%", 2),
+          row([ink(0.2, 5, 30), ink(0.14, 4, 18)], { justifyContent: "space-between" } as any),
+          accent(0.22, 4, "42%", 2),
+        ]);
+      case "Achievements":
+        return col([
+          ink(0.16, 4, 58),
+          row(
+            [0, 1, 2].map((i) =>
+              col(
+                [
+                  <View
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: 12,
+                      backgroundColor: i === 0 ? p.accent : p.ink,
+                      opacity: i === 0 ? 0.32 : 0.12,
+                    }}
+                  />,
+                  ink(0.16, 4, 18),
+                ],
+                { flex: 1, alignItems: "center" } as any,
+              ),
+            ),
+            { gap: 6, marginTop: 2 } as any,
+          ),
+        ]);
+      case "YearMonths": {
+        const bars = [6, 10, 16, 8, 22, 14, 26, 12, 18, 9, 20, 14];
+        return row(
+          bars.map((h, i) => (
+            <View
+              style={{
+                width: 5,
+                height: h,
+                borderRadius: 3,
+                backgroundColor: i === 10 ? p.accent : p.ink,
+                opacity: i === 10 ? 0.9 : 0.22,
+              }}
+            />
+          )),
+          { alignItems: "flex-end", gap: 3 },
+        );
+      }
+      case "RandomPick":
+        return row([
+          cover(30),
+          col([ink(0.3, 5, 54), ink(0.14, 4, 38)], { flex: 1 }),
+          <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: p.accent, opacity: 0.9 }} />,
+        ]);
       default:
         return col([ink(0.28, 5, "82%"), ink(0.16, 4, "58%")]);
     }
@@ -672,12 +766,11 @@ function GalleryView() {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const ws = windowSize();
     const category = homeGalleryCategory();
     const cells = HOME_MODULES.filter((m) => !isFixedModule(m.key))
       .filter((m) => category === "all" || m.category === category)
       .flatMap((m) => allVariants(m.key).map((v) => ({ module: m.key, variant: v.key })));
-    const gridMaxH = Math.max(260, Math.round(ws.height * 0.58));
+    const gridMaxH = Math.max(180, sheetMaxHeight() - 140 - sheetBottomPad());
     const tabs: Array<{ key: HomeModuleCategory | "all"; label: string }> = [
       { key: "all", label: "全部" },
       ...HOME_CATEGORIES,
@@ -740,9 +833,8 @@ export function HomeModulesSheet() {
     const r = resolvedTheme();
     const p = r.palette;
     const insets = safeArea();
-    const ws = windowSize();
     const dark = luminance(p.bg) < 0.5;
-    const maxH = Math.max(340, Math.round(ws.height * 0.84));
+    const maxH = sheetMaxHeight();
     const view = homeModulesSheetView();
     return (
       <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 40 } as any}>
@@ -764,7 +856,7 @@ export function HomeModulesSheet() {
               borderTopLeftRadius: 26,
               borderTopRightRadius: 26,
               paddingTop: 6,
-              paddingBottom: Math.max(insets.bottom, 10) + 8,
+              paddingBottom: Math.max(insets.bottom, 10) + 8 + chromeTopOffset(chromeState(screen(), track() !== null)),
             } as any
           }
         >

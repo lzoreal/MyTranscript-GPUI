@@ -355,10 +355,10 @@ test("download prefs and degradation paths surface clear errors", () => {
   // In the test runtime navigator.connection is absent → network type is unknown.
   toast.set(null);
   startDownload(withUrl);
-  expect(toast()).toBe("无法确认当前为 Wi-Fi，已取消下载");
+  expect(toast()).toBe("无法确认当前网络，已取消下载");
   const rec = downloadFor("s-dl", "with-url");
   expect(rec?.status).toBe("error");
-  expect(rec?.error).toBe("无法确认当前为 Wi-Fi");
+  expect(rec?.error).toBe("无法确认当前网络");
   expect(rec?.received).toBe(0);
 
   // retryDownload honours the same Wi-Fi guard without starting a fetch.

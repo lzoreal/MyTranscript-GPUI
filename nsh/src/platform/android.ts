@@ -18,6 +18,17 @@ export interface AndroidLifecycleEvent {
   at?: number;
 }
 export type AndroidPlaybackStatus = "idle" | "loading" | "playing" | "paused" | "ended" | "error";
+export type AndroidNetworkKind = "wifi" | "cellular" | "other" | "unknown";
+export interface AndroidNetworkStatus {
+  kind: AndroidNetworkKind;
+  /** True when the active network may bill by traffic (NET_CAPABILITY_NOT_METERED is absent). */
+  metered: boolean;
+  /** NET_CAPABILITY_VALIDATED: the network is known to reach the internet. */
+  validated: boolean;
+  vpn: boolean;
+  /** Host-side diagnostic (permission_missing, no_active_network, ...); omitted when empty. */
+  reason?: string;
+}
 export type AndroidTransportAction = "play" | "pause" | "toggle" | "next" | "prev" | "stop" | "seek";
 export type AndroidTabId = "home" | "radio" | "library" | "me";
 export type AndroidScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about";
@@ -200,6 +211,60 @@ export function probeHost(): Promise<AndroidHostStatus | null> {
 /** System info: notification permission, HyperOS focus protocol, insets, navigation mode, limits. */
 export async function getSystemInfo(): Promise<AndroidHostStatus | null> {
   return callAndroidHost<AndroidHostStatus>("myt.android.system.info", {}, 3000);
+}
+
+// ---------- network ----------
+
+const UNKNOWN_NETWORK: AndroidNetworkStatus = { kind: "unknown", metered: false, validated: false, vpn: false };
+
+/**
+ * Normalizes the native `myt.android.network.status` payload to the four network kinds. Ethernet
+ * is folded into `wifi` (both are typically unmetered local links); anything missing, malformed or
+ * unrecognized becomes `unknown`.
+ */
+export function normalizeNetworkStatus(raw: unknown): AndroidNetworkStatus {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...UNKNOWN_NETWORK };
+  const obj = raw as Record<string, unknown>;
+  const value = typeof obj.kind === "string" ? obj.kind.trim().toLowerCase() : "";
+  let kind: AndroidNetworkKind;
+  switch (value) {
+    case "wifi":
+    case "ethernet":
+      kind = "wifi";
+      break;
+    case "cellular":
+    case "mobile":
+      kind = "cellular";
+      break;
+    case "other":
+      kind = "other";
+      break;
+    default:
+      kind = "unknown";
+  }
+  const out: AndroidNetworkStatus = {
+    kind,
+    metered: obj.metered === true,
+    validated: obj.validated === true,
+    vpn: obj.vpn === true,
+  };
+  if (typeof obj.reason === "string" && obj.reason.trim().length > 0) out.reason = obj.reason.trim().slice(0, 64);
+  return out;
+}
+
+/**
+ * Current default network from the native host. Off Android, without the host, when the host
+ * rejects the call (e.g. ACCESS_NETWORK_STATE missing) or on timeout, resolves `unknown`
+ * without throwing.
+ */
+export async function networkStatus(): Promise<AndroidNetworkStatus> {
+  if (!hostAvailable()) return { ...UNKNOWN_NETWORK };
+  try {
+    const res = await callAndroidHost<Record<string, unknown>>("myt.android.network.status", {}, 2500);
+    return normalizeNetworkStatus(res);
+  } catch {
+    return { ...UNKNOWN_NETWORK };
+  }
 }
 
 // ---------- playback session ----------

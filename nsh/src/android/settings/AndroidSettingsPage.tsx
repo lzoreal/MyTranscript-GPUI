@@ -21,7 +21,7 @@ import {
 } from "../../store";
 import type { Appearance } from "../../store";
 import { KEYS } from "../../study/store";
-import { excerptStore, settings, studyStore } from "../../ai/state";
+import { excerptStore, bootstrapAiState, settings, studyStore } from "../../ai/state";
 import { adPlayerSettings, updateAdPlayerSettings } from "../../ai/adplayer_state";
 import { adLevelLabel } from "../../ai/adplayer";
 import { PROVIDERS } from "../../ai/llm";
@@ -35,6 +35,10 @@ import { ConfirmDialog, formatMinutes, InfoRow, NavRow, PillButton, SectionTitle
 import { computeListeningStats } from "./stats";
 import { SystemSection } from "./systemSection";
 import { invalidateSystemStatus, refreshSystemStatus } from "./systemState";
+import { ensureLibraryBoot } from "../library/state";
+import { bootstrapAndroidTranscript } from "../transcript/transcriptState";
+import { backupOverview } from "./backupRuntime";
+import { backupBusy, backupNotice, clearBackupNotice, runBackupExport, runBackupImport } from "./backupActions";
 
 type PendingConfirm = "listening" | "appearance";
 
@@ -229,10 +233,22 @@ function DataSection() {
     const excerpts = excerptStore();
     const list = plugins();
     const enabledPlugins = list.filter((pl) => pluginDisplayStatus(pl) === "running").length;
+    const overview = backupOverview();
+    const busy = backupBusy();
+    const notice = backupNotice();
+    const noticeTone = notice?.kind === "error" ? "danger" : notice?.kind === "success" ? "accent" : "muted";
     return (
-      <View style={{ gap: 6 }}>
-        <SectionTitle label="数据与存储" />
+      <View testID="android-settings-backup-section" style={{ gap: 6 }}>
+        <SectionTitle label="数据与备份" />
         <View style={{ gap: 0 }}>
+          <InfoRow label="播客订阅" value={`${overview.subscriptions} 个`} testID="android-settings-backup-subscriptions" />
+          <InfoRow label="关注 / 收藏" value={`${overview.following} / ${overview.favorites}`} testID="android-settings-backup-favorites" />
+          <InfoRow label="历史" value={`${overview.history} 条`} testID="android-settings-backup-history" />
+          <InfoRow
+            label="单集收藏 / 书签"
+            value={`${overview.episodeFavorites} / ${overview.libraryBookmarks + overview.readingBookmarks}`}
+            testID="android-settings-backup-bookmarks"
+          />
           <InfoRow label="收听记录" value={`${log.entries.length} 条 · ${formatMinutes(stats.totalSeconds)}`} testID="android-settings-data-listening" />
           <InfoRow label="生词" value={`${study.vocab.length} 个`} />
           <InfoRow label="摘录" value={`${excerpts.items.length} 条`} />
@@ -241,6 +257,23 @@ function DataSection() {
         </View>
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", paddingTop: 4 }}>
           <PillButton
+            label={busy === "export" ? "导出中…" : "导出备份"}
+            primary
+            disabled={busy !== "idle"}
+            testID="android-settings-backup-export"
+            onPress={() => {
+              void runBackupExport();
+            }}
+          />
+          <PillButton
+            label={busy === "import" ? "导入中…" : "导入备份"}
+            disabled={busy !== "idle"}
+            testID="android-settings-backup-import"
+            onPress={() => {
+              void runBackupImport();
+            }}
+          />
+          <PillButton
             label="清空收听记录"
             danger
             disabled={log.entries.length === 0 && log.finished.length === 0}
@@ -248,6 +281,11 @@ function DataSection() {
             onPress={() => pendingConfirm.set("listening")}
           />
         </View>
+        {notice ? (
+          <Txt size={12} tone={noticeTone} testID="android-settings-backup-notice">
+            {notice.text}
+          </Txt>
+        ) : null}
       </View>
     );
   };
@@ -268,6 +306,10 @@ function AboutSection() {
 export function AndroidSettingsPage() {
   effect(() => {
     queueMicrotask(() => {
+      clearBackupNotice();
+      void ensureLibraryBoot();
+      void bootstrapAndroidTranscript();
+      void bootstrapAiState();
       void refreshSystemStatus();
     });
     return () => {
@@ -293,7 +335,7 @@ export function AndroidSettingsPage() {
     return (
       <View style={{ flex: 1, backgroundColor: p.bg, position: "relative" }}>
         <ScreenHeader title="设置" onBack={goBack} />
-        <Scroll style={{ flex: 1 }} contentStyle={{ alignItems: "stretch" }}>
+        <Scroll testID="android-settings-scroll" style={{ flex: 1 }} contentStyle={{ alignItems: "stretch" }}>
           <View style={{ width: "100%", alignSelf: "center", paddingHorizontal: 18, paddingTop: 2, paddingBottom: 150, gap: 26 }}>
             <AppearanceSection />
             <PlaybackSection />

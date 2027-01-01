@@ -18,7 +18,13 @@ export type HomeModuleKey =
   | "Stats"
   | "Vocab"
   | "Music"
-  | "Radio";
+  | "Radio"
+  | "Heatmap"
+  | "Milestone"
+  | "Categories"
+  | "Achievements"
+  | "YearMonths"
+  | "RandomPick";
 
 export type HomeModuleCategory = "content" | "data" | "review" | "tools";
 
@@ -174,6 +180,54 @@ export const HOME_MODULES: HomeModuleDef[] = [
     description: "最近收听或精选电台",
     variants: [],
   },
+  {
+    key: "Heatmap",
+    label: "收听日历",
+    defaultOn: false,
+    category: "data",
+    description: "最近 18 周每天是否收听",
+    variants: [],
+  },
+  {
+    key: "Milestone",
+    label: "收听里程碑",
+    defaultOn: false,
+    category: "data",
+    description: "累计收听、听完与连续天数",
+    variants: [],
+  },
+  {
+    key: "Categories",
+    label: "常听节目",
+    defaultOn: false,
+    category: "data",
+    description: "听得最多的节目分布",
+    variants: [],
+  },
+  {
+    key: "Achievements",
+    label: "收听成就",
+    defaultOn: false,
+    category: "review",
+    description: "连续与累计收听徽章",
+    variants: [],
+  },
+  {
+    key: "YearMonths",
+    label: "月度节奏",
+    defaultOn: false,
+    category: "review",
+    description: "今年每个月的收听起伏",
+    variants: [],
+  },
+  {
+    key: "RandomPick",
+    label: "随机推荐",
+    defaultOn: false,
+    category: "review",
+    description: "随机挑一期，可随时换一期",
+    variants: [],
+  },
 ];
 
 /** Declaration order is the default display order (before hiding defaults). */
@@ -187,11 +241,24 @@ export const DEFAULT_HIDDEN: Set<HomeModuleKey> = new Set(
 /** The fixed main card stays first and cannot be removed or moved. */
 export const FIXED_MODULES: HomeModuleKey[] = ["Hero"];
 
-/** Bump when new default-hidden modules are appended so upgraded layouts stay hidden. */
-export const HIDDEN_DEFAULTS_VERSION = 1;
+/** Default-hidden modules that existed in layout v1 (the original 14-module registry). */
+export const HIDDEN_DEFAULTS_V1: readonly HomeModuleKey[] = ["Calendar", "Vocab"];
 
-/** Persisted layout schema version. */
-export const HOME_LAYOUT_VERSION = 1;
+/** Default-hidden modules introduced after layout v1; merged hidden when upgrading v1 configs. */
+export const HIDDEN_ADDED_V2: readonly HomeModuleKey[] = [
+  "Heatmap",
+  "Milestone",
+  "Categories",
+  "Achievements",
+  "YearMonths",
+  "RandomPick",
+];
+
+/** Bump when new default-hidden modules are appended so upgraded layouts stay hidden. */
+export const HIDDEN_DEFAULTS_VERSION = 2;
+
+/** Persisted layout schema version (the storage key itself stays stable across versions). */
+export const HOME_LAYOUT_VERSION = 2;
 
 export const HOME_LAYOUT_KEY = "mt.nsh.android.home.modules.v1";
 
@@ -269,11 +336,20 @@ export function migrationVersion(raw: number | null | undefined): number {
   return typeof raw === "number" && Number.isFinite(raw) ? raw : 0;
 }
 
-/** Old stored data lacks modules introduced later: merge default-hidden modules on upgrade. */
+/**
+ * Old stored data lacks modules introduced later: merge the default-hidden modules each
+ * layout version introduced without overriding choices the user already made.
+ * - v0 had no hidden list → v1 baseline (Calendar, Vocab) plus the v2 additions.
+ * - v1 already stored explicit Calendar / Vocab visibility → only the six v2 additions
+ *   are merged hidden, so an upgraded user keeps whatever they enabled before.
+ */
 export function migrateHidden(stored: ReadonlySet<HomeModuleKey>, storedVersion: number): Set<HomeModuleKey> {
   const out = new Set(stored);
-  if (storedVersion < HIDDEN_DEFAULTS_VERSION) {
-    for (const key of DEFAULT_HIDDEN) out.add(key);
+  if (storedVersion < 1) {
+    for (const key of HIDDEN_DEFAULTS_V1) out.add(key);
+  }
+  if (storedVersion < 2) {
+    for (const key of HIDDEN_ADDED_V2) out.add(key);
   }
   return out;
 }

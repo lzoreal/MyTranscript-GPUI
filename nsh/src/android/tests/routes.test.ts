@@ -46,6 +46,8 @@ const ALL_SCREENS: Record<ScreenId, true> = {
 const ALL_TABS: Record<TabId, true> = {
   home: true,
   radio: true,
+  discover: true,
+  music: true,
   library: true,
   me: true,
 };
@@ -70,8 +72,11 @@ test("every ScreenId and TabId maps to exactly one renderable RouteKey", () => {
   const screens = Object.keys(ALL_SCREENS) as ScreenId[];
   const tabs = Object.keys(ALL_TABS) as TabId[];
   expect(screens.length).toBe(35);
-  expect(tabs.length).toBe(4);
-  expect(DOCK_TABS.map((item) => item.id)).toEqual(tabs);
+  expect(tabs.length).toBe(6);
+  expect(DOCK_TABS.map((item) => item.id)).toEqual(["home", "radio", "discover", "music"]);
+  for (const id of DOCK_TABS.map((item) => item.id)) expect(tabs).toContain(id);
+  expect(tabs).toContain("library");
+  expect(tabs).toContain("me");
 
   const keys = allRouteKeys();
   expect(keys.length).toBe(screens.length - 1 + tabs.length);
@@ -94,9 +99,15 @@ test("route keys keep standalone screens independent of the active tab", () => {
 });
 
 test("the four dock destinations render four distinct pages", () => {
-  const shapes = (Object.keys(ALL_TABS) as TabId[]).map((tab) => routeShape(routeKeyOf("main", tab)));
+  const shapes = DOCK_TABS.map((item) => routeShape(routeKeyOf("main", item.id)));
   expect(new Set(shapes).size).toBe(4);
   for (const shape of shapes) expect(shape.length > 20).toBe(true);
+});
+
+test("dock tab routes main:discover/main:music keep the standalone discover/music pages", () => {
+  expect(routeShape("main:discover")).toBe(routeShape("android-discover"));
+  expect(routeShape("main:music")).toBe(routeShape("music"));
+  expect(routeShape("main:library")).not.toBe(routeShape("main:me"));
 });
 
 test("legacy desktop screen aliases share one Android page", () => {

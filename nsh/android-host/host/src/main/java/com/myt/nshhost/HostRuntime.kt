@@ -223,6 +223,10 @@ object HostRuntime {
         reg(view, "myt.android.system.info") { _, reply ->
             reply.resolve(systemInfoMap())
         }
+        reg(view, "myt.android.network.status") { _, reply ->
+            val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
+            reply.resolve(HostNetwork.status(ctx))
+        }
         reg(view, "myt.android.session.update") { data, reply ->
             val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
             val session = HostJson.toMap(data)?.let { SessionState.fromMap(it, System.currentTimeMillis()) } ?: SessionState()

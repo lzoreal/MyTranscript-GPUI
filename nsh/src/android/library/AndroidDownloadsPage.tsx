@@ -1,21 +1,26 @@
 // Android-first Downloads: storage summary, current-episode download, queue controls.
 
-import { View, signal } from "nsh";
+import { View, effect, signal } from "nsh";
 import { resolvedTheme, showToast, track } from "../../store";
 import { Txt } from "../../ui";
 import { ActionPill, AndroidPage, EmptyState, EpisodeCover, IconAction, ProgressLine, SectionTitle, ToggleRow } from "./ui";
 import {
   clearDownloads,
+  currentNetwork,
   deleteDownload,
   downloadFor,
+  downloadNetworkHint,
+  downloadNetworkLabel,
   downloadPrefs,
   downloadedBytes,
   downloads,
+  evaluateDownloadNetwork,
   findEpisodeRef,
   formatBytes,
   formatDuration,
   openEpisode,
   pauseDownload,
+  refreshDownloadNetwork,
   resumeDownload,
   retryDownload,
   startDownload,
@@ -75,6 +80,7 @@ function CurrentEpisodeDownload() {
                 showToast("该集没有可下载的音频或视频地址");
                 return;
               }
+              void refreshDownloadNetwork();
               if (rec?.status === "error") retryDownload(ref.key);
               else if (rec?.status === "paused") resumeDownload(ref.key);
               else startDownload(ref);
@@ -158,11 +164,20 @@ function DownloadRow(props: { rec: DownloadRecord }) {
 }
 
 export function AndroidDownloadsPage() {
+  effect(() => {
+    queueMicrotask(() => {
+      void refreshDownloadNetwork();
+    });
+  });
+
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
     const list = downloads();
     const prefs = downloadPrefs();
+    const net = currentNetwork();
+    const netDecision = evaluateDownloadNetwork(prefs.wifiOnly, net);
+    const netHint = downloadNetworkHint(prefs, net);
     const doneCount = list.filter((d) => d.status === "done").length;
     const confirming = confirmClearDownloads();
     return (
@@ -207,8 +222,21 @@ export function AndroidDownloadsPage() {
           label="只在 Wi-Fi 下下载"
           checked={prefs.wifiOnly}
           testID="downloads-pref-wifi"
-          onChange={(v) => updateDownloadPrefs({ wifiOnly: v })}
+          onChange={(v) => {
+            updateDownloadPrefs({ wifiOnly: v });
+            void refreshDownloadNetwork();
+          }}
         />
+        <View style={{ gap: 3 }}>
+          <Txt size={13} tone="muted" testID="downloads-network-status">
+            {`当前网络：${downloadNetworkLabel(net)}`}
+          </Txt>
+          {netHint ? (
+            <Txt size={12} tone={netDecision.allow ? "dim" : "danger"} testID="downloads-network-hint">
+              {netHint}
+            </Txt>
+          ) : null}
+        </View>
 
         <View style={{ gap: 8 }}>
           <SectionTitle title="当前单集" />

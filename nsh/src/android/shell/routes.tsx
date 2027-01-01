@@ -44,6 +44,11 @@ export function renderAndroidRoute(route: RouteKey) {
       return <AndroidHomePage />;
     case "main:radio":
       return <AndroidRadioPage />;
+    case "main:discover":
+      return <AndroidDiscoverPage />;
+    case "main:music":
+      return <AndroidMusicHomePage />;
+    // Non-dock page states still reachable from top-bar / other entries
     case "main:library":
       return <AndroidLibraryPage />;
     case "main:me":

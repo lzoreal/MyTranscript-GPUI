@@ -9,6 +9,8 @@ import {
   isAndroid,
   nativeMediaHostActive,
   normalizeTransportAction,
+  networkStatus,
+  normalizeNetworkStatus,
   notificationPermission,
   onAudioFocus,
   onTransport,
@@ -101,6 +103,57 @@ test("normalizeTransportAction accepts native aliases and drops unknown values",
   expect(normalizeTransportAction("rewind")).toBeNull();
   expect(normalizeTransportAction(42)).toBeNull();
   expect(normalizeTransportAction(null)).toBeNull();
+});
+
+test("networkStatus degrades to unknown off Android and normalizes host payloads", async () => {
+  // No host channel in this runtime: never throws, always unknown.
+  expect(await networkStatus()).toEqual({ kind: "unknown", metered: false, validated: false, vpn: false });
+
+  expect(normalizeNetworkStatus({ kind: "wifi", metered: false, validated: true, vpn: false })).toEqual({
+    kind: "wifi",
+    metered: false,
+    validated: true,
+    vpn: false,
+  });
+  // Ethernet is folded into wifi; case/whitespace and aliases are accepted.
+  expect(normalizeNetworkStatus({ kind: " ETHERNET " }).kind).toBe("wifi");
+  expect(normalizeNetworkStatus({ kind: "ethernet", metered: false }).kind).toBe("wifi");
+  expect(normalizeNetworkStatus({ kind: "mobile", metered: true, validated: true }).kind).toBe("cellular");
+  expect(normalizeNetworkStatus({ kind: "cellular", metered: true, validated: true, vpn: false })).toEqual({
+    kind: "cellular",
+    metered: true,
+    validated: true,
+    vpn: false,
+  });
+  expect(normalizeNetworkStatus({ kind: "other", vpn: true })).toEqual({ kind: "other", metered: false, validated: false, vpn: true });
+  expect(normalizeNetworkStatus({ kind: "wifi", metered: true, validated: false })).toEqual({
+    kind: "wifi",
+    metered: true,
+    validated: false,
+    vpn: false,
+  });
+
+  // Unknown kind, missing/foreign values and null payloads (bridge failure) all become unknown.
+  expect(normalizeNetworkStatus({ kind: "satellite" })).toEqual({ kind: "unknown", metered: false, validated: false, vpn: false });
+  expect(normalizeNetworkStatus({ kind: "" })).toEqual({ kind: "unknown", metered: false, validated: false, vpn: false });
+  expect(normalizeNetworkStatus(null)).toEqual({ kind: "unknown", metered: false, validated: false, vpn: false });
+  expect(normalizeNetworkStatus(undefined)).toEqual({ kind: "unknown", metered: false, validated: false, vpn: false });
+  expect(normalizeNetworkStatus("wifi")).toEqual({ kind: "unknown", metered: false, validated: false, vpn: false });
+  expect(normalizeNetworkStatus(["wifi"])).toEqual({ kind: "unknown", metered: false, validated: false, vpn: false });
+  expect(normalizeNetworkStatus({ kind: "unknown", reason: "permission_missing" })).toEqual({
+    kind: "unknown",
+    metered: false,
+    validated: false,
+    vpn: false,
+    reason: "permission_missing",
+  });
+  // Booleans are strict: truthy strings/numbers do not count as metered/validated/vpn.
+  expect(normalizeNetworkStatus({ kind: "wifi", metered: "true", validated: 1, vpn: "yes" })).toEqual({
+    kind: "wifi",
+    metered: false,
+    validated: false,
+    vpn: false,
+  });
 });
 
 test("base64Encode encodes UTF-8 without btoa", () => {

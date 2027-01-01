@@ -126,17 +126,12 @@ test("seeded subscriptions, listening history and library records populate Andro
   expect(app.texts().join(" ")).toContain("继续收听");
   expect(app.viewStyle("id:android-home-episodes-empty")).toBeNull();
 
-  // Library tab lists the subscription instead of the empty state.
-  await app.press("id:android-dock-library");
-  await app.waitFor("id:android-library-page");
-  await app.waitFor(`id:android-library-show-${subId}`);
-  expect(app.texts().join(" ")).toContain("测试播客");
-  expect(app.texts().join(" ")).toContain("第一集：开场");
-  expect(app.viewStyle("id:android-library-empty")).toBeNull();
-
-  // Me → Favorites shows the seeded episode favorite.
-  await app.press("id:android-dock-me");
+  // Top-bar Me entry opens the non-dock My page; Favorites shows the seeded episode favorite.
+  await app.press("id:android-topbar-me");
   await app.waitFor("id:android-me-stats");
+  expect(app.viewStyle("id:android-dock-library")).toBeNull();
+  expect(app.viewStyle("id:android-dock-me")).toBeNull();
+  expect(app.accessibility("id:android-dock-home")!.selected).toBe(false);
   expect(app.texts("id:android-me-total")[0]).toContain("累计");
   expect(app.texts("id:android-me-total")[0]).toContain("2 分钟");
   await app.press("id:android-me-favorites");

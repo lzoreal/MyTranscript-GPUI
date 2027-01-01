@@ -5,7 +5,6 @@ import {
   backOutcome,
   chromeState,
   chromeTopOffset,
-  dockExtras,
   dockLensRect,
   orderedDockTabs,
   routeKeyOf,
@@ -14,40 +13,44 @@ import {
   toastBottomOffset,
 } from "./navigation";
 
-test("route keys qualify main tabs and keep standalone screens", () => {
+test("route keys qualify main tabs (including discover/music) and keep standalone screens", () => {
   expect(routeKeyOf("main", "home")).toBe("main:home");
   expect(routeKeyOf("main", "radio")).toBe("main:radio");
+  expect(routeKeyOf("main", "discover")).toBe("main:discover");
+  expect(routeKeyOf("main", "music")).toBe("main:music");
   expect(routeKeyOf("main", "library")).toBe("main:library");
   expect(routeKeyOf("main", "me")).toBe("main:me");
   expect(routeKeyOf("player", "home")).toBe("player");
   expect(routeKeyOf("android-show", "library")).toBe("android-show");
   expect(routeKeyOf("android-reader", "home")).toBe("android-reader");
+  // Standalone discover/music routes keep their own keys beside the dock tab routes.
+  expect(routeKeyOf("android-discover", "home")).toBe("android-discover");
+  expect(routeKeyOf("music", "home")).toBe("music");
 });
 
-test("dock tabs are the four first-level destinations in order", () => {
-  expect(DOCK_TABS.map((item) => item.id)).toEqual(["home", "radio", "library", "me"]);
+test("dock tabs are the old four destinations 播客/电台/发现/音乐 in order", () => {
+  expect(DOCK_TABS.map((item) => item.id)).toEqual(["home", "radio", "discover", "music"]);
+  expect(DOCK_TABS.map((item) => item.label)).toEqual(["播客", "电台", "发现", "音乐"]);
+  expect(DOCK_TABS.map((item) => item.icon)).toEqual(["headphones", "radio", "grid", "music"]);
   expect(DOCK_TABS.map((item) => item.testID)).toEqual([
     "android-dock-home",
     "android-dock-radio",
-    "android-dock-library",
-    "android-dock-me",
+    "android-dock-discover",
+    "android-dock-music",
   ]);
   expect(activeDockIndex("home")).toBe(0);
-  expect(activeDockIndex("me")).toBe(3);
-  expect(orderedDockTabs(["me", "home", "radio", "library"]).map((item) => item.id)).toEqual([
-    "me",
+  expect(activeDockIndex("discover")).toBe(2);
+  expect(activeDockIndex("music")).toBe(3);
+  // Non-dock page states never match a dock slot.
+  expect(activeDockIndex("library")).toBe(-1);
+  expect(activeDockIndex("me")).toBe(-1);
+  expect(orderedDockTabs(["music", "home", "radio", "discover"]).map((item) => item.id)).toEqual([
+    "music",
     "home",
     "radio",
-    "library",
+    "discover",
   ]);
   expect(orderedDockTabs(["radio", "unknown" as any]).map((item) => item.id)).toEqual(["radio"]);
-});
-
-test("dock degrades music entry when no media provider is available", () => {
-  expect(dockExtras(false)).toEqual({ search: true, music: false });
-  expect(dockExtras(true)).toEqual({ search: true, music: true });
-  expect(dockExtras(false, false)).toEqual({ search: false, music: false });
-  expect(dockExtras(true, false)).toEqual({ search: false, music: true });
 });
 
 test("selected lens stays inside the measured dock track", () => {
@@ -82,6 +85,8 @@ test("dock only on main; mini capsule everywhere except player", () => {
 test("back leaves secondary screens and returns other tabs to home, then exits", () => {
   expect(backOutcome("main", "home")).toBe("exit");
   expect(backOutcome("main", "radio")).toBe("back");
+  expect(backOutcome("main", "discover")).toBe("back");
+  expect(backOutcome("main", "music")).toBe("back");
   expect(backOutcome("main", "library")).toBe("back");
   expect(backOutcome("main", "me")).toBe("back");
   expect(backOutcome("player", "home")).toBe("back");

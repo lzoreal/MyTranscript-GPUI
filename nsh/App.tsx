@@ -3,35 +3,31 @@ import {
   appearance,
   bootstrap,
   navigateTab,
-  nextTrack,
   openScreen,
   playback,
   playbackActive,
   playbackStatus,
   playStation,
-  prevTrack,
-  queue,
-  queueIndex,
   resolvedTheme,
   screen,
-  seekTo,
   stationById,
-  stopPlayback,
   tab,
   toast,
   togglePlayback,
   track,
-  trackIsPlaying,
 } from "./src/store";
 import {
   nativeMediaHostActive,
   notificationPermission,
   onDeepLink,
-  onTransport,
   requestNotificationPermission,
-  syncLyrics,
-  syncSession,
 } from "./src/platform/android";
+import {
+  ensureAndroidHostPlayback,
+  readAndroidHostPlaybackSnapshot,
+  stopAndroidHostPlayback,
+  syncAndroidHostPlayback,
+} from "./src/platform/androidHostPlayback";
 import {
   currentOs,
   notificationPlanFor,
@@ -421,83 +417,19 @@ function useAndroidHostBridge() {
     if (status === "playing") void ensureNotificationPermission();
   });
 
+  // Registers host listeners (transport / audio focus / lifecycle) once for the app's lifetime.
   effect(() => {
     if (!nativeMediaHostActive()) return;
-    const t = track();
-    const st = playback();
-    if (!t || st.status === "idle") {
-      syncSession({ title: "", status: "idle", isLive: false });
-      return;
-    }
-    const q = queue();
-    const qi = queueIndex();
-    const durationMs = !t.isLive && Number.isFinite(st.duration) && st.duration > 0 ? Math.round(st.duration * 1000) : undefined;
-    syncSession({
-      title: t.title,
-      artist: t.subtitle,
-      album: t.isLive ? "直播电台" : "MyTranscript",
-      status: st.status,
-      isLive: t.isLive,
-      durationMs,
-      positionMs: Math.max(0, Math.round(st.current * 1000)),
-      canNext: q.length > 1,
-      canPrev: q.length > 1 || (!t.isLive && st.current > 3),
-      artwork: t.artwork,
-      queueIndex: qi,
-      queueCount: q.length,
-    });
+    ensureAndroidHostPlayback();
+    return () => stopAndroidHostPlayback();
   });
 
+  // Reads store playback signals here so every change re-runs this effect; the bridge throttles
+  // position-only updates and reports state/track/queue changes immediately.
   effect(() => {
     if (!nativeMediaHostActive()) return;
-    const t = track();
-    const st = playback();
-    if (!t) {
-      syncLyrics({ enabled: false, lines: [] });
-      return;
-    }
-    const lines = (t.lyrics ?? []).map((line) => ({ timeMs: Math.round(line.time * 1000), text: line.text }));
-    syncLyrics({
-      enabled: lines.length > 0,
-      synced: lines.length > 0,
-      trackTitle: t.title,
-      artist: t.subtitle,
-      stationName: t.isLive ? t.title : "",
-      positionMs: Math.max(0, Math.round(st.current * 1000)),
-      lines,
-    });
-  });
-
-  effect(() => {
-    if (!nativeMediaHostActive()) return;
-    const offTransport = onTransport((event) => {
-      switch (event.action) {
-        case "play":
-          if (!trackIsPlaying()) togglePlayback();
-          break;
-        case "pause":
-          if (trackIsPlaying()) togglePlayback();
-          break;
-        case "toggle":
-          togglePlayback();
-          break;
-        case "next":
-          nextTrack();
-          break;
-        case "prev":
-          prevTrack();
-          break;
-        case "stop":
-          stopPlayback();
-          break;
-        case "seek":
-          if (typeof event.positionMs === "number") seekTo(Math.max(0, event.positionMs / 1000));
-          break;
-      }
-    });
-    return () => {
-      offTransport();
-    };
+    ensureAndroidHostPlayback();
+    syncAndroidHostPlayback(readAndroidHostPlaybackSnapshot());
   });
 }
 
