@@ -38,11 +38,11 @@ import {
 
 const episodeNoteDraft = signal("");
 
-function EpisodeNoteSection(props: { ref: EpisodeRef }) {
+function EpisodeNoteSection(props: { episode: EpisodeRef }) {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const { sub, item, key } = props.ref;
+    const { sub, item, key } = props.episode;
     const notes = notesForEpisode(key);
     const draft = episodeNoteDraft();
     return (
@@ -226,8 +226,8 @@ export function AndroidEpisodePage() {
           </Txt>
         ) : null}
 
-        <EpisodePanels ref={ref} />
-        <EpisodeNoteSection ref={ref} />
+        <EpisodePanels episode={ref} />
+        <EpisodeNoteSection episode={ref} />
       </AndroidPage>
     );
   };

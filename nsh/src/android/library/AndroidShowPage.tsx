@@ -36,23 +36,23 @@ const showQuery = signal("");
 const introExpanded = signal(false);
 const confirmUnsubscribe = signal(false);
 
-function EpisodeRow(props: { ref: EpisodeRef }) {
+function EpisodeRow(props: { episode: EpisodeRef }) {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const { sub, item } = props.ref;
+    const { sub, item } = props.episode;
     const t = track();
     const pb = playback();
     const isCurrent = t?.id === `episode:${sub.id}:${item.guid}`;
     const playing = isCurrent && (pb.status === "playing" || pb.status === "loading");
-    const prog = progressForKey(props.ref.key);
+    const prog = progressForKey(props.episode.key);
     const date = formatDate(item.pubDateMillis);
     const dur = formatDuration(item.durationSec);
     const meta = [date, dur, item.chapters && item.chapters.length ? `${item.chapters.length} 章` : ""].filter(Boolean).join(" · ");
     const partial = prog && !prog.finished && prog.positionSec > 2;
     const pct = prog && prog.durationSec > 0 ? prog.positionSec / prog.durationSec : 0;
     return (
-      <View testID={`show-episode-${props.ref.key}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10 }}>
+      <View testID={`show-episode-${props.episode.key}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10 }}>
         <View
           role="button"
           accessibilityLabel={`打开单集 ${item.title}`}
@@ -77,11 +77,11 @@ function EpisodeRow(props: { ref: EpisodeRef }) {
         <IconAction
           icon={playing ? "pause" : "play"}
           label={playing ? `暂停 ${item.title}` : `播放 ${item.title}`}
-          testID={`show-episode-play-${props.ref.key}`}
+          testID={`show-episode-play-${props.episode.key}`}
           color={p.accent}
           onPress={() => {
             if (isCurrent) togglePlayback();
-            else playEpisodeRef(props.ref, { openPlayer: false });
+            else playEpisodeRef(props.episode, { openPlayer: false });
           }}
         />
       </View>
@@ -257,7 +257,7 @@ export function AndroidShowPage() {
           <View style={{ gap: 2 }}>
             {list.map((it) => {
               const ref = findEpisodeRef(sub.id, it.guid);
-              return ref ? <EpisodeRow ref={ref} /> : null;
+              return ref ? <EpisodeRow episode={ref} /> : null;
             })}
           </View>
         )}

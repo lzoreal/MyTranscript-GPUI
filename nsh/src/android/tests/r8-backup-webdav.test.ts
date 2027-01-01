@@ -88,9 +88,11 @@ test("webdav URL validation/normalization matches old rules and fixed sync filen
     "https://dav.example.com/#frag",
     "https://dav.example.com/#",
     "https://dav.example.com/da v/",
-    "https://dav.example.com/\n",
+    "https://dav.example.com/da\nv/",
   ];
   for (const raw of rejected) expect(normalizeWebDavBase(raw)).toBeNull();
+  // Like the old Kotlin rule, surrounding whitespace is trimmed before validation.
+  expect(normalizeWebDavBase("https://dav.example.com/\n")).toBe("https://dav.example.com/");
   expect(WEBDAV_SYNC_FILENAME).toBe("mytranscript-sync.json");
   expect(webDavSyncFileUrl("https://dav.example.com/root")).toBe("https://dav.example.com/root/mytranscript-sync.json");
   expect(webDavHostLabel("https://dav.example.com/root")).toBe("dav.example.com");

@@ -23,11 +23,11 @@ function adsFor(doc: any): AdRange[] {
   return adCacheRanges;
 }
 
-export function EpisodePanels(props: { ref: EpisodeRef }) {
+export function EpisodePanels(props: { episode: EpisodeRef }) {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const { sub, item } = props.ref;
+    const { sub, item } = props.episode;
     const desc = plainDescription(item.description || "");
     const chapters = [...(item.chapters || [])].sort((a, b) => a.startSec - b.startSec);
     const persons = item.persons || [];
@@ -46,7 +46,7 @@ export function EpisodePanels(props: { ref: EpisodeRef }) {
                 role="button"
                 accessibilityLabel={`播放章节 ${ch.title}`}
                 testID={`episode-chapter-${i}`}
-                onPress={() => playEpisodeRef(props.ref, { openPlayer: false, startAt: ch.startSec })}
+                onPress={() => playEpisodeRef(props.episode, { openPlayer: false, startAt: ch.startSec })}
                 style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8 }}
               >
                 <Txt size={12} tone="accent" font="mono" style={{ width: 46 }}>
@@ -169,7 +169,7 @@ export function EpisodePanels(props: { ref: EpisodeRef }) {
                   label="跳到结尾"
                   small
                   testID={`episode-ad-skip-${i}`}
-                  onPress={() => playEpisodeRef(props.ref, { openPlayer: false, startAt: ad.end })}
+                  onPress={() => playEpisodeRef(props.episode, { openPlayer: false, startAt: ad.end })}
                 />
               </View>
             ))}

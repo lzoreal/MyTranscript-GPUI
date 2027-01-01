@@ -104,6 +104,7 @@ test("round8 notes hub merges transcript bookmarks and local notes with edit/del
   ];
   const app = await open(APP, {
     platform: "android",
+    urlScheme: "myt://library",
     storage: {
       "myt.nsh.state.v2": minimalState({ podcastSubscriptions: [sub("sub-n", "Show")] }),
       "mt.nsh.android.library.v1": JSON.stringify(library),
@@ -111,8 +112,6 @@ test("round8 notes hub merges transcript bookmarks and local notes with edit/del
       "mt.android.transcript.notes": JSON.stringify(trNotes),
     },
   });
-  await app.waitFor("id:android-dock-library");
-  await app.press("id:android-dock-library");
   await app.waitFor("id:android-library-page");
   await app.waitFor("id:lib-shortcut-notes");
   await app.waitUntil(() => app.texts("id:lib-shortcut-notes").join(" ").includes("4"));
@@ -129,7 +128,7 @@ test("round8 notes hub merges transcript bookmarks and local notes with edit/del
   await app.waitFor("id:note-local-trnote-1");
   expect(app.texts("id:notes-tab-notes").join(" ")).toContain("笔记 2");
   expect(app.value("id:note-local-input-trnote-1")).toBe("转写笔记内容");
-  await app.type("id:note-local-input-trnote-1", "改写后的转写笔记");
+  for (const ch of "改写后的转写笔记") await app.type("id:note-local-input-trnote-1", ch);
   expect(app.value("id:note-local-input-trnote-1")).toContain("改写后的转写笔记");
 
   await app.press("id:note-local-remove-trnote-1");
@@ -181,14 +180,13 @@ test("round8 episode cue bookmarks share the transcript store and saved progress
   };
   const app = await open(APP, {
     platform: "android",
+    urlScheme: "myt://library",
     storage: {
       "myt.nsh.state.v2": minimalState({ podcastSubscriptions: [sub("sub-e1", "测试播客")] }),
       "mt.nsh.android.library.v1": JSON.stringify(library),
       "mt.nsh.transcript": JSON.stringify(pack),
     },
   });
-  await app.waitFor("id:android-dock-library");
-  await app.press("id:android-dock-library");
   await app.waitFor("id:android-library-page");
   await app.waitFor("id:lib-continue-card");
   await app.press("id:lib-continue-card");
@@ -214,12 +212,11 @@ test("round8 radio history clear asks for confirmation and resets armed state ac
   const stationId = "ed7af691-a497-47bc-8514-748a3faa5f91";
   const app = await open(APP, {
     platform: "android",
+    urlScheme: "myt://library",
     storage: {
       "myt.nsh.state.v2": minimalState({ history: [stationId] }),
     },
   });
-  await app.waitFor("id:android-dock-library");
-  await app.press("id:android-dock-library");
   await app.waitFor("id:android-library-page");
   await app.press("id:lib-shortcut-history");
   await app.waitFor("id:android-history-page");
@@ -257,12 +254,11 @@ test("round8 all shows paginates podcast-only lists and ignores stale category i
   );
   const app = await open(APP, {
     platform: "android",
+    urlScheme: "myt://library",
     storage: {
       "myt.nsh.state.v2": minimalState({ podcastSubscriptions: subs }),
     },
   });
-  await app.waitFor("id:android-dock-library");
-  await app.press("id:android-dock-library");
   await app.waitFor("id:android-library-page");
   await app.press("id:lib-shortcut-shows");
   await app.waitFor("id:android-all-shows-scroll");
@@ -392,14 +388,13 @@ test("round8 study notebook labels other-episode notes/excerpts and resets pract
   };
   const app = await open(APP, {
     platform: "android",
+    urlScheme: "myt://library",
     storage: {
       "myt.nsh.state.v2": minimalState(),
       "mt.android.transcript.notes": JSON.stringify(notes),
       "mt.nsh.excerpts": JSON.stringify(excerpts),
     },
   });
-  await app.waitFor("id:android-dock-library");
-  await app.press("id:android-dock-library");
   await app.waitFor("id:android-library-page");
   await app.press("id:lib-shortcut-study");
   await app.waitFor("id:study-tab-notes");
