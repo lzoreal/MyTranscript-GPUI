@@ -1,5 +1,11 @@
 // Android root shell: theme backdrop layer, safe-area content stage with a restrained
 // page-enter motion, floating dock, mini player capsule and toast clearance.
+//
+// The same shell is the mobile shell on every platform whose `currentUiShell()` is "mobile"
+// (Android, iOS, and the mobile layout of the web). Everything Android-host specific stays
+// behind platform checks in `src/platform/android.ts`; only the back button needs a guard here
+// because the web and iOS provide it through `nsh/mobile` too, and a host without it must not
+// take the shell down.
 
 import { View, computed, createMotion, effect, untracked, type MotionSpec } from "nsh";
 import { BackHandler } from "nsh/mobile";
@@ -31,11 +37,31 @@ export const androidToastOffset = computed<number>(() => {
   return toastBottomOffset(state);
 });
 
+type BackPressListener = () => boolean | void;
+type BackPressHost = { on?: (event: "press", listener: BackPressListener) => (() => void) | void };
+
+/**
+ * Listens for the system back button without assuming the host has one: `nsh/mobile`'s
+ * BackHandler is absent on platforms built outside nsh and may throw where back is unsupported.
+ * A listener registered while a component renders still stops with that component.
+ */
+function onBackPress(listener: BackPressListener): () => void {
+  const handler = BackHandler as unknown as BackPressHost | undefined;
+  if (!handler || typeof handler.on !== "function") return () => {};
+  try {
+    const off = handler.on("press", listener);
+    return typeof off === "function" ? off : () => {};
+  } catch {
+    return () => {};
+  }
+}
+
 export function AndroidShell() {
   // Root back listener is registered while the shell renders (before page children add
   // their own listeners), so page-level back handlers run first and the shell only handles
   // what is left: leave a secondary screen, or return from a non-home tab to the home tab.
-  BackHandler.on("press", () => {
+  // On the web this is the browser's back / Escape while the app listens.
+  onBackPress(() => {
     if (backOutcome(screen(), tab()) === "back") {
       goBack();
       return true;

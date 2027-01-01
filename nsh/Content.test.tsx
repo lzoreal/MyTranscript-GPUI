@@ -59,6 +59,7 @@ const remoteStations = [
 
 test("radio remote full sync, facets, favorites scope and grouping", async () => {
   const app = await open("./App.tsx", {
+    platform: "windows",
     network: {
       [`GET ${FULL_VERSION_URL}`]: { body: { schema: 1, generatedAt: "2027-01-01T10:00:00Z", deltas: [] } },
       [`GET ${FULL_URL}`]: { body: remoteStations },
@@ -128,6 +129,7 @@ test("radio remote delta sync applies version chain and persists v2 cache", asyn
     radioCatalogCache: v1Stations,
   });
   const app = await open("./App.tsx", {
+    platform: "windows",
     storage: { "myt.nsh.state.v2": legacyState },
     network: {
       [`GET ${FULL_VERSION_URL}`]: {
@@ -177,7 +179,7 @@ test("v1 persisted state migrates to v2 without losing user data", async () => {
     history: [historyId],
     plugins: [],
   });
-  const app = await open("./App.tsx", { storage: { "myt.nsh.state.v1": v1 } });
+  const app = await open("./App.tsx", { platform: "windows", storage: { "myt.nsh.state.v1": v1 } });
   await app.press("id:nav-library");
   await app.waitFor("text:" + RADIO_STATIONS[0].name);
   expect(app.texts()).toContain("订阅 1");
@@ -231,6 +233,7 @@ const OPML = `<?xml version="1.0"?>
 
 test("podcast RSS add, episode playback, OPML URL import, export and persistence", async () => {
   const app = await open("./App.tsx", {
+    platform: "windows",
     network: {
       "GET https://show.example/feed": { body: PODCAST_RSS, headers: { "content-type": "application/rss+xml" } },
       "GET https://show.example/feed2": { body: SECOND_RSS },
@@ -279,6 +282,7 @@ test("podcast RSS add, episode playback, OPML URL import, export and persistence
   expect(saved.podcastSubscriptions.map((s: any) => s.title).sort()).toEqual(["深夜漫谈 & 科学", "第二档"]);
 
   const app2 = await open("./App.tsx", {
+    platform: "windows",
     storage: { "myt.nsh.state.v2": app.storage()["myt.nsh.state.v2"] },
   });
   await app2.press("id:nav-library");
@@ -292,6 +296,7 @@ test("podcast RSS add, episode playback, OPML URL import, export and persistence
 
 test("podcast rejects invalid URLs and shows network errors", async () => {
   const app = await open("./App.tsx", {
+    platform: "windows",
     network: {
       "GET https://show.example/bad": { status: 500 },
     },
@@ -306,7 +311,7 @@ test("podcast rejects invalid URLs and shows network errors", async () => {
 });
 
 test("music host page uses provider contract for playlists, lazy queue stream and lyrics", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:home-music-entry");
   await app.waitFor("id:music-account-demo");
   expect(app.texts()).toContain("本地试听");
@@ -332,7 +337,7 @@ test("music host page uses provider contract for playlists, lazy queue stream an
 });
 
 test("player rate, sleep timer, repeat modes and queue management", async () => {
-  const app = await open("./App.tsx", { clock: {} });
+  const app = await open("./App.tsx", { platform: "windows", clock: {} });
   await app.press("id:home-music-entry");
   await app.waitFor("id:music-playlist-pl-night");
   await app.press("id:music-playlist-pl-night");
@@ -377,7 +382,7 @@ test("player rate, sleep timer, repeat modes and queue management", async () => 
 });
 
 test("single-track queue keeps boundary on next and end-of-track sleep timer", async () => {
-  const app = await open("./App.tsx", { clock: {} });
+  const app = await open("./App.tsx", { platform: "windows", clock: {} });
   await app.press("id:hero-play");
   await app.waitFor("id:player-title");
   await app.waitUntil(() => app.audio().some((c: any) => c.command === "open"));
@@ -403,7 +408,7 @@ test("single-track queue keeps boundary on next and end-of-track sleep timer", a
 });
 
 test("music host page searches tracks, artists and albums through provider interface", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:home-music-entry");
   await app.waitFor("id:music-search");
   await app.type("id:music-search", "雨");

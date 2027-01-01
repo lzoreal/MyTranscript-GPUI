@@ -7,7 +7,7 @@
 // bridges can ask "does this platform support X, and how" instead of scattering platform.os
 // checks. Pure functions take an `AppOs`, which keeps the matrix testable headlessly.
 
-import { Notifications, platform } from "nsh";
+import { Notifications, Storage, UrlScheme, platform, signal } from "nsh";
 
 export type AppOs = "windows" | "macos" | "linux" | "ios" | "android" | "web" | "unknown";
 
@@ -64,6 +64,188 @@ export function profileFor(os: AppOs): PlatformProfile {
 
 export function currentProfile(): PlatformProfile {
   return profileFor(currentOs());
+}
+
+/**
+ * Which 界面壳 (interface shell) to render: the mobile shell (Android/iOS pages under
+ * `src/android/**`) or the desktop shell (sidebar, top-level tabs, desktop host bridge).
+ *
+ * This is deliberately separate from `currentOs()`: the shell decides layout only, while every
+ * capability (MediaSession ownership, Android host bridge, dialogs, notifications, menus) stays
+ * keyed on the real OS so a phone browser gets the mobile layout with web capabilities.
+ *
+ * Rules:
+ * - Android / iOS native builds always use the mobile shell.
+ * - Windows / macOS / Linux native builds always use the desktop shell.
+ * - The web picks per visit: `?shell=mobile|desktop` wins; else a choice saved from an earlier
+ *   `?shell=` visit; else the browser's idiom (`platform.idiom` phone/pad/tv, or a phone user
+ *   agent) means mobile; else `platform.desktop === false` means mobile; else desktop.
+ */
+export type UiShell = "mobile" | "desktop";
+
+export interface UiShellSignals {
+  /** nsh `platform.desktop`: true in the desktop idiom (a mouse and a wide viewport) or a desktop OS. */
+  desktop?: boolean | null;
+  /** nsh `platform.idiom`: "phone" | "pad" | "tv" | "desktop" | "terminal" | "mac". */
+  idiom?: string | null;
+  /** The browser's `navigator.userAgent`, when the host has one. */
+  userAgent?: string | null;
+  /** `?shell=` from the page address: "mobile" | "desktop" pick a shell, "auto" clears, else ignored. */
+  override?: string | null;
+}
+
+const MOBILE_IDIOMS = new Set(["phone", "pad", "tv"]);
+// iPadOS Safari asking for the desktop site sends a Macintosh UA, so "Macintosh" stays desktop.
+const MOBILE_UA = /Android|iPhone|iPod|iPad|Windows Phone|IEMobile|Opera Mini|HarmonyOS|OpenHarmony|Mobile/i;
+
+/** `?shell=mobile|desktop` (case-insensitive); anything else is not a shell name. */
+export function normalizeUiShell(raw: unknown): UiShell | null {
+  if (typeof raw !== "string") return null;
+  const value = raw.trim().toLowerCase();
+  if (value === "mobile") return "mobile";
+  if (value === "desktop") return "desktop";
+  return null;
+}
+
+/** Whether a user-agent string looks like a phone or tablet browser; empty or desktop UAs are false. */
+export function isMobileUserAgent(ua: unknown): boolean {
+  return typeof ua === "string" && MOBILE_UA.test(ua);
+}
+
+/** What a page address's `shell=` parameter asks for. */
+export type ShellOverride = { kind: "shell"; shell: UiShell } | { kind: "auto" };
+
+function safeDecode(raw: string): string {
+  try {
+    return decodeURIComponent(raw.replace(/\+/g, " "));
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * Reads `shell=` from a page address (`https://host/path?shell=mobile#/x`): `mobile` / `desktop`
+ * pick a shell, `auto` (or an empty value) forgets a saved pick. Unknown values, a bare `shell`
+ * without `=`, a `#shell=` fragment and addresses without the parameter all return `null`.
+ */
+export function shellOverrideFromQuery(address: unknown): ShellOverride | null {
+  if (typeof address !== "string" || address.length === 0) return null;
+  const hash = address.indexOf("#");
+  const beforeHash = hash < 0 ? address : address.slice(0, hash);
+  const start = beforeHash.indexOf("?");
+  if (start < 0) return null;
+  for (const part of beforeHash.slice(start + 1).split("&")) {
+    if (!part) continue;
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    if (safeDecode(part.slice(0, eq)).trim().toLowerCase() !== "shell") continue;
+    const value = safeDecode(part.slice(eq + 1)).trim().toLowerCase();
+    if (value === "mobile" || value === "desktop") return { kind: "shell", shell: value };
+    if (value === "auto" || value === "default" || value === "") return { kind: "auto" };
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Pure shell decision; `signals` are only consulted for the web. Native Android/iOS and
+ * Windows/macOS/Linux ignore them (and any `?shell=` override), so a page address or deep link
+ * cannot change a native build's shell.
+ */
+export function uiShellFor(os: AppOs, signals: UiShellSignals = {}): UiShell {
+  if (os === "android" || os === "ios") return "mobile";
+  if (os === "windows" || os === "macos" || os === "linux") return "desktop";
+  if (os !== "web") return "desktop";
+  const override = normalizeUiShell(signals.override);
+  if (override) return override;
+  const idiom = typeof signals.idiom === "string" ? signals.idiom.trim().toLowerCase() : "";
+  if (MOBILE_IDIOMS.has(idiom)) return "mobile";
+  if (isMobileUserAgent(signals.userAgent)) return "mobile";
+  if (signals.desktop === false) return "mobile";
+  return "desktop";
+}
+
+/** Storage key for a web shell choice made with `?shell=`; native builds never touch it. */
+export const UI_SHELL_STORAGE_KEY = "mt.nsh.ui.shell";
+
+/** The web shell chosen earlier with `?shell=mobile|desktop` (reactive; `null` when none). */
+export const savedWebShell = signal<UiShell | null>(null);
+
+let webShellBoot: Promise<void> | null = null;
+
+function readAddress(): string | null {
+  try {
+    const url = UrlScheme.url();
+    return typeof url === "string" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function readPlatform(): { desktop: boolean | null; idiom: string | null } {
+  try {
+    const info = platform as Partial<typeof platform> | undefined;
+    return {
+      desktop: typeof info?.desktop === "boolean" ? info.desktop : null,
+      idiom: typeof info?.idiom === "string" ? info.idiom : null,
+    };
+  } catch {
+    return { desktop: null, idiom: null };
+  }
+}
+
+function browserUserAgent(): string | null {
+  try {
+    const nav = (globalThis as { navigator?: { userAgent?: unknown } } | undefined)?.navigator;
+    return typeof nav?.userAgent === "string" ? nav.userAgent : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Records the web shell choice once at startup: `?shell=mobile|desktop` is saved so it survives
+ * reloads without the parameter, `?shell=auto` forgets a saved choice, and without either the
+ * saved choice (if any) becomes active. Native platforms read and write nothing.
+ */
+export function bootstrapWebShell(): Promise<void> {
+  if (webShellBoot) return webShellBoot;
+  webShellBoot = (async () => {
+    if (currentOs() !== "web") return;
+    const parsed = shellOverrideFromQuery(readAddress());
+    if (parsed?.kind === "auto") {
+      if (savedWebShell() !== null) savedWebShell.set(null);
+      await Storage.removeItem(UI_SHELL_STORAGE_KEY).catch(() => {});
+      return;
+    }
+    if (parsed?.kind === "shell") {
+      if (savedWebShell() !== parsed.shell) savedWebShell.set(parsed.shell);
+      await Storage.setItem(UI_SHELL_STORAGE_KEY, parsed.shell).catch(() => {});
+      return;
+    }
+    const saved = normalizeUiShell(await Storage.getItem(UI_SHELL_STORAGE_KEY).catch(() => null));
+    if (saved && savedWebShell() === null) savedWebShell.set(saved);
+  })().catch(() => {});
+  return webShellBoot;
+}
+
+/**
+ * The web shell from a page address, a previously saved choice and the browser's platform
+ * signals: the address's `?shell=` wins, `?shell=auto` ignores the saved choice, and otherwise
+ * the saved choice (if any) replaces auto-detection. Pure, so the whole precedence is testable.
+ */
+export function webUiShellFor(address: unknown, saved: UiShell | null, signals: UiShellSignals = {}): UiShell {
+  const parsed = shellOverrideFromQuery(address);
+  const override = parsed ? (parsed.kind === "shell" ? parsed.shell : null) : saved;
+  return uiShellFor("web", { ...signals, override });
+}
+
+/** The 界面壳 this build should render right now; see {@link uiShellFor}. */
+export function currentUiShell(): UiShell {
+  const os = currentOs();
+  if (os !== "web") return uiShellFor(os);
+  const { desktop, idiom } = readPlatform();
+  return webUiShellFor(readAddress(), savedWebShell(), { desktop, idiom, userAgent: browserUserAgent() });
 }
 
 export type SupportLevel = "native" | "partial" | "requires-config" | "unavailable" | "unknown";

@@ -29,7 +29,9 @@ import {
   syncAndroidHostPlayback,
 } from "./src/platform/androidHostPlayback";
 import {
+  bootstrapWebShell,
   currentOs,
+  currentUiShell,
   notificationPlanFor,
   requestNotificationPermissionFor,
   systemNotificationBridge,
@@ -285,9 +287,9 @@ function ToastOverlay(props: { wide: boolean }) {
     const p = r.palette;
     const message = toast();
     if (!message) return null;
-    // Android floats a dock and a mini capsule at the bottom: lift the toast above them.
+    // Both native Android and the phone web shell float a dock and a mini capsule: lift the toast.
     const bottom =
-      currentOs() === "android"
+      currentUiShell() === "mobile"
         ? androidToastOffset() + safeArea().bottom
         : props.wide
           ? 96
@@ -436,13 +438,14 @@ function useAndroidHostBridge() {
 function App() {
   void bootstrap();
   void bootstrapAiState();
+  void bootstrapWebShell();
   useAppLinkBridge();
   useAndroidHostBridge();
 
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    if (currentOs() === "android") {
+    if (currentUiShell() === "mobile") {
       return (
         <View testID="android-root" style={{ flex: 1, position: "relative", overflow: "hidden", backgroundColor: p.bg }}>
           <ThemeBackdrop />
