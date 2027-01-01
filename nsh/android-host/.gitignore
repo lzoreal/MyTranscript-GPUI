@@ -1,7 +1,0 @@
-# Gradle build outputs of the native host library (prebuilt AAR/JAR are committed).
-build/
-.gradle/
-.kotlin/
-local.properties
-*.iml
-.idea/

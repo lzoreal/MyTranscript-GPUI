@@ -203,7 +203,7 @@ nsh package --target macos --arch universal --sign "Developer ID Application: <T
 | 文件对话框（保存/打开） | `nsh/desktop FileDialog` | 同左 | 同左（GTK） | **不可用** | **不可用** | **不可用** | `FileDialog` 仅桌面；iOS/Android 读文件走 `Picker.pickFiles`（原生宿主 `HostPickerActivity`），导出/保存走剪贴板或分享回退；缺移动端保存对话框 API（nsh 需补） |
 | 系统媒体控件 | MediaSession → SMTC | Now Playing | MPRIS | 锁屏/控制中心 | Kotlin 宿主 MediaSession（通知栏/小组件/耳机键） | `navigator.mediaSession` | 各平台 nsh MediaSession 已接（`store.ts` 在 Android 宿主激活时让出所有权） |
 | 后台播放桥接 | 进程保活；托盘隐藏 | 进程保活；菜单栏托盘 | 进程保活；托盘依赖桌面环境 | **需配置**：`UIBackgroundModes=audio` 已声明；AVAudioSession/后台运行未真机验证 | Kotlin `PlaybackService` 前台服务（`mediaPlayback`） | 浏览器后台标签策略（关闭即停） | iOS 需在 macOS runner 构建签名包后真机验证；无更多 nsh API 缺口记录 |
-| 移动权限 | — | — | — | 通知权限经 `Notifications.requestPermission`（首次播放） | `POST_NOTIFICATIONS` 经原生宿主（`android.ts`）；无宿主回退 nsh Notifications | 通知权限需用户手势（首次播放触发） | iOS 相机/麦克风/相册等权限当前应用未使用；若后续接 ASR/录音需 nsh 权限声明 |
+| 移动权限 | — | — | — | 通知权限经 `Notifications.requestPermission`（首次播放）；`NSMicrophoneUsageDescription` 已声明 | `POST_NOTIFICATIONS` 经原生宿主（`android.ts`）；无宿主回退 nsh Notifications | 通知权限需用户手势（首次播放触发） | iOS 录音/ASR 真机权限弹窗未验；通知权限仍依赖首次播放触发 |
 | 深链接 | `nsh.json schemes:["myt"]` → `UrlScheme.on("open")` → `App.tsx useAppLinkBridge` | 同左 | 同左 | 同左 | 原生 `DeepLinkActivity`（`myt://` intent-filter）+ `UrlScheme` | 仅页面 URL/查询参数 | 桌面/ iOS 的 `myt://` 注册与投递需在对应平台实机验证；Web 无自定义 scheme |
 | 安全区 | 0 | 0 | 0 | `env(safe-area-inset-*)` | `env(safe-area-inset-*)` + 宿主 insets | CSS env | 已应用根容器 |
 
@@ -221,7 +221,7 @@ nsh package --target macos --arch universal --sign "Developer ID Application: <T
 3. **iOS 后台播放与 AVAudioSession**：已声明 `UIBackgroundModes=audio`，但真机后台保活、锁屏播放控制需 macOS runner 签名包验收；本机无法验证。
 4. **iOS/Android 深链**：iOS `CFBundleURLTypes` 由 nsh `schemes` 生成，需 macOS runner 产物用 `plutil`/真机确认；Android 由宿主 manifest 保证（上一轮已交付）。
 5. **Linux/macOS 通知**：macOS 未签名 bundle 的 nsh Notifications 返回 unavailable；Linux 依赖桌面通知服务。
-6. **iOS 权限**：当前仅通知权限；录音/麦克风（后续 ASR）需要 nsh 的隐私权限声明与 Info.plist 用法说明，未在本轮实现。
+6. **iOS 权限**：通知权限 + `NSMicrophoneUsageDescription`（`nsh.json`）已声明；录音/ASR 权限弹窗与后台保活需真机依赖 Apple 签名包验证（当前 CI 产出 unsigned 设备 `.app` 与模拟器 `.app`）。
 
 ## 9. CI 工作流
 

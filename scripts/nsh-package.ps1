@@ -601,7 +601,7 @@ function Invoke-IosTarget {
     # App Store Connect rejects transparent pixels in the device app icon; use the opaque
     # square variant by default while leaving simulator/desktop platforms on the rounded icon.
     $iosIcon = $Icon
-    if ($Icon -eq "assets/icon.svg" -and (Test-Path -LiteralPath "assets/icon-ios.svg")) {
+    if ($Icon -eq "assets/icon.svg" -and (Test-Path -LiteralPath (Join-Path $script:EntryFull "assets/icon-ios.svg"))) {
         $iosIcon = "assets/icon-ios.svg"
     }
     $arguments = @("package", "--target", "ios", "--icon", $iosIcon, "--out", $out)
