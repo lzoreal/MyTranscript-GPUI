@@ -2,10 +2,10 @@
 // `never` check in the default branch turns a missing route into a compile error.
 
 import type { RouteKey } from "./navigation";
-import { AboutPage } from "../../pages/About";
-import { AiPage } from "../../pages/Ai";
-import { AiSettingsPage } from "../../pages/AiSettings";
-import { RulesPage } from "../../pages/Rules";
+import { AndroidAiPage } from "../ai/AndroidAiPage";
+import { AndroidAiSettingsPage } from "../ai/AndroidAiSettingsPage";
+import { AndroidAboutPage } from "../ai/AndroidAboutPage";
+import { AndroidRulesPage } from "../ai/AndroidRulesPage";
 import { AndroidAllShowsPage } from "../home/AndroidAllShowsPage";
 import { AndroidCalendarPage } from "../home/AndroidCalendarPage";
 import { AndroidDiscoverPage } from "../home/AndroidDiscoverPage";
@@ -115,15 +115,15 @@ export function renderAndroidRoute(route: RouteKey) {
     case "year-end":
       return <AndroidYearEndPage />;
 
-    // Shared pages kept as-is until their Android streams replace them
+    // Android AI / settings / rules / about pages
     case "ai":
-      return <AiPage />;
+      return <AndroidAiPage />;
     case "ai-settings":
-      return <AiSettingsPage />;
+      return <AndroidAiSettingsPage />;
     case "rules":
-      return <RulesPage />;
+      return <AndroidRulesPage />;
     case "about":
-      return <AboutPage />;
+      return <AndroidAboutPage />;
 
     default: {
       const unreachable: never = route;
