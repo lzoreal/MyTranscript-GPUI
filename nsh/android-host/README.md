@@ -20,7 +20,7 @@ android-host/
   prebuilt/
     nsh-android-host.aar   宿主库（manifest 组件/权限/queries + layout/drawable/xml/strings）
     kotlin-stdlib.jar      Kotlin 2.2.10 运行时（AAR 不含 stdlib，必须一并列入 libraries）
-  host/src/test/...  HostLyricRules / HostMediaRules / HostAsrRules 纯逻辑单测（21 项，JVM 单测，无需设备）
+  host/src/test/...  HostLyricRules / HostMediaRules / HostAsrRules / HostNetworkRules / FloatingSubtitleRules 纯逻辑单测（33 项，JVM 单测，无需设备）
 ```
 
 ## 构建
@@ -59,6 +59,7 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a --out dist\android\rele
 | `HostInitProvider` (`${applicationId}.hostinit`) | exported=false | 进程启动即初始化 `HostRuntime`、注册 ActivityLifecycleCallbacks |
 | `HostFileProvider` (`${applicationId}.hostfiles`) | exported=false, grantUriPermissions | 分享文件时的 content:// 来源 |
 | `PlaybackService` | exported=false, foregroundServiceType=mediaPlayback | 前台服务（通知 id 4201，channel `myt_playback`）；MediaSession（`myt-playback`），处理 prev/play-pause/next/stop 与耳机媒体键；音频变为 noisy 时暂停并回报 |
+| `FloatingSubtitleService` | exported=false, foregroundServiceType=specialUse | 系统悬浮字幕窗（通知 id 4217，channel `myt_floating_subtitle`，`PROPERTY_SPECIAL_USE_FGS_SUBTYPE` 声明）；`WindowManager` `TYPE_APPLICATION_OVERLAY` 面板，显示当前句（主字幕）/下一句（副字幕）/时间范围；全屏拖动（纵向夹在屏幕内）；暂停、关闭开关或无权限即停服移除窗口 |
 | `TransportReceiver` | exported=false | 通知栏按钮广播 `com.myt.nshhost.action.TRANSPORT`（extra `transport`）与停止/删除通知 |
 | `PlaybackWidgetProvider` | exported=true，`APPWIDGET_UPDATE` + `@xml/widget_myt_info` | 桌面小组件（标题/状态 + 上一首/播放暂停/下一首）；自定义动作 `com.myt.nshhost.action.WIDGET_TRANSPORT` |
 | `DeepLinkActivity` | exported=true, translucent, scheme `myt` | `myt://` VIEW 入口，转交 `HostRuntime.deliverDeepLink`，回到桌面（back）取消 |
@@ -66,7 +67,7 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a --out dist\android\rele
 | `HostPermissionActivity` | exported=false, translucent | 请求 `POST_NOTIFICATIONS` / `RECORD_AUDIO` 的透明壳（不依赖 androidx） |
 | `HostPickerActivity` | exported=false, translucent | `ACTION_OPEN_DOCUMENT` 文件选择壳（文本读文本、其他给 base64，默认上限 1 MiB/文件、最多 8 个） |
 
-权限：`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`POST_NOTIFICATIONS`、`RECORD_AUDIO`（`uses-feature microphone required=false`）。
+权限：`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`FOREGROUND_SERVICE_SPECIAL_USE`、`POST_NOTIFICATIONS`、`RECORD_AUDIO`（`uses-feature microphone required=false`）、`SYSTEM_ALERT_WINDOW`（悬浮字幕，`Settings.ACTION_MANAGE_OVERLAY_PERMISSION` 授权，无运行时弹窗）。
 `<queries>`：声明 `android.speech.RecognitionService` intent，满足 targetSdk 30+ 包可见性，使 `SpeechRecognizer.isRecognitionAvailable` / `isOnDeviceRecognitionAvailable` 能看到系统识别服务。
 
 ## JS ↔ 原生协议
@@ -94,6 +95,10 @@ JS 用 `host.call(name, data, {timeout})`，宿主用 `reply.resolve(map)`/`repl
 | `myt.android.share.file` | `{name, base64 \| path}` | `{shared, uri, name, mime}`；`path` 只允许应用 cache/files 目录内、≤32 MiB |
 | `myt.android.deeplink.current` | `{}` | `{url}`（最近一次 `myt://`，无则空串） |
 | `myt.android.widget.refresh` | `{}` | `{ok:true}` |
+| `myt.android.overlay.status` | `{}` | `{ok, enabled, serviceRunning, overlay:"granted"\|"denied", canDrawOverlays, sanitized?}`；开关持久化在宿主 `overlay_enabled_v1`。若开关开着但悬浮窗权限已被收回：本次读取即把开关落盘为关、停服并清空字幕帧，返回 `enabled:false, sanitized:true` |
+| `myt.android.overlay.settings` | `{}` | `{ok, opened}`；`ACTION_MANAGE_OVERLAY_PERMISSION`（带 `package:` URI）→ 无此入口回退不带 URI 的同 action → 再回退 `ACTION_APPLICATION_DETAILS_SETTINGS`；都失败返回 `{ok:false, opened:false, errorCode:"settings_unavailable"}` |
+| `myt.android.overlay.setEnabled` | `{enabled:boolean}` | 关：落盘 false、停服、清空字幕帧。开：无悬浮窗权限则拒绝（`ok:false, errorCode:"overlay_permission_missing", enabled:false`，不落盘为开）；有权限则落盘 true 并按当前会话同步服务，返回与 `status` 同形（`ok:true`） |
+| `myt.android.overlay.update` | `{title, header, primary, secondary, footer}` | `{ok:true, stored:true, visible}`；`title` 为帧所属曲目标题（宿主只在与会话 `title` 一致时采用该帧），字段压缩空白并截断（title 160 / header 120 / primary 240 / secondary 200 / footer 48），主字幕为空回退 `悬浮字幕已开启`；服务在跑时立即重绘 |
 | `myt.android.media.status` | `{}` | `{ok, probe, frame, analyze, wav16k, ffmpeg:false, backend, targetSampleRate}` |
 | `myt.android.media.probe` | `{base64 \| path \| uri, name?}` | 工作线程执行 `MediaExtractor`/`MediaMetadataRetriever`，返回 `{ok, errorCode?, error?, format, container, mime, durationSecs, sizeBytes, streams[{kind, codec, durationSecs, width, height, sampleRate, channels, bitDepth, bitrateKbps}]}` |
 | `myt.android.media.frame` | `{base64 \| path \| uri, name?, timeSecs, maxWidth?}` | `MediaMetadataRetriever.getFrameAtTime`（优先同步帧，回落最近帧）→ 等比缩放 JPEG(85) base64，返回 `{ok, errorCode?, error?, base64, mime, width, height, timeSecs, bytes}` |
@@ -136,8 +141,41 @@ TS 适配层的降级：非 Android 或 `host.available()` 为假时，`nativeMe
 
 `PlaybackWidgetProvider` 显示标题与状态（播放中/已暂停/已停止），按钮发
 `com.myt.nshhost.action.WIDGET_TRANSPORT`（extra `transport` = toggle/prev/next），点击主体打开应用。
-数据来自 `HostStore` SharedPreferences（`myt_nsh_host`：`session_v1` / `lyrics_v1` / `last_deeplink_v1`）。
+数据来自 `HostStore` SharedPreferences（`myt_nsh_host`：`session_v1` / `lyrics_v1` / `last_deeplink_v1` / `overlay_enabled_v1`）。
 **限制**：应用进程被杀后小组件只能拉起应用并投递 transport 事件，不能原生直接起播。
+
+## 系统悬浮字幕（TYPE_APPLICATION_OVERLAY）
+
+旧 Android `FloatingSubtitleService` / `FloatingSubtitleBus` / `FloatingSubtitleController` 的 nsh 对应实现：
+
+- **开关与权限**：开关真值是宿主 `HostStore` 的 `overlay_enabled_v1`（对应旧 `prefs.moduleFloat`），TS 不另存一份；
+  设置页「设置 → 系统与通知」新增「悬浮字幕」开关、「悬浮窗权限」状态行、「去授权 / 权限设置」按钮与
+  「悬浮字幕服务」运行状态行（仅在宿主可用时显示）。旧 Android 的 `moduleTranscript` 开关在 nsh 中不存在
+  （文字稿/歌词是核心能力，无模块开关），因此不再作为悬浮字幕的前置条件。
+- **生命周期**（对照旧 `FloatingSubtitleController.syncService`）：仅当 `enabled && canDrawOverlays && session.hasTrack && session.isPlaying`
+  时驻留前台服务；每次 `myt.android.session.update` 都调用 `HostFloatingOverlay.syncWithSession`，
+  所以暂停/停止/切到无曲目即停服移除窗口，恢复播放即重新拉起——不依赖 TS 页面是否挂载。
+  `overlay.setEnabled(true)` 也复用同一同步逻辑（暂停时开启只落盘开关，不立即起窗，对齐旧行为）。
+- **默认文案**：服务刚起、尚无任何帧时显示旧默认 `悬浮字幕已开启`；无曲目时 TS 帧为 `还没有正在播放的单集`，
+  有曲目但无文字稿/歌词时为 `暂无字幕`（不伪造句子）。旧版主/副字幕是「英文原句 + 中文翻译」；
+  nsh 文字稿没有译文，因此主字幕 = 当前句，副字幕 = 下一句，页脚 = `m:ss–m:ss`（最后一句无下一句时为起始 + 4s，与桌面字幕一致）。
+- **帧来源与优先级**（`FloatingSubtitleRules.resolve`）：
+  1. TS `myt.android.overlay.update` 推送的帧（带 `title`，仅当 `title == session.title` 时采用，避免切曲后残留上一首）；
+     Android 播放器页 `effect` 在 `track()/playback()` 变化时推送，另在真宿主上安装 500ms 轻轮询
+     （`ensureFloatingSubtitleWatcher`，仅在 `hostAvailable()` 时启动），页面卸载/应用退后台后仍能跟随当前句；
+  2. 宿主从全局同步的 `lyrics.update`（`lyrics_v1`）+ `session.update` 的 `positionMs` 自行推导当前/下一行歌词，
+     用于不挂播放器页时的音乐曲目（`FloatingSubtitleRules.lyricFrame`）；
+  3. 以上都没有时回退默认文案。`lyrics.update` 后宿主也会请求服务重绘。
+- **窗口与交互**：`TYPE_APPLICATION_OVERLAY`、`FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL`、`TOP|START`，
+  初始 x=18dp、y=屏高 66%，宽 `min(屏宽 92%, 480dp)` 减内边距；深色圆角 16dp 底（`#EB101018` + 1dp 33% 白描边），
+  标题 10sp `#8FE4D7` 粗体、主字幕 16sp 白色粗体（最多 2 行）、副字幕 13sp `#D6FFFFFF`（最多 2 行）、页脚 10sp `#99FFFFFF`；
+  4dp 拖动阈值，纵向夹在 `[-12dp, 屏高-48dp]`，横向不设限；单击无动作（与旧版一致），通知栏点击打开应用。
+- **降级**：非 Android / 无宿主 / Web 下 `overlayStatus()` 返回 `null`、`openOverlaySettings()` 返回 `false`、
+  `setFloatingSubtitleEnabled()` 返回 `null`、`syncFloatingSubtitle()` 为空操作且不启动轮询定时器；
+  设置页显示权限「不可用 / 未连接宿主」，开关保持关闭，触发开关或「去授权」只给提示，不伪造已开启或运行中。
+- **已知限制**：播客文字稿行只由 TS 帧提供——若从未打开过播放器页/设置页（宿主未启用 TS 轮询）就起播，悬浮窗只会显示
+  默认文案或已有歌词；应用进程被杀后不自动重建悬浮窗（`START_NOT_STICKY`）；覆盖窗不持久化拖动位置；
+  旧版模块开关文案「可在应用设置 → 模块开关中关闭」改为 nsh 实际路径「可在应用设置中关闭」。
 
 ## 锁屏 / 灵动岛 / AOD 歌词（HyperOS 焦点通知桥接）
 
@@ -237,6 +275,9 @@ nsh standalone APK 自带一个 Android MediaSession 模块（发静音 MediaSty
   TS 降级单测，未在真机 UI 触发）。
 - 系统返回手势/预测式返回与三键导航下的辅助 Activity 取消行为；实体刘海/挖孔设备上的 `insets` 数值。
 - arm64-v8a 真机运行（模拟器为 x86_64，APK 同时含 arm64-v8a 与 x86_64）。
+- 系统悬浮字幕：`SYSTEM_ALERT_WINDOW` 授权页跳转与返回后权限回读、`TYPE_APPLICATION_OVERLAY` 窗口在真机/模拟器上的
+  实际显示与层级、全屏拖动与纵向上限、暂停/恢复时前台服务（`specialUse`）启停与 Android 14/15 通知栏呈现、
+  悬浮窗开启且应用退后台时继续跟随当前句、`overlay_enabled_v1` 跨进程重启后的行为、撤销权限后 `sanitized` 路径。
 - release 变体仅用 debug key 打占位包，未做正式签名与混淆验证。
 
 ## 自主设计决策速记
@@ -252,3 +293,4 @@ nsh standalone APK 自带一个 Android MediaSession 模块（发静音 MediaSty
 9. 通知权限只在首次进入 `playing` 时请求一次（每进程），不在启动时打扰；用户拒绝后不反复弹。
 10. debug/release 用不同 `--out`，不递增 `version`/`build`；release 以 debug key 占位签名，正式发布再传 `--keystore` 等参数。
 11. 会话/歌词同步在 TS 适配层做去重（会话按 10s 位置桶，歌词按当前行索引与相邻行文本），避免 4Hz 进度事件刷爆 host 通道。
+12. 悬浮字幕开关真值放宿主 `overlay_enabled_v1` 而非 TS Storage：暂停/恢复的服务同步发生在宿主 `session.update` 热路径上，单真值可避免双写不一致；TS 只把 `status/sanitized` 如实映射到 UI。帧去重沿用 `syncLyrics` 的 last-key + 单飞行合并写法；TS 侧 500ms 轮询只在真宿主上安装，用于页面卸载后的持续跟随，不作为开关真值。

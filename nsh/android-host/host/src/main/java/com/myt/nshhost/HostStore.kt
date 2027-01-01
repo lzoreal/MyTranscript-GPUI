@@ -155,10 +155,18 @@ class HostStore(context: Context) {
         prefs.edit().putString(KEY_LAST_DEEPLINK, url.take(2048)).apply()
     }
 
+    /** Persisted switch for the system floating subtitle overlay (legacy prefs.moduleFloat). */
+    fun loadOverlayEnabled(): Boolean = prefs.getBoolean(KEY_OVERLAY_ENABLED, false)
+
+    fun saveOverlayEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_OVERLAY_ENABLED, enabled).apply()
+    }
+
     companion object {
         private const val PREFS = "myt_nsh_host"
         private const val KEY_SESSION = "session_v1"
         private const val KEY_LYRICS = "lyrics_v1"
         private const val KEY_LAST_DEEPLINK = "last_deeplink_v1"
+        private const val KEY_OVERLAY_ENABLED = "overlay_enabled_v1"
     }
 }

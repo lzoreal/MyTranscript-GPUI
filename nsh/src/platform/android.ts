@@ -786,6 +786,145 @@ export async function saveFile(file: AndroidSaveFile): Promise<AndroidSaveResult
   return res;
 }
 
+// ---------- floating subtitle overlay ----------
+
+export type AndroidOverlayPermissionState = "granted" | "denied" | "unavailable";
+
+export interface AndroidOverlayStatus {
+  permission: AndroidOverlayPermissionState;
+  canDrawOverlays: boolean;
+  /** Persisted switch on the host (`overlay_enabled_v1`). */
+  enabled: boolean;
+  /** True while the native FloatingSubtitleService (foreground + overlay window) is attached. */
+  serviceRunning: boolean;
+  /** Host turned the switch off because overlay permission was revoked. */
+  sanitized?: boolean;
+  errorCode?: string;
+}
+
+export interface AndroidFloatingSubtitlePayload {
+  /** Track title the frame belongs to; the host only draws it for the matching session title. */
+  title: string;
+  header: string;
+  primary: string;
+  secondary: string;
+  footer: string;
+}
+
+export const FLOATING_SUBTITLE_DEFAULT_PRIMARY = "悬浮字幕已开启";
+const OVERLAY_TITLE_MAX = 160;
+const OVERLAY_HEADER_MAX = 120;
+const OVERLAY_PRIMARY_MAX = 240;
+const OVERLAY_SECONDARY_MAX = 200;
+const OVERLAY_FOOTER_MAX = 48;
+
+function cleanOverlayText(raw: unknown, max: number): string {
+  if (typeof raw !== "string") return "";
+  const collapsed = raw.replace(/\s+/g, " ").trim();
+  return collapsed.length > max ? collapsed.slice(0, max) : collapsed;
+}
+
+/** Trims/caps a floating subtitle frame; a blank primary falls back to the host idle placeholder. */
+export function normalizeFloatingSubtitlePayload(
+  raw: Partial<AndroidFloatingSubtitlePayload> | null | undefined,
+): AndroidFloatingSubtitlePayload {
+  const primary = cleanOverlayText(raw?.primary, OVERLAY_PRIMARY_MAX);
+  return {
+    title: cleanOverlayText(raw?.title, OVERLAY_TITLE_MAX),
+    header: cleanOverlayText(raw?.header, OVERLAY_HEADER_MAX),
+    primary: primary.length > 0 ? primary : FLOATING_SUBTITLE_DEFAULT_PRIMARY,
+    secondary: cleanOverlayText(raw?.secondary, OVERLAY_SECONDARY_MAX),
+    footer: cleanOverlayText(raw?.footer, OVERLAY_FOOTER_MAX),
+  };
+}
+
+/**
+ * Normalizes a `myt.android.overlay.status` / `setEnabled` reply. Returns `null` for malformed
+ * payloads so the UI never invents a permission or switch state.
+ */
+export function normalizeOverlayStatus(raw: unknown): AndroidOverlayStatus | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const hasOverlay = obj.overlay === "granted" || obj.overlay === "denied";
+  const hasBool = typeof obj.canDrawOverlays === "boolean";
+  if (!hasOverlay && !hasBool && obj.ok !== true) return null;
+  const granted = obj.overlay === "granted" || obj.canDrawOverlays === true;
+  const status: AndroidOverlayStatus = {
+    permission: granted ? "granted" : "denied",
+    canDrawOverlays: granted,
+    enabled: obj.enabled === true,
+    serviceRunning: obj.serviceRunning === true,
+  };
+  if (obj.sanitized === true) status.sanitized = true;
+  if (typeof obj.errorCode === "string" && obj.errorCode.trim().length > 0) {
+    status.errorCode = obj.errorCode.trim().slice(0, 64);
+  }
+  return status;
+}
+
+/** Native overlay switch + permission state; `null` off Android, without the host, or on failure. */
+export async function overlayStatus(): Promise<AndroidOverlayStatus | null> {
+  if (!hostAvailable()) return null;
+  const res = await callAndroidHost<Record<string, unknown>>("myt.android.overlay.status", {}, 2500);
+  return normalizeOverlayStatus(res);
+}
+
+/** Opens the system "display over other apps" screen; false when the host could not launch it. */
+export async function openOverlaySettings(): Promise<boolean> {
+  if (!hostAvailable()) return false;
+  const res = await callAndroidHost<{ opened?: boolean }>("myt.android.overlay.settings", {}, 2500);
+  return res?.opened === true;
+}
+
+/**
+ * Flips the persisted overlay switch. Enabling without overlay permission is refused by the
+ * host (`errorCode: "overlay_permission_missing"`, `enabled: false`); never throws.
+ */
+export async function setFloatingSubtitleEnabled(enabled: boolean): Promise<AndroidOverlayStatus | null> {
+  if (!hostAvailable()) return null;
+  const res = await callAndroidHost<Record<string, unknown>>(
+    "myt.android.overlay.setEnabled",
+    { enabled: enabled === true },
+    3000,
+  );
+  return normalizeOverlayStatus(res);
+}
+
+let lastOverlayKey = "";
+let overlayInFlight = false;
+let pendingOverlay: AndroidFloatingSubtitlePayload | null = null;
+
+function overlayKey(p: AndroidFloatingSubtitlePayload): string {
+  return JSON.stringify([p.title, p.header, p.primary, p.secondary, p.footer]);
+}
+
+/** Pushes the current/next subtitle frame to the native overlay; deduplicated to frame changes. */
+export function syncFloatingSubtitle(payload: AndroidFloatingSubtitlePayload): void {
+  if (!hostAvailable()) return;
+  const clean = normalizeFloatingSubtitlePayload(payload);
+  const key = overlayKey(clean);
+  if (key === lastOverlayKey) return;
+  lastOverlayKey = key;
+  pendingOverlay = clean;
+  void flushFloatingSubtitle();
+}
+
+async function flushFloatingSubtitle(): Promise<void> {
+  if (overlayInFlight) return;
+  overlayInFlight = true;
+  try {
+    while (pendingOverlay) {
+      const next = pendingOverlay;
+      pendingOverlay = null;
+      const res = await callAndroidHost<{ ok?: boolean }>("myt.android.overlay.update", next, 2500);
+      if (!res || res.ok !== true) lastOverlayKey = "";
+    }
+  } finally {
+    overlayInFlight = false;
+    if (pendingOverlay) void flushFloatingSubtitle();
+  }
+}
+
 // ---------- widget ----------
 
 /** Asks the host to redraw the home screen widget from the stored session. */
@@ -800,4 +939,7 @@ export function resetAdapterStateForTest(): void {
   pendingSession = null;
   pendingLyrics = null;
   probePromise = null;
+  lastOverlayKey = "";
+  overlayInFlight = false;
+  pendingOverlay = null;
 }
