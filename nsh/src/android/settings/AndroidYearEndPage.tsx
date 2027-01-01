@@ -1,5 +1,5 @@
 // Android 年度回顾页：复用 yearreview 纯函数与真实收听/学习/摘录数据，单列布局，空态与错误态如实展示。
-import { Scroll, View, signal } from "nsh";
+import { Scroll, View, effect, signal, untracked } from "nsh";
 import { alpha } from "../../theme/color";
 import { goBack, navigateTab, resolvedTheme } from "../../store";
 import { ScreenHeader, Txt } from "../../ui";
@@ -117,17 +117,22 @@ function ReviewBody(props: { review: YearReview; sample: boolean }) {
                 testID="android-year-end-share"
                 onPress={() => {
                   actionNote.set(null);
-                  void shareText(review.shareLines.join("\n"), `${review.year} 年度回顾`).then((res) => {
-                    if (res === "chooser") actionNote.set("已打开系统分享");
-                    else if (res === "clipboard") actionNote.set("文案已复制");
-                    else actionNote.set("无法分享");
-                  });
+                  void shareText(review.shareLines.join("\n"), `${review.year} 年度回顾`)
+                    .then((res) => {
+                      if (res === "chooser") actionNote.set("已打开系统分享");
+                      else if (res === "clipboard") actionNote.set("文案已复制");
+                      else actionNote.set("无法分享");
+                    })
+                    .catch(() => actionNote.set("无法分享"));
                 }}
               />
               <PillButton
                 label="复制 Markdown"
                 testID="android-year-end-copy"
-                onPress={() => void copyText("年度回顾", yearReviewText(review))}
+                onPress={() => {
+                  actionNote.set(null);
+                  void copyText("年度回顾", yearReviewText(review));
+                }}
               />
             </View>
             {actionNote() ? (
@@ -141,6 +146,15 @@ function ReviewBody(props: { review: YearReview; sample: boolean }) {
 }
 
 export function AndroidYearEndPage() {
+  effect(() => {
+    const reset = () => {
+      pickedYear.set(null);
+      showSample.set(false);
+      actionNote.set(null);
+    };
+    queueMicrotask(() => untracked(reset));
+    return () => untracked(reset);
+  });
   return () => {
     const r = resolvedTheme();
     const p = r.palette;

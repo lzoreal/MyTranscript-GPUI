@@ -1,5 +1,5 @@
 // Android 设置页：外观、播放、系统与通知、下载入口、AI/转写入口、数据与存储、关于；所有开关写入真实 state/store。
-import { Scroll, Storage, View, effect, signal } from "nsh";
+import { Scroll, Storage, View, effect, signal, untracked } from "nsh";
 import { Slider } from "nsh/base";
 import {
   a11y,
@@ -39,7 +39,7 @@ import { ensureLibraryBoot } from "../library/state";
 import { bootstrapAndroidTranscript } from "../transcript/transcriptState";
 import { backupOverview } from "./backupRuntime";
 import { backupBusy, backupNotice, clearBackupNotice, runBackupExport, runBackupImport } from "./backupActions";
-import { loadWebDavConfig } from "./webdavActions";
+import { clearWebDavNotice, loadWebDavConfig } from "./webdavActions";
 import { BackupWebDavSection } from "./backupWebDavSection";
 
 type PendingConfirm = "listening" | "appearance";
@@ -208,6 +208,13 @@ function AiSection() {
           onPress={() => openScreen("ai-settings")}
         />
         <NavRow
+          icon="info"
+          label="AI 助手"
+          value={s.llm.model ? "打开" : "未配置模型"}
+          testID="android-settings-ai-page"
+          onPress={() => openScreen("ai")}
+        />
+        <NavRow
           icon="theme"
           label="翻译"
           value={`${engineLabel} · ${s.lang}`}
@@ -310,15 +317,22 @@ function AboutSection() {
 export function AndroidSettingsPage() {
   effect(() => {
     queueMicrotask(() => {
-      clearBackupNotice();
-      void loadWebDavConfig();
-      void ensureLibraryBoot();
-      void bootstrapAndroidTranscript();
-      void bootstrapAiState();
-      void refreshSystemStatus();
+      untracked(() => {
+        pendingConfirm.set(null);
+        clearBackupNotice();
+        clearWebDavNotice();
+        void loadWebDavConfig();
+        void ensureLibraryBoot();
+        void bootstrapAndroidTranscript();
+        void bootstrapAiState();
+        void refreshSystemStatus();
+      });
     });
     return () => {
-      invalidateSystemStatus();
+      untracked(() => {
+        pendingConfirm.set(null);
+        invalidateSystemStatus();
+      });
     };
   });
 

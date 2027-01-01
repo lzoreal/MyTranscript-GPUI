@@ -1,5 +1,5 @@
 // Android 插件管理页：本地导入插件、查看状态/权限/签名/错误，启停与移除确认；不提供插件市场入口。
-import { Scroll, View, signal } from "nsh";
+import { Scroll, View, effect, signal, untracked } from "nsh";
 import { Switch } from "nsh/base";
 import { goBack, openScreen, resolvedTheme, showToast } from "../../store";
 import { Icon, IconButton, ScreenHeader, Txt } from "../../ui";
@@ -11,6 +11,7 @@ import {
   importPluginBytes,
   isHighRiskPermission,
   isRuntimeAvailable,
+  missingPermissions,
   permissionLabel,
   pluginDisplayStatus,
   pluginRuntimeErrors,
@@ -21,10 +22,12 @@ import {
   type InstalledPlugin,
 } from "../../plugins";
 import { ConfirmDialog, InfoRow, PillButton, SectionTitle } from "./parts";
+import { isAudioPlugin, sourceKind, sourceStatus } from "./audioSources";
 
 const MAX_IMPORT_BYTES = 16 * 1024 * 1024;
 
 const importError = signal<string | null>(null);
+const importBusy = signal<boolean>(false);
 const pendingRemoveId = signal<string | null>(null);
 const authTargetId = signal<string | null>(null);
 const authChecked = signal<Record<string, boolean>>({});
@@ -41,7 +44,9 @@ function closeRemoveDialog(): void {
 }
 
 async function pickPluginFile(): Promise<void> {
+  if (importBusy()) return;
   importError.set(null);
+  importBusy.set(true);
   try {
     const files = await pickFiles({
       mimeTypes: ["application/zip", "application/json", "text/javascript", "application/javascript"],
@@ -81,17 +86,20 @@ async function pickPluginFile(): Promise<void> {
   } catch {
     importError.set("无法读取插件文件");
     showToast("无法读取插件文件");
+  } finally {
+    importBusy.set(false);
   }
 }
 
-function statusLabel(plugin: InstalledPlugin): string {
+function pluginStatus(plugin: InstalledPlugin): { label: string; missing: string[] } {
+  const missing = missingPermissions(plugin.manifest.permissions, plugin.grantedPermissions ?? []);
   switch (pluginDisplayStatus(plugin)) {
     case "running":
-      return "运行中";
+      return { label: missing.length > 0 ? "缺少权限" : "运行中", missing };
     case "needs-runtime":
-      return "需 QuickJS 运行时";
+      return { label: "需 QuickJS 运行时", missing };
     default:
-      return "未启用";
+      return { label: "未启用", missing };
   }
 }
 
@@ -166,7 +174,9 @@ function PluginRow(props: { plugin: InstalledPlugin; runtimeError?: string; quic
     const pl = props.plugin;
     const m = pl.manifest;
     const quickjs = m.runtime === "quickjs";
-    const status = statusLabel(pl);
+    const statusInfo = pluginStatus(pl);
+    const status = statusInfo.label;
+    const missing = statusInfo.missing;
     const on = pl.enabled && status !== "需 QuickJS 运行时";
     const granted = new Set(pl.grantedPermissions ?? []);
     const sourceLabel = m.audioSource
@@ -196,9 +206,14 @@ function PluginRow(props: { plugin: InstalledPlugin; runtimeError?: string; quic
               </View>
             ) : null}
           </View>
-          <Txt size={12.5} tone={status === "运行中" ? "accent" : "muted"} testID={`android-plugin-status-${m.id}`}>
+          <Txt size={12.5} tone={status === "运行中" ? "accent" : status === "缺少权限" ? "danger" : "muted"} testID={`android-plugin-status-${m.id}`}>
             {status} · {m.runtime}
           </Txt>
+          {pl.enabled && missing.length > 0 ? (
+            <Txt size={12} tone="danger" testID={`android-plugin-missing-${m.id}`}>
+              缺少权限：{missing.map(permissionLabel).join("、")}
+            </Txt>
+          ) : null}
           {status === "需 QuickJS 运行时" && !props.quickjsReady ? (
             <Txt size={12} tone="dim" testID={`android-plugin-runtime-reason-${m.id}`}>
               QuickJS 运行时不可用
@@ -274,6 +289,15 @@ function PluginRow(props: { plugin: InstalledPlugin; runtimeError?: string; quic
 }
 
 export function AndroidPluginManagementPage() {
+  effect(() => {
+    const reset = () => {
+      importError.set(null);
+      closeAuthDialog();
+      closeRemoveDialog();
+    };
+    queueMicrotask(() => untracked(reset));
+    return () => untracked(reset);
+  });
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
@@ -283,6 +307,9 @@ export function AndroidPluginManagementPage() {
     const declarativeCount = list.filter((pl) => pl.manifest.runtime === "declarative").length;
     const quickjsCount = list.filter((pl) => pl.manifest.runtime === "quickjs").length;
     const enabledCount = list.filter((pl) => pluginDisplayStatus(pl) === "running").length;
+    const audioList = list.filter(isAudioPlugin);
+    const audioReady = audioList.filter((pl) => sourceStatus(pl, quickjsReady).ready).length;
+    const importing = importBusy();
 
     const removeTarget = pendingRemoveId() ? list.find((pl) => pl.manifest.id === pendingRemoveId()) ?? null : null;
     const authTarget = authTargetId() ? list.find((pl) => pl.manifest.id === authTargetId()) ?? null : null;
@@ -297,12 +324,13 @@ export function AndroidPluginManagementPage() {
             <View
               role="button"
               accessibilityLabel="导入插件文件"
+              accessibilityState={{ disabled: importing }}
               testID="android-plugin-import"
               onPress={() => void pickPluginFile()}
-              style={{ flexDirection: "row", alignItems: "center", gap: 4, height: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: p.panel2 }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 4, height: 36, paddingHorizontal: 14, borderRadius: 999, backgroundColor: p.panel2, opacity: importing ? 0.55 : 1 }}
             >
               <Icon name="download" size={16} color={p.soft} />
-              <Txt size={13.5} weight={600} tone="soft">导入</Txt>
+              <Txt size={13.5} weight={600} tone="soft">{importing ? "导入中" : "导入"}</Txt>
             </View>
           }
         />
@@ -342,7 +370,29 @@ export function AndroidPluginManagementPage() {
 
             <View style={{ gap: 2 }}>
               <SectionTitle label="音源" />
-              <Txt size={12.5} tone="muted" leading={18}>音乐与有声书音源随插件提供，在插件内导入与启停。</Txt>
+              <Txt size={12.5} tone="muted" leading={18}>音乐与有声书音源随插件提供，不提供独立音源导入；启用状态与权限在插件内管理。</Txt>
+              {audioList.length === 0 ? (
+                <Txt size={12.5} tone="muted" testID="android-plugin-audio-empty" style={{ paddingVertical: 6 }}>暂无插件提供音源</Txt>
+              ) : (
+                <View style={{ gap: 0 }}>
+                  <InfoRow label="音源状态" value={`可用 ${audioReady} / ${audioList.length}`} testID="android-plugin-audio-summary" />
+                  {audioList.map((pl) => {
+                    const st = sourceStatus(pl, quickjsReady);
+                    const err = runtimeErrors[pl.manifest.id];
+                    const missing = missingPermissions(pl.manifest.permissions, pl.grantedPermissions ?? []);
+                    const detail = missing.length > 0 && pl.enabled
+                      ? `${st.label}（缺少：${missing.map(permissionLabel).join("、")}）`
+                      : st.label;
+                    return (
+                      <InfoRow
+                        label={pl.manifest.name}
+                        value={`${sourceKind(pl)} · ${detail}${err ? " · 运行错误" : ""}`}
+                        testID={`android-plugin-audio-${pl.manifest.id}`}
+                      />
+                    );
+                  })}
+                </View>
+              )}
               <PillButton label="查看音源" testID="android-plugin-open-audio-sources" onPress={() => openScreen("android-audio-sources")} />
             </View>
 
