@@ -61,7 +61,7 @@ const SLOT_PLUGIN_MANIFEST = {
 };
 
 async function openPlugins(storage?: Record<string, string>) {
-  const app = await open("./App.tsx", storage ? { storage } : undefined);
+  const app = await open("./App.tsx", storage ? { platform: "windows", storage } : { platform: "windows" });
   await app.press("id:nav-me");
   await app.waitFor("id:row-plugins");
   await app.press("id:row-plugins");
@@ -305,6 +305,7 @@ test("plugins page: legacy state plugins migrate into the registry with grants p
     builtin: false,
   };
   const app = await open("./App.tsx", {
+    platform: "windows",
     storage: { "myt.nsh.state.v1": JSON.stringify({ plugins: [legacy] }) },
   });
   await app.waitFor("id:plugin-slot-legacy.slot");

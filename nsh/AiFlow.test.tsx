@@ -1,7 +1,7 @@
 import { expect, open, test } from "nsh/test";
 
 test("AI assistant: local overview, mindmap and unconfigured ask state", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:nav-me");
   await app.waitFor("id:row-ai");
   await app.press("id:row-ai");
@@ -26,7 +26,7 @@ test("AI assistant: local overview, mindmap and unconfigured ask state", async (
 });
 
 test("AI library: empty state without real transcripts and entry to transcript page", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:nav-me");
   await app.waitFor("id:row-ai");
   await app.press("id:row-ai");
@@ -40,7 +40,7 @@ test("AI library: empty state without real transcripts and entry to transcript p
 });
 
 test("smart rules page: list, toggle, priority and applied effect controls", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:nav-me");
   await app.waitFor("id:row-rules");
   await app.press("id:row-rules");
@@ -61,6 +61,7 @@ test("smart rules page: list, toggle, priority and applied effect controls", asy
 
 test("AI settings page shows persisted config loaded after bootstrap", async () => {
   const app = await open("./App.tsx", {
+    platform: "windows",
     storage: {
       "mt.nsh.ai.config": JSON.stringify({
         llm: { provider: "deepseek", endpoint: "https://api.deepseek.com/v1", key: "sk-seeded", model: "deepseek-chat" },
@@ -80,7 +81,7 @@ test("AI settings page shows persisted config loaded after bootstrap", async () 
 });
 
 test("transcript & share card pages: stats, export actions and preview", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:nav-me");
   await app.waitFor("id:row-transcript");
   await app.press("id:row-transcript");
@@ -109,7 +110,7 @@ test("transcript & share card pages: stats, export actions and preview", async (
 });
 
 test("study page: add vocab, practice and CSV action", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:nav-me");
   await app.waitFor("id:row-study");
   await app.press("id:row-study");
@@ -142,7 +143,7 @@ test("study page: add vocab, practice and CSV action", async () => {
 });
 
 test("year review uses labelled sample data and exposes copy actions", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:nav-me");
   await app.waitFor("id:row-year-end");
   await app.press("id:row-year-end");
@@ -157,7 +158,7 @@ test("year review uses labelled sample data and exposes copy actions", async () 
 });
 
 test("player transcript wires excerpt capture into study excerpts", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:hero-play");
   await app.waitFor("id:player-title");
   await app.press("id:player-tab-transcript");

@@ -14,7 +14,7 @@ function findNode(app: any, testID: string): any {
 }
 
 test("home boots with hero, plugins and compact tabs", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   const texts = app.texts();
   expect(texts).toContain("MyTranscript");
   expect(texts).toContain("纸感");
@@ -28,7 +28,7 @@ test("home boots with hero, plugins and compact tabs", async () => {
 });
 
 test("radio search, category filter and follow", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:nav-radio");
   await app.waitFor("id:radio-list");
   expect(app.texts()).toContain("电台");
@@ -55,7 +55,7 @@ test("radio search, category filter and follow", async () => {
 });
 
 test("playing a station opens player, pauses, resumes and floats mini player", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   const first = RADIO_STATIONS[0];
   await app.press("id:nav-radio");
   await app.waitFor(`id:station-play-${first.id}`);
@@ -96,7 +96,7 @@ test("playing a station opens player, pauses, resumes and floats mini player", a
 });
 
 test("demo track: lyrics seek, transcript tab, style slots", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:hero-play");
   await app.waitFor("id:player-title");
   expect(app.texts("id:player-title")[0]).toBe("夜航");
@@ -125,7 +125,7 @@ test("demo track: lyrics seek, transcript tab, style slots", async () => {
 });
 
 test("lyric highlighting only re-renders rows when the active line index changes", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:hero-play");
   await app.waitFor("id:lyric-active");
   await app.wait(100);
@@ -148,7 +148,7 @@ test("lyric highlighting only re-renders rows when the active line index changes
 });
 
 test("themes: built-in switching updates player style preview and slots", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:nav-me");
   await app.press("id:row-themes");
   await app.waitFor("id:theme-list");
@@ -197,6 +197,7 @@ test("custom theme restored from storage can be applied and removed", async () =
     lyric_style: { layout: "scroll", align: "center", highlight: "line", effect: "none" },
   };
   const app = await open("./App.tsx", {
+    platform: "windows",
     storage: {
       "myt.nsh.state.v1": JSON.stringify({
         appearance: "dark",
@@ -225,7 +226,7 @@ test("custom theme restored from storage can be applied and removed", async () =
 });
 
 test("plugins: toggling a declarative plugin removes its home slot; native quickjs runtime is available", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.waitFor("id:plugin-slot-myt.deep-night-radio");
   expect(app.viewStyle("id:plugin-slot-myt.world-news")).not.toBeNull();
 
@@ -255,7 +256,7 @@ test("plugins: toggling a declarative plugin removes its home slot; native quick
 });
 
 test("appearance settings: mode, high contrast, eink, font scale reset", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.press("id:nav-me");
   await app.press("id:row-appearance");
   await app.waitFor("id:appearance-mode-dark");
@@ -273,7 +274,7 @@ test("appearance settings: mode, high contrast, eink, font scale reset", async (
 });
 
 test("appearance switches repaint the palette and reset restores it", async () => {
-  const app = await open("./App.tsx");
+  const app = await open("./App.tsx", { platform: "windows" });
   await app.waitFor("id:home-hero");
   const lightAccent = (app.viewStyle("id:home-hero") as any).backgroundColor;
 

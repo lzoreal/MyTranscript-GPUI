@@ -94,6 +94,7 @@ test("gallery: multi-repo catalog, preview cache, manual refresh, 6h cache and p
     },
   };
   const app = await open("./App.tsx", {
+    platform: "windows",
     network,
     storage: {
       [PREFS_KEY]: JSON.stringify({ repos: [DEFAULT_REPO, EXAMPLE_REPO], selectedPlayerId: null, selectedLyricId: null, installedStyles: {} }),
@@ -123,6 +124,7 @@ test("gallery: multi-repo catalog, preview cache, manual refresh, 6h cache and p
   // Reopen with the saved storage: fresh cache served with zero network requests.
   let reRequests = 0;
   const cachedApp = await open("./App.tsx", {
+    platform: "windows",
     network: { "*": () => { reRequests++; return { error: "offline" }; } },
     storage: saved,
   });
@@ -148,6 +150,7 @@ test("gallery: multi-repo catalog, preview cache, manual refresh, 6h cache and p
   ]);
   let exampleHits = 0;
   const staleApp = await open("./App.tsx", {
+    platform: "windows",
     network: {
       "*": (req: any) => {
         const url: string = req.url;
@@ -201,7 +204,7 @@ test("repos: validation, add, reorder priority, remove fallback to default and i
       return { error: "offline" };
     },
   };
-  const app = await open("./App.tsx", { network });
+  const app = await open("./App.tsx", { platform: "windows", network });
   await gotoThemes(app);
   await until(app, () => releaseOld !== null, "first catalog request in flight");
 
@@ -254,6 +257,7 @@ test("gallery errors: all repos offline shows error + empty state, manual refres
   let online = false;
   const exampleCatalog = catalog([playerItem("recover", "恢复样式")]);
   const app = await open("./App.tsx", {
+    platform: "windows",
     network: {
       "*": (req: any) => {
         const url: string = req.url;
@@ -332,7 +336,7 @@ test("remote styles: install player/lyric presets, cache reuse, theme activation
       return { error: "offline" };
     },
   };
-  const app = await open("./App.tsx", { network });
+  const app = await open("./App.tsx", { platform: "windows", network });
   await gotoThemes(app);
   await app.waitFor("id:gallery-card-player-apple");
   await app.waitFor("id:gallery-card-theme-remote-night");
@@ -387,6 +391,7 @@ test("remote styles: install player/lyric presets, cache reuse, theme activation
   // Reopen offline with saved storage: presets/styles and theme restored from persistence.
   let reopenRequests = 0;
   const restored = await open("./App.tsx", {
+    platform: "windows",
     network: { "*": () => { reopenRequests++; return { error: "offline" }; } },
     storage: saved,
   });
@@ -439,6 +444,7 @@ test("theme import/export: ZIP package via picker, validation errors, persistenc
   };
   let nextPick: any[] = [];
   const app = await open("./App.tsx", {
+    platform: "windows",
     network: { "*": () => ({ error: "offline" }) },
     modules: {
       "nsh/desktop": { "FileDialog.saveFile": () => null },
@@ -494,6 +500,7 @@ test("theme import/export: ZIP package via picker, validation errors, persistenc
 
   // Reopen with persisted assets: theme, previews and backdrop restore offline.
   const restored = await open("./App.tsx", {
+    platform: "windows",
     network: { "*": () => ({ error: "offline" }) },
     storage: saved,
   });
@@ -512,6 +519,7 @@ test("theme import/export: ZIP package via picker, validation errors, persistenc
   const einkState = JSON.parse(saved[STATE_KEY]);
   einkState.a11y = { highContrast: false, eink: true, fontScale: 1, reduceMotion: false };
   const eink = await open("./App.tsx", {
+    platform: "windows",
     network: { "*": () => ({ error: "offline" }) },
     storage: { ...saved, [STATE_KEY]: JSON.stringify(einkState) },
   });
@@ -529,6 +537,7 @@ test("theme import/export: ZIP package via picker, validation errors, persistenc
   const calmState = JSON.parse(saved[STATE_KEY]);
   calmState.a11y = { highContrast: false, eink: false, fontScale: 1, reduceMotion: true };
   const calm = await open("./App.tsx", {
+    platform: "windows",
     network: { "*": () => ({ error: "offline" }) },
     storage: { ...saved, [STATE_KEY]: JSON.stringify(calmState) },
   });
@@ -543,6 +552,7 @@ test("theme import/export: ZIP package via picker, validation errors, persistenc
 
 test("theme package export: saved through desktop dialog and reports result", async () => {
   const app = await open("./App.tsx", {
+    platform: "windows",
     network: { "*": () => ({ error: "offline" }) },
     modules: {
       "nsh/desktop": { "FileDialog.saveFile": () => "D:\\gpui-worktrees\\themes\\out\\nsh-export-test.zip" },
