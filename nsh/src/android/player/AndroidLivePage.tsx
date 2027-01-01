@@ -1,4 +1,4 @@
-import { Scroll, View, effect, signal } from "nsh";
+import { Scroll, View, effect } from "nsh";
 import {
   goBack,
   openScreen,
@@ -6,82 +6,41 @@ import {
   playback,
   playbackActive,
   resolvedTheme,
+  showToast,
   track,
   type Track,
 } from "../../store";
-import { detectAsrEngine, type AsrEngineStatus } from "../../media/asr";
-import { Chip, Cover, IconButton, Txt, formatTime, pressMotion } from "../../ui";
+import { Chip, Cover, IconButton, Txt, pressMotion } from "../../ui";
 import { Glyph, Notice, SectionLabel, displayKindLabel, isRadioTrack, playbackStatusLabel } from "./parts";
+import {
+  asrProbe,
+  copyLiveSubtitle,
+  effectiveLiveSession,
+  engineSummary,
+  invalidateAsrProbe,
+  liveCaptionView,
+  liveStatusView,
+  micPermission,
+  micPermissionDetail,
+  micPermissionLabel,
+  refreshAsrProbe,
+  refreshMicPermission,
+  requestMicPermission,
+  startLiveSession,
+  stopLiveSession,
+} from "./video/live";
 
-interface ProbeState {
-  phase: "idle" | "checking" | "done";
-  status?: AsrEngineStatus;
-}
-
-const asrProbe = signal<ProbeState>({ phase: "idle" });
-let probeSeq = 0;
-
-async function refreshAsrProbe(): Promise<void> {
-  const seq = ++probeSeq;
-  asrProbe.set({ phase: "checking" });
-  try {
-    const status = await detectAsrEngine();
-    if (seq === probeSeq) asrProbe.set({ phase: "done", status });
-  } catch (err) {
-    if (seq !== probeSeq) return;
-    asrProbe.set({
-      phase: "done",
-      status: {
-        ok: false,
-        backend: "unknown",
-        python: "",
-        version: "",
-        reason: `检测失败：${err instanceof Error ? err.message : String(err)}`,
-        platform: "unknown",
-      },
-    });
-  }
-}
-
-function activeLine(t: Track): { time: number; speaker: string; text: string } | null {
-  const lines = t.transcript ?? [];
-  if (lines.length === 0) return null;
-  const current = playback().current;
-  let idx = 0;
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].time <= current + 0.05) idx = i;
-    else break;
-  }
-  return lines[idx];
-}
-
-function liveStatus(): { text: string; tone: "accent" | "danger" | "muted" } {
-  const probe = asrProbe();
-  const t = track();
-  if (probe.phase === "checking") return { text: "正在检测识别能力…", tone: "muted" };
-  if (probe.phase === "done" && probe.status && !probe.status.ok) return { text: "实时识别不可用", tone: "danger" };
-  if (!t) return { text: "还没有播放内容", tone: "muted" };
-  if (playback().status === "paused") return { text: "已暂停", tone: "muted" };
-  if (probe.phase === "done" && probe.status?.ok) return { text: "等待音频采集", tone: "accent" };
-  return { text: "实时识别不可用", tone: "muted" };
-}
-
-function engineSummary(): { label: string; detail: string } {
-  const probe = asrProbe();
-  if (probe.phase === "idle") return { label: "未检测", detail: "点击重新检测以探测本机识别引擎" };
-  if (probe.phase === "checking") return { label: "检测中…", detail: "正在探测本地转写引擎" };
-  const st = probe.status;
-  if (!st) return { label: "未检测", detail: "" };
-  if (st.ok) {
-    return {
-      label: "本地引擎可用",
-      detail: [st.backend, st.version, st.platform].filter(Boolean).join(" · "),
-    };
-  }
-  return {
-    label: "不可用",
-    detail: [st.reason || "未检测到本地转写引擎", st.platform ? `平台 ${st.platform}` : ""].filter(Boolean).join(" · "),
-  };
+async function handleRequestMic(): Promise<void> {
+  const st = await requestMicPermission();
+  showToast(
+    st === "granted"
+      ? "已授予麦克风权限"
+      : st === "denied"
+        ? "麦克风权限被拒绝"
+        : st === "prompt"
+          ? "未授权麦克风权限"
+          : "当前环境无法请求麦克风权限",
+  );
 }
 
 function LiveTopBar() {
@@ -101,7 +60,8 @@ function StatusHeader() {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const status = liveStatus();
+    const t = track();
+    const status = liveStatusView(t);
     const color = status.tone === "danger" ? "#d64541" : status.tone === "accent" ? p.accent : p.muted;
     const playing = playbackActive();
     return (
@@ -120,31 +80,78 @@ function StatusHeader() {
   };
 }
 
+function SessionControls() {
+  return () => {
+    const r = resolvedTheme();
+    const p = r.palette;
+    const t = track();
+    const sess = effectiveLiveSession(t);
+    const starting = sess.phase === "starting";
+    const active = starting || sess.phase === "follow" || sess.phase === "error";
+    return (
+      <View testID="android-live-session" style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        {!active ? (
+          <View
+            role="button"
+            accessibilityLabel="开始实时识别"
+            testID="android-live-start"
+            onPress={() => void startLiveSession()}
+            style={{
+              height: 40,
+              paddingHorizontal: 18,
+              borderRadius: 999,
+              backgroundColor: p.accent,
+              alignItems: "center",
+              justifyContent: "center",
+              ...pressMotion(r),
+            } as any}
+            activeStyle={{ opacity: 0.8 } as any}
+          >
+            <Txt size={14} weight={600} color={p.on_accent}>
+              开始实时识别
+            </Txt>
+          </View>
+        ) : (
+          <View
+            role="button"
+            accessibilityLabel={starting ? "取消启动" : "停止实时识别"}
+            testID="android-live-stop"
+            onPress={stopLiveSession}
+            style={{
+              height: 40,
+              paddingHorizontal: 18,
+              borderRadius: 999,
+              backgroundColor: p.panel2,
+              alignItems: "center",
+              justifyContent: "center",
+              ...pressMotion(r),
+            } as any}
+            activeStyle={{ opacity: 0.75 } as any}
+          >
+            <Txt size={14} weight={600} tone="soft">
+              {starting ? "取消" : "停止"}
+            </Txt>
+          </View>
+        )}
+        {sess.phase === "follow" && t ? (
+          <Chip label="复制字幕" testID="android-live-copy" onPress={() => void copyLiveSubtitle(t)} />
+        ) : null}
+        {starting ? (
+          <Txt size={12.5} tone="muted" numberOfLines={1} testID="android-live-starting-note">
+            正在检查识别引擎与权限…
+          </Txt>
+        ) : null}
+      </View>
+    );
+  };
+}
+
 function CaptionBlock() {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
     const t = track();
-    const probe = asrProbe();
-    const status = liveStatus();
-    const line = t ? activeLine(t) : null;
-    let caption = "";
-    let meta = "";
-    if (status.tone === "danger") {
-      caption = "实时识别不可用";
-    } else if (!t) {
-      caption = "未在播放";
-    } else if (playback().status === "paused") {
-      caption = "已暂停";
-    } else if (line) {
-      caption = line.text;
-      meta = `${formatTime(line.time)} · ${line.speaker}`;
-    } else if (probe.phase === "done" && probe.status?.ok) {
-      caption = "等待音频采集";
-    } else {
-      caption = "实时识别中…";
-    }
-    const waiting = !line && t && status.tone !== "danger" && playback().status !== "paused";
+    const view = liveCaptionView(t);
     return (
       <View
         testID="android-live-caption"
@@ -158,29 +165,62 @@ function CaptionBlock() {
           gap: 10,
         }}
       >
-        {meta ? (
+        {view.meta ? (
           <Txt font="mono" size={11.5} tone="accent" numberOfLines={1}>
-            {meta}
+            {view.meta}
           </Txt>
         ) : null}
         <Txt
           font="title"
-          size={line ? 22 : 18}
-          weight={line ? 700 : 500}
-          tone={line ? "ink" : status.tone === "danger" ? "danger" : "muted"}
-          leading={line ? 34 : 28}
+          size={view.hasLine ? 22 : 18}
+          weight={view.hasLine ? 700 : 500}
+          tone={view.hasLine ? "ink" : view.tone === "danger" ? "danger" : "muted"}
+          leading={view.hasLine ? 34 : 28}
           numberOfLines={4}
           testID="android-live-caption-text"
         >
-          {caption}
+          {view.caption}
         </Txt>
-        {waiting ? (
+        {view.waiting ? (
           <Txt size={12.5} tone="dim" numberOfLines={2}>
             没有可用字幕行
           </Txt>
         ) : null}
       </View>
     );
+  };
+}
+
+function SessionNotice() {
+  return () => {
+    const t = track();
+    const sess = effectiveLiveSession(t);
+    if (sess.phase === "follow") {
+      return (
+        <Notice
+          testID="android-live-session-notice"
+          tone="accent"
+          text="字幕跟随中"
+          detail={sess.notice}
+          actionLabel="停止"
+          onAction={stopLiveSession}
+        />
+      );
+    }
+    if (sess.phase === "error" && sess.error) {
+      const detail = sess.error.replace(/^实时识别不可用：/, "");
+      return (
+        <Notice
+          testID="android-live-session-error"
+          tone="danger"
+          text="实时识别不可用"
+          detail={detail}
+          actionLabel="重试"
+          onAction={() => void startLiveSession()}
+        />
+      );
+    }
+    return null;
   };
 }
 
@@ -267,6 +307,7 @@ function CapabilityPanel() {
     const probe = asrProbe();
     const engine = engineSummary();
     const status = probe.status;
+    const mic = micPermission();
     return (
       <View style={{ gap: 10 }}>
         <View style={{ flexDirection: "row", gap: 10 }}>
@@ -292,6 +333,32 @@ function CapabilityPanel() {
               运行时未提供实时音频流采集
             </Txt>
           </View>
+        </View>
+        <View
+          testID="android-live-mic"
+          style={{
+            borderRadius: 16,
+            backgroundColor: p.panel2,
+            padding: 14,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <View style={{ flex: 1, gap: 4 }}>
+            <Txt size={11.5} weight={600} tone="dim">
+              麦克风权限
+            </Txt>
+            <Txt size={14} weight={700} tone={mic === "denied" ? "danger" : "ink"} numberOfLines={1} testID="android-live-mic-label">
+              {micPermissionLabel(mic)}
+            </Txt>
+            <Txt size={11.5} tone="muted" numberOfLines={2} testID="android-live-mic-detail">
+              {micPermissionDetail(mic)}
+            </Txt>
+          </View>
+          {mic === "prompt" || mic === "denied" ? (
+            <Chip label="请求权限" testID="android-live-mic-request" onPress={() => void handleRequestMic()} />
+          ) : null}
         </View>
         {probe.phase === "done" && status && !status.ok ? (
           <Notice
@@ -342,9 +409,10 @@ export function AndroidLivePage() {
   effect(() => {
     queueMicrotask(() => {
       if (asrProbe().phase === "idle") void refreshAsrProbe();
+      if (micPermission() === "unknown") void refreshMicPermission();
     });
     return () => {
-      probeSeq++;
+      invalidateAsrProbe();
     };
   });
 
@@ -358,7 +426,9 @@ export function AndroidLivePage() {
         <Scroll style={{ flex: 1 }} contentStyle={{ alignItems: "stretch" }} testID="android-live-scroll">
           <View style={{ width: "100%", paddingHorizontal: 16, paddingTop: 4, paddingBottom: 170, gap: 16 }}>
             <StatusHeader />
+            <SessionControls />
             <CaptionBlock />
+            <SessionNotice />
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <Glyph name="mic" size={15} color={p.dim} />
               <SectionLabel>当前字幕</SectionLabel>
@@ -379,6 +449,7 @@ function CaptionMeta(props: { t: Track | null }) {
     const t = props.t;
     const lines = t?.transcript ?? [];
     if (!t) return null;
+    const sess = effectiveLiveSession(t);
     if (lines.length === 0) {
       return (
         <Txt size={12.5} tone="dim" testID="android-live-caption-source">
@@ -388,7 +459,7 @@ function CaptionMeta(props: { t: Track | null }) {
     }
     return (
       <Txt size={12.5} tone="dim" testID="android-live-caption-source">
-        跟随播放 · 共 {lines.length} 行文字稿
+        {sess.phase === "follow" ? "字幕跟随" : "跟随播放"} · 共 {lines.length} 行文字稿
       </Txt>
     );
   };
