@@ -2,7 +2,7 @@ import { expect, open, test } from "nsh/test";
 
 const APP = "../../../App.tsx";
 
-test("android platform boots mobile chrome, four dock tabs and no music entry without a plugin", async () => {
+test("android platform boots mobile chrome with the old three available dock tabs and no music entry without a provider", async () => {
   const app = await open(APP, { platform: "android" });
   await app.waitFor("id:android-shell");
 
@@ -11,10 +11,12 @@ test("android platform boots mobile chrome, four dock tabs and no music entry wi
   expect(app.viewStyle("id:android-dock-track")).not.toBeNull();
   expect(app.viewStyle("id:android-dock-home")).not.toBeNull();
   expect(app.viewStyle("id:android-dock-radio")).not.toBeNull();
-  expect(app.viewStyle("id:android-dock-library")).not.toBeNull();
-  expect(app.viewStyle("id:android-dock-me")).not.toBeNull();
+  expect(app.viewStyle("id:android-dock-discover")).not.toBeNull();
+  // Library/Me are top-bar page states, never dock tabs.
+  expect(app.viewStyle("id:android-dock-library")).toBeNull();
+  expect(app.viewStyle("id:android-dock-me")).toBeNull();
   expect(app.viewStyle("id:android-dock-search")).not.toBeNull();
-  // No media.home provider is enabled in a fresh install: hide the music destination.
+  // No usable media provider in a fresh install: hide the music destination.
   expect(app.viewStyle("id:android-dock-music")).toBeNull();
   expect(app.viewStyle("id:android-home-music")).toBeNull();
   expect(app.viewStyle("id:android-mini-player")).toBeNull();
@@ -27,15 +29,20 @@ test("android platform boots mobile chrome, four dock tabs and no music entry wi
 
   const home = app.accessibility("id:android-dock-home")!;
   expect(home.role).toBe("tab");
-  expect(home.label).toBe("首页");
+  expect(home.label).toBe("播客");
   expect(home.selected).toBe(true);
-  expect(app.accessibility("id:android-dock-radio")!.selected).toBe(false);
+  const radio = app.accessibility("id:android-dock-radio")!;
+  expect(radio.label).toBe("电台");
+  expect(radio.selected).toBe(false);
+  const discover = app.accessibility("id:android-dock-discover")!;
+  expect(discover.label).toBe("发现");
+  expect(discover.selected).toBe(false);
   expect(app.accessibility("id:android-dock")!.role).toBe("toolbar");
   expect(app.accessibility("id:android-dock")!.label).toBe("主导航");
 
-  expect(app.texts()).toContain("首页");
+  expect(app.texts()).toContain("播客");
   expect(app.texts()).toContain("电台");
-  expect(app.texts()).toContain("资料库");
+  expect(app.texts()).toContain("发现");
   expect(app.texts()).toContain("我的");
   expect(app.viewStyle("id:android-home-scroll")).not.toBeNull();
   expect(app.texts("id:android-home-filter-episodes")[0]).toBe("单集 0");
@@ -44,7 +51,7 @@ test("android platform boots mobile chrome, four dock tabs and no music entry wi
   expect(app.texts().some((t) => t.includes("迁移中"))).toBe(false);
 });
 
-test("dock switches main tabs and search keeps query, online results and recent history", async () => {
+test("dock switches main tabs, top-bar Me opens My page and search keeps query, online results and recent history", async () => {
   const app = await open(APP, { platform: "android" });
   await app.waitFor("id:android-shell");
 
@@ -55,16 +62,17 @@ test("dock switches main tabs and search keeps query, online results and recent 
   expect(app.viewStyle("id:android-dock")).not.toBeNull();
   expect(app.texts("id:android-radio-count")[0].includes("/")).toBe(true);
 
-  await app.press("id:android-dock-library");
-  await app.waitFor("id:android-library-page");
-  expect(app.accessibility("id:android-dock-library")!.selected).toBe(true);
-  expect(app.viewStyle("id:android-library-empty")).not.toBeNull();
-  expect(app.texts()).toContain("还没有订阅");
+  await app.press("id:android-dock-discover");
+  await app.waitFor("id:android-discover-scroll");
+  expect(app.accessibility("id:android-dock-discover")!.selected).toBe(true);
+  expect(app.accessibility("id:android-dock-radio")!.selected).toBe(false);
 
-  await app.press("id:android-dock-me");
+  // Discover page's top-bar Me entry opens the My page, which is not a dock tab.
+  await app.press("id:android-topbar-me");
   await app.waitFor("id:android-me-stats");
-  expect(app.accessibility("id:android-dock-me")!.selected).toBe(true);
   expect(app.texts()).toContain("还没有收听记录");
+  expect(app.accessibility("id:android-dock-home")!.selected).toBe(false);
+  expect(app.accessibility("id:android-dock-discover")!.selected).toBe(false);
 
   await app.press("id:android-dock-home");
   await app.waitFor("id:android-home-scroll");

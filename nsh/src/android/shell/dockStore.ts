@@ -6,12 +6,13 @@ import { navigateTab, screen, tab } from "../../store";
 import {
   DOCK_CONFIG_STORAGE_KEY,
   FIXED_ITEM,
-  available,
+  LEGACY_DOCK_CONFIG_STORAGE_KEY,
   defaultDockConfig,
   encodeDockConfig,
   encodeHidden,
   encodeOrder,
   isDefaultDockConfig,
+  isDockItem,
   move,
   parseDockConfig,
   sameDockConfig,
@@ -20,6 +21,7 @@ import {
   type DockConfig,
   type DockItem,
 } from "./dockConfig";
+import { dockAvailableItems } from "./dockAvailability";
 
 export const dockConfig = signal<DockConfig>(defaultDockConfig());
 export const dockConfigOpen = signal(false);
@@ -28,18 +30,28 @@ let booted = false;
 let bootPromise: Promise<void> | null = null;
 let dirty = false;
 
+async function readStoredConfig(): Promise<{ config: DockConfig; migrated: boolean }> {
+  const raw = await Storage.getItem(DOCK_CONFIG_STORAGE_KEY).catch(() => null);
+  if (typeof raw === "string" && raw.trim()) return { config: parseDockConfig(raw), migrated: false };
+  const legacy = await Storage.getItem(LEGACY_DOCK_CONFIG_STORAGE_KEY).catch(() => null);
+  if (typeof legacy === "string" && legacy.trim()) return { config: parseDockConfig(legacy), migrated: true };
+  return { config: defaultDockConfig(), migrated: false };
+}
+
 /**
- * Loads the saved dock config once per process. Defaults stay in effect when nothing is
- * stored or storage is corrupt; user edits made before the read resolves always win.
+ * Loads the saved dock config once per process. The four-tab key wins; when it is absent the
+ * legacy v1 key (which still stored library/me) is migrated in place and written to v2, leaving
+ * the old key untouched. Defaults stay in effect when nothing is stored or storage is corrupt;
+ * user edits made before the read resolves always win.
  */
 export function ensureDockConfigBoot(): Promise<void> {
   if (booted) return Promise.resolve();
   if (bootPromise) return bootPromise;
-  bootPromise = Storage.getItem(DOCK_CONFIG_STORAGE_KEY)
-    .then((raw) => {
+  bootPromise = readStoredConfig()
+    .then(({ config, migrated }) => {
       if (dirty) return;
-      const loaded = parseDockConfig(raw);
-      if (!sameDockConfig(dockConfig(), loaded)) dockConfig.set(loaded);
+      if (!sameDockConfig(dockConfig(), config)) dockConfig.set(config);
+      if (migrated) void Storage.setItem(DOCK_CONFIG_STORAGE_KEY, encodeDockConfig(config)).catch(() => {});
       syncActiveTabWithDock();
     })
     .catch(() => {})
@@ -50,11 +62,15 @@ export function ensureDockConfigBoot(): Promise<void> {
   return bootPromise;
 }
 
-/** Keeps content and dock selection aligned: a hidden active tab falls back to the fixed landing tab. */
+/**
+ * Keeps content and dock selection aligned: a hidden/unavailable active dock tab falls back to the
+ * fixed landing tab. Non-dock pages (library/me) are top-bar entries, not dock tabs, and are left alone.
+ */
 export function syncActiveTabWithDock(): void {
   const cfg = dockConfig();
-  const visible = visibleOrder(cfg.order, cfg.hidden, available());
+  const visible = visibleOrder(cfg.order, cfg.hidden, dockAvailableItems());
   const active = tab();
+  if (!isDockItem(active)) return;
   if (visible.includes(active)) return;
   if (screen() === "main") navigateTab(FIXED_ITEM);
   else tab.set(FIXED_ITEM);
@@ -75,7 +91,7 @@ export function moveDockItem(item: DockItem, delta: number): void {
 
 export function toggleDockItem(item: DockItem): void {
   const current = dockConfig();
-  const nextHidden = toggleHidden(current.hidden, item, available());
+  const nextHidden = toggleHidden(current.hidden, item, dockAvailableItems());
   if (encodeHidden(nextHidden).join(",") === encodeHidden(current.hidden).join(",")) return;
   commit({ ...current, hidden: nextHidden });
   syncActiveTabWithDock();

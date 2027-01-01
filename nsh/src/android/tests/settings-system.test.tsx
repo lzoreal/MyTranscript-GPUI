@@ -176,8 +176,8 @@ test("disconnected, non-Android and failed system summaries degrade without fabr
 
 test("Android settings system section stays usable when the native host is unavailable", async () => {
   const app = await open("../../../App.tsx", { platform: "android" });
-  await app.waitFor("id:android-dock-me");
-  await app.press("id:android-dock-me");
+  await app.waitFor("id:android-topbar-me");
+  await app.press("id:android-topbar-me");
   await app.waitFor("id:android-me-settings");
   await app.press("id:android-me-settings");
   await app.waitFor("id:android-settings-system-section");

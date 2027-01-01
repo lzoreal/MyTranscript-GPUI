@@ -4,7 +4,7 @@
 import { Canvas } from "nsh";
 import { resolvedTheme } from "../../store";
 
-export type AndroidGlyphName = "person" | "music" | "up" | "down";
+export type AndroidGlyphName = "person" | "music" | "headphones" | "grid" | "up" | "down";
 
 export interface AndroidGlyphProps {
   name: AndroidGlyphName;
@@ -47,6 +47,43 @@ function drawGlyph(cx: any, size: number, name: AndroidGlyphName, color: string,
       cx.beginPath();
       cx.arc(16.1, 15.6, 2.2, 0, Math.PI * 2);
       cx.fill();
+      break;
+    case "headphones":
+      cx.beginPath();
+      cx.moveTo(4.6, 14.4);
+      cx.bezierCurveTo(4.6, 7.8, 7.8, 4.4, 12, 4.4);
+      cx.bezierCurveTo(16.2, 4.4, 19.4, 7.8, 19.4, 14.4);
+      cx.stroke();
+      cx.beginPath();
+      cx.moveTo(4.4, 14.2);
+      cx.lineTo(7.2, 14.2);
+      cx.lineTo(7.2, 19.4);
+      cx.lineTo(4.4, 19.4);
+      cx.closePath();
+      cx.stroke();
+      cx.beginPath();
+      cx.moveTo(16.8, 14.2);
+      cx.lineTo(19.6, 14.2);
+      cx.lineTo(19.6, 19.4);
+      cx.lineTo(16.8, 19.4);
+      cx.closePath();
+      cx.stroke();
+      break;
+    case "grid":
+      for (const box of [
+        { x: 4.6, y: 4.6 },
+        { x: 13.6, y: 4.6 },
+        { x: 4.6, y: 13.6 },
+        { x: 13.6, y: 13.6 },
+      ]) {
+        cx.beginPath();
+        cx.moveTo(box.x, box.y);
+        cx.lineTo(box.x + 5.8, box.y);
+        cx.lineTo(box.x + 5.8, box.y + 5.8);
+        cx.lineTo(box.x, box.y + 5.8);
+        cx.closePath();
+        cx.stroke();
+      }
       break;
     case "up":
       cx.beginPath();

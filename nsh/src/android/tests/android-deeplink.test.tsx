@@ -51,6 +51,7 @@ test("myt://themes and myt://me deep links target Android theme editor and Me ta
 
   const meApp = await open(APP, { platform: "android", urlScheme: "myt://me" });
   await meApp.waitFor("id:android-me-stats");
-  expect(meApp.accessibility("id:android-dock-me")!.selected).toBe(true);
   expect(meApp.viewStyle("id:android-me-stats")).not.toBeNull();
+  expect(meApp.viewStyle("id:android-dock-me")).toBeNull();
+  expect(meApp.accessibility("id:android-dock-home")!.selected).toBe(false);
 });

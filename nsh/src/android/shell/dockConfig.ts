@@ -4,8 +4,8 @@
 
 import type { TabId } from "../../store";
 
-/** First-level destinations that can appear in the Android dock. */
-export type DockItem = TabId;
+/** Dock destinations that can appear in the Android bottom bar (old DockItem model). */
+export type DockItem = "home" | "radio" | "discover" | "music";
 
 export interface DockConfig {
   order: DockItem[];
@@ -13,14 +13,7 @@ export interface DockConfig {
   searchVisible: boolean;
 }
 
-export interface DockExtras {
-  /** The standalone search round button (opens android-search). */
-  search: boolean;
-  /** The standalone music round button, only when a media.home plugin is callable. */
-  music: boolean;
-}
-
-const DOCK_ITEM_KEYS: readonly DockItem[] = ["home", "radio", "library", "me"];
+const DOCK_ITEM_KEYS: readonly DockItem[] = ["home", "radio", "discover", "music"];
 
 export const DEFAULT_ORDER: readonly DockItem[] = DOCK_ITEM_KEYS;
 export const DEFAULT_HIDDEN: readonly DockItem[] = [];
@@ -29,10 +22,17 @@ export const DEFAULT_SEARCH_VISIBLE = true;
 /** App landing tab: can be reordered but never hidden. */
 export const FIXED_ITEM: DockItem = "home";
 
-export const DOCK_CONFIG_STORAGE_KEY = "mt.nsh.android.dock.v1";
+/** Four-tab config key (round 7). */
+export const DOCK_CONFIG_STORAGE_KEY = "mt.nsh.android.dock.v2";
+/** Round 5/6 config key that still carried library/me entries; migrated once into the v2 key. */
+export const LEGACY_DOCK_CONFIG_STORAGE_KEY = "mt.nsh.android.dock.v1";
 
 export function fromKey(key: unknown): DockItem | null {
   return typeof key === "string" && (DOCK_ITEM_KEYS as readonly string[]).includes(key) ? (key as DockItem) : null;
+}
+
+export function isDockItem(value: unknown): value is DockItem {
+  return fromKey(value) !== null;
 }
 
 /** Normalizes to a complete duplicate-free order: keeps known relative order, appends missing defaults. */
@@ -90,9 +90,15 @@ export function encodeHidden(hidden: readonly unknown[]): string[] {
   return DEFAULT_ORDER.filter((item) => item !== FIXED_ITEM && set.has(item));
 }
 
-/** Tabs the shell can actually render right now. All four TabId destinations are always available. */
-export function available(): DockItem[] {
-  return [...DEFAULT_ORDER];
+/**
+ * Tabs the shell can actually render right now: home/radio always, discover only while the
+ * Discover module is available, music only while a callable media.home plugin is enabled.
+ */
+export function available(discoverOn: boolean, musicOn: boolean): DockItem[] {
+  const out: DockItem[] = ["home", "radio"];
+  if (discoverOn) out.push("discover");
+  if (musicOn) out.push("music");
+  return out;
 }
 
 /** Rendered order: user order filtered by availability and hidden state; the fixed tab always stays. */
@@ -107,7 +113,9 @@ export function visibleOrder(
     const item = fromKey(raw);
     if (item) availableSet.add(item);
   }
-  return normalizeOrder(order).filter((item) => availableSet.has(item) && (item === FIXED_ITEM || !hiddenSet.has(item)));
+  return normalizeOrder(order).filter(
+    (item) => item === FIXED_ITEM || (availableSet.has(item) && !hiddenSet.has(item)),
+  );
 }
 
 export function isVisible(
@@ -150,18 +158,12 @@ export function move(order: readonly DockItem[], item: DockItem, delta: number):
 }
 
 /**
- * Auxiliary dock buttons. Music follows the music provider: with no callable media.home
- * plugin the entry is omitted entirely rather than offering a configurable dead entry.
+ * Resolves the dock selection for the active tab:
+ * - non-dock pages (library/me) keep no selected tab (the lens fades out, like the old shell);
+ * - a dock page that is hidden or unavailable falls back to the fixed landing tab.
  */
-export function dockExtrasFor(
-  mediaHomeAvailable: boolean,
-  searchVisible: boolean = DEFAULT_SEARCH_VISIBLE,
-): DockExtras {
-  return { search: searchVisible, music: mediaHomeAvailable };
-}
-
-/** Resolves the dock selection when the active tab is hidden: the shell falls back to the fixed landing tab. */
-export function resolveActiveItem(active: DockItem, visible: readonly DockItem[]): DockItem {
+export function resolveActiveItem(active: TabId, visible: readonly DockItem[]): DockItem | null {
+  if (!isDockItem(active)) return null;
   return visible.includes(active) ? active : FIXED_ITEM;
 }
 
@@ -181,6 +183,8 @@ export function normalizeDockConfig(raw: unknown): DockConfig {
   };
 }
 
+/** Parses both the current and the legacy v1 format: unknown keys (library/me) are dropped and missing
+ * four-tab entries appended in default order while keeping the user's home/radio order and hidden prefs. */
 export function parseDockConfig(raw: string | null | undefined): DockConfig {
   if (typeof raw !== "string" || !raw.trim()) return defaultDockConfig();
   try {

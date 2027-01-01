@@ -2,12 +2,12 @@
 // Kept free of nsh imports so the rules stay testable on their own.
 
 import type { ScreenId, TabId } from "../../store";
-import { DEFAULT_SEARCH_VISIBLE, dockExtrasFor, type DockExtras, type DockItem } from "./dockConfig";
+import type { DockItem } from "./dockConfig";
 
 /** Every screen other than `main` (which is qualified by the active tab). */
 export type StandaloneScreen = Exclude<ScreenId, "main">;
 
-/** One key per renderable Android destination. */
+/** One key per renderable Android destination (includes main:discover / main:music tab routes). */
 export type RouteKey = `main:${TabId}` | StandaloneScreen;
 
 export function routeKeyOf(screen: ScreenId, tab: TabId): RouteKey {
@@ -16,21 +16,21 @@ export function routeKeyOf(screen: ScreenId, tab: TabId): RouteKey {
 
 // ---------- Bottom dock ----------
 
-export type DockIcon = "home" | "radio" | "library" | "me";
+export type DockIcon = "headphones" | "radio" | "grid" | "music";
 
 export interface DockTab {
-  id: TabId;
+  id: DockItem;
   label: string;
   icon: DockIcon;
   testID: string;
 }
 
-/** The four first-level destinations; order matches the store's TabId set. */
+/** The four old-model dock destinations: 播客 / 电台 / 发现 / 音乐. */
 export const DOCK_TABS: readonly DockTab[] = [
-  { id: "home", label: "首页", icon: "home", testID: "android-dock-home" },
+  { id: "home", label: "播客", icon: "headphones", testID: "android-dock-home" },
   { id: "radio", label: "电台", icon: "radio", testID: "android-dock-radio" },
-  { id: "library", label: "资料库", icon: "library", testID: "android-dock-library" },
-  { id: "me", label: "我的", icon: "me", testID: "android-dock-me" },
+  { id: "discover", label: "发现", icon: "grid", testID: "android-dock-discover" },
+  { id: "music", label: "音乐", icon: "music", testID: "android-dock-music" },
 ];
 
 export function activeDockIndex(tab: TabId, tabs: readonly DockTab[] = DOCK_TABS): number {
@@ -47,17 +47,6 @@ export function orderedDockTabs(order: readonly DockItem[]): DockTab[] {
   return out;
 }
 
-export type { DockExtras } from "./dockConfig";
-
-/**
- * Auxiliary dock buttons. Music follows the music provider: with no callable
- * media.home plugin the entry is omitted entirely rather than shown dead.
- * Search follows the persisted dock config toggle.
- */
-export function dockExtras(mediaHomeAvailable: boolean, searchVisible: boolean = DEFAULT_SEARCH_VISIBLE): DockExtras {
-  return dockExtrasFor(mediaHomeAvailable, searchVisible);
-}
-
 export const DOCK_TRACK_INSET = 6;
 export const DOCK_LENS_TOP = 4;
 export const DOCK_TAB_HEIGHT = 56;
@@ -69,7 +58,7 @@ export interface LensRect {
   height: number;
 }
 
-/** Selected-tab lens inside the dock track; zero width until the track is measured. */
+/** Selected-tab lens inside the dock track; zero width until the track is measured or without a dock selection. */
 export function dockLensRect(trackWidth: number, activeIndex: number, count: number): LensRect {
   if (!(trackWidth > 0) || count <= 0 || activeIndex < 0) {
     return { x: DOCK_TRACK_INSET, y: DOCK_LENS_TOP, width: 0, height: DOCK_TAB_HEIGHT };

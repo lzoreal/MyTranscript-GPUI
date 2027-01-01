@@ -109,7 +109,7 @@ import { nativeMediaHostActive } from "./platform/android";
 
 // ---------- Navigation ----------
 
-export type TabId = "home" | "radio" | "library" | "me";
+export type TabId = "home" | "radio" | "discover" | "music" | "library" | "me";
 export type ScreenId =
   | "main"
   | "player"
