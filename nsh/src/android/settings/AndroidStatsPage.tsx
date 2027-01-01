@@ -1,5 +1,5 @@
 // Android 收听统计页：基于本机真实收听记录，空态如实展示。
-import { Scroll, View, signal } from "nsh";
+import { Scroll, View, effect, signal, untracked } from "nsh";
 import { alpha } from "../../theme/color";
 import { goBack, navigateTab, openScreen, resolvedTheme } from "../../store";
 import { ScreenHeader, Txt, pressMotion } from "../../ui";
@@ -35,6 +35,10 @@ function RankRow(props: { index: number; title: string; sub: string }) {
 }
 
 export function AndroidStatsPage() {
+  effect(() => {
+    queueMicrotask(() => untracked(() => selectedDay.set(null)));
+    return () => untracked(() => selectedDay.set(null));
+  });
   return () => {
     const r = resolvedTheme();
     const p = r.palette;

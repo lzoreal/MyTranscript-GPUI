@@ -1,5 +1,5 @@
 // Android 分享卡片页：原生预览 + 平台分享（文本/文件）与剪贴板兜底，空态如实展示。
-import { Scroll, View, signal } from "nsh";
+import { Scroll, View, effect, signal, untracked } from "nsh";
 import { Input } from "nsh/base";
 import { goBack, openScreen, playback, resolvedTheme } from "../../store";
 import { Chip, IconButton, ScreenHeader, Txt } from "../../ui";
@@ -14,7 +14,7 @@ const kind = signal<ShareCardKind>("share");
 const cueSel = signal<number | null>(null);
 const enDraft = signal<{ idx: number; value: string } | null>(null);
 const zhDraft = signal<{ idx: number; value: string } | null>(null);
-const busy = signal<"png" | "svg" | null>(null);
+const busy = signal<"text" | "png" | "svg" | null>(null);
 const note = signal<string | null>(null);
 
 function clock(t: number): string {
@@ -94,6 +94,18 @@ function SharePreview(props: { kind: ShareCardKind; en: string; zh: string; time
 }
 
 export function AndroidSharePage() {
+  effect(() => {
+    const reset = () => {
+      kind.set("share");
+      cueSel.set(null);
+      enDraft.set(null);
+      zhDraft.set(null);
+      busy.set(null);
+      note.set(null);
+    };
+    queueMicrotask(() => untracked(reset));
+    return () => untracked(reset);
+  });
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
@@ -131,7 +143,7 @@ export function AndroidSharePage() {
     }
     const pos = candidates.indexOf(idx);
     const cue = doc.cues[idx];
-    const en = (enDraft()?.idx === idx ? enDraft()!.value : null) ?? (cue.en || cue.zh || "");
+    const en = (enDraft()?.idx === idx ? enDraft()!.value : null) ?? (cue.en || "");
     const zh = (zhDraft()?.idx === idx ? zhDraft()!.value : null) ?? (cue.zh ?? "");
     const k = kind();
     const card = {
@@ -156,11 +168,19 @@ export function AndroidSharePage() {
     };
 
     const doShareText = async () => {
+      if (busyNow) return;
       note.set(null);
-      const res = await shareText(shareCardText(card), "分享卡片");
-      if (res === "chooser") note.set("已打开系统分享");
-      else if (res === "clipboard") note.set("文案已复制");
-      else note.set("无法分享");
+      busy.set("text");
+      try {
+        const res = await shareText(shareCardText(card), "分享卡片");
+        if (res === "chooser") note.set("已打开系统分享");
+        else if (res === "clipboard") note.set("文案已复制");
+        else note.set("无法分享");
+      } catch {
+        note.set("无法分享");
+      } finally {
+        busy.set(null);
+      }
     };
 
     const doSharePng = async () => {
@@ -192,6 +212,8 @@ export function AndroidSharePage() {
           await copyText("SVG", svg);
           note.set("无法分享文件，SVG 已复制");
         }
+      } catch {
+        note.set("SVG 导出失败，可改用复制 SVG");
       } finally {
         busy.set(null);
       }
@@ -243,7 +265,7 @@ export function AndroidSharePage() {
             {!hasText ? <Txt size={12.5} tone="muted">原文与译文均为空</Txt> : null}
 
             <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-              <PillButton label="分享文案" primary disabled={!hasText} testID="android-share-text" onPress={() => void doShareText()} />
+              <PillButton label={busyNow === "text" ? "分享中" : "分享文案"} primary disabled={!hasText || busyNow !== null} testID="android-share-text" onPress={() => void doShareText()} />
               <PillButton label="复制文案" disabled={!hasText} testID="android-share-copy-text" onPress={() => void copyText("文案", shareCardText(card))} />
               <PillButton label={busyNow === "png" ? "导出中" : "分享 PNG"} disabled={!hasText || busyNow !== null} testID="android-share-png" onPress={() => void doSharePng()} />
               <PillButton label={busyNow === "svg" ? "导出中" : "分享 SVG"} disabled={!hasText || busyNow !== null} testID="android-share-svg" onPress={() => void doShareSvg()} />

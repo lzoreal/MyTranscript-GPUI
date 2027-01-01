@@ -1,11 +1,30 @@
-// Android「我的」页：头像与版本、真实收听摘要、内容/学习/管理入口。
-import { Scroll, View } from "nsh";
-import { activeThemeId, appVersionLabel, favorites, findTheme, history, openScreen, resolvedTheme } from "../../store";
-import { excerptStore, studyStore } from "../../ai/state";
+// Android「我的」页：头像与版本、真实收听摘要、浏览/内容/智能工具/管理入口（只挂真实可路由页面）。
+import { Scroll, View, effect, untracked } from "nsh";
+import {
+  activeThemeId,
+  appVersionLabel,
+  favorites,
+  findTheme,
+  history,
+  navigateTab,
+  openScreen,
+  queue,
+  queueIndex,
+  resolvedTheme,
+} from "../../store";
+import { bootstrapAiState, excerptStore, settings as aiSettings, studyStore } from "../../ai/state";
 import { pluginDisplayStatus } from "../../plugins/manager";
 import { plugins } from "../../plugins/registry";
 import { listeningLog } from "../../study/listening_store";
-import { ensureLibraryBoot, episodeFavorites, historyTimeline } from "../library/state";
+import {
+  completedDownloads,
+  ensureLibraryBoot,
+  episodeFavorites,
+  historyTimeline,
+  inboxItems,
+} from "../library/state";
+import { allBookmarks, allNotes, bootstrapAndroidTranscript } from "../transcript/transcriptState";
+import { discoverModuleEnabled, musicSourceAvailable } from "../shell/dockAvailability";
 import { openDockConfig } from "../shell/dockStore";
 import { computeListeningStats } from "./stats";
 import { formatMinutes, NavRow, SectionTitle } from "./parts";
@@ -82,7 +101,15 @@ function ListeningSummary() {
 }
 
 export function AndroidMePage() {
-  void ensureLibraryBoot();
+  effect(() => {
+    queueMicrotask(() => {
+      untracked(() => {
+        void ensureLibraryBoot();
+        void bootstrapAndroidTranscript();
+        void bootstrapAiState();
+      });
+    });
+  });
   return () => {
     const theme = findTheme(activeThemeId());
     const list = plugins();
@@ -92,6 +119,14 @@ export function AndroidMePage() {
     const excerpts = excerptStore();
     const favoriteCount = favorites().length + episodeFavorites().length + excerpts.items.length;
     const historyCount = history().length + historyTimeline().length;
+    const downloadCount = completedDownloads().length;
+    const bookmarkCount = allBookmarks().length;
+    const noteCount = allNotes().length;
+    const excerptCount = excerpts.items.length;
+    const inbox = inboxItems();
+    const unreadCount = inbox.filter((it) => it.unread).length;
+    const upcoming = queueIndex() >= 0 ? Math.max(0, queue().length - queueIndex() - 1) : queue().length;
+    const aiModel = aiSettings().llm.model;
 
     return (
       <Scroll style={{ flex: 1 }} contentStyle={{ alignItems: "stretch" }}>
@@ -100,15 +135,36 @@ export function AndroidMePage() {
           <ListeningSummary />
 
           <View style={{ gap: 2 }}>
+            <SectionTitle label="浏览" />
+            <NavRow icon="library" label="我的播客" testID="android-me-library" onPress={() => navigateTab("library")} />
+            <NavRow icon="info" label="更新日历" testID="android-me-calendar" onPress={() => openScreen("android-calendar")} />
+            {discoverModuleEnabled() ? (
+              <NavRow icon="search" label="发现" testID="android-me-discover" onPress={() => navigateTab("discover")} />
+            ) : null}
+            <NavRow icon="radio" label="电台" testID="android-me-radio" onPress={() => navigateTab("radio")} />
+            {musicSourceAvailable() ? (
+              <NavRow icon="disc" label="音乐" testID="android-me-music" onPress={() => navigateTab("music")} />
+            ) : null}
+          </View>
+
+          <View style={{ gap: 2 }}>
             <SectionTitle label="内容" />
             <NavRow icon="heart" label="收藏" value={`${favoriteCount} 个`} testID="android-me-favorites" onPress={() => openScreen("android-favorites")} />
             <NavRow icon="queue" label="历史" value={`${historyCount} 条`} testID="android-me-history" onPress={() => openScreen("android-history")} />
-            <NavRow icon="download" label="下载" testID="android-me-downloads" onPress={() => openScreen("android-downloads")} />
-            <NavRow icon="library" label="笔记" testID="android-me-notes" onPress={() => openScreen("android-notes")} />
+            <NavRow icon="download" label="下载" value={`${downloadCount} 个`} testID="android-me-downloads" onPress={() => openScreen("android-downloads")} />
+            <NavRow icon="library" label="笔记" value={`书签 ${bookmarkCount} · 笔记 ${noteCount} · 摘录 ${excerptCount}`} testID="android-me-notes" onPress={() => openScreen("android-notes")} />
             <NavRow icon="disc" label="本地文件" testID="android-me-localfiles" onPress={() => openScreen("android-localfiles")} />
             <NavRow icon="theme" label="学习与摘录" value={`${study.vocab.length} 词 · ${excerpts.items.length} 摘录`} testID="android-me-study" onPress={() => openScreen("study")} />
             <NavRow icon="settings" label="转写与字幕" testID="android-me-transcript" onPress={() => openScreen("transcript")} />
             <NavRow icon="info" label="年度回顾" testID="android-me-year-end" onPress={() => openScreen("year-end")} />
+            <NavRow icon="download" label="收件箱" value={unreadCount > 0 ? `${unreadCount} 未读` : `${inbox.length} 条`} testID="android-me-inbox" onPress={() => openScreen("android-inbox")} />
+            <NavRow icon="queue" label="队列" value={upcoming > 0 ? `${upcoming} 待播` : "空"} testID="android-me-queue" onPress={() => openScreen("android-queue")} />
+          </View>
+
+          <View style={{ gap: 2 }}>
+            <SectionTitle label="智能与分享" />
+            <NavRow icon="search" label="AI 助手" value={aiModel || "未配置模型"} testID="android-me-ai" onPress={() => openScreen("ai")} />
+            <NavRow icon="theme" label="分享卡片" testID="android-me-share" onPress={() => openScreen("share")} />
           </View>
 
           <View style={{ gap: 2 }}>

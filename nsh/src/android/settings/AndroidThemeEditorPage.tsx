@@ -1,6 +1,6 @@
 // Android 主题编辑页：本地主题选择/编辑（theme.json schema v2 调色板、播放页样式、歌词样式、特效）、
 // 导入导出、在线主题仓库设置与拉取。所有写入走现有 theme store 与 gallery store。
-import { Image, Scroll, View, signal } from "nsh";
+import { Image, Scroll, View, effect, signal, untracked } from "nsh";
 import { Input } from "nsh/base";
 import { alpha, isColor } from "../../theme/color";
 import { BUILTIN_THEMES } from "../../theme/builtin";
@@ -42,12 +42,12 @@ import {
   ensureGalleryLoaded,
   galleryState,
   itemKey,
+  loadGalleryPreview,
   moveGalleryRepo,
   offlineSummary,
   previewKey,
   refreshGallery,
   removeGalleryRepo,
-  requestGalleryPreview,
   restoreDefaultGalleryRepo,
   type GalleryItem,
   type GalleryKind,
@@ -80,13 +80,55 @@ const saving = signal<boolean>(false);
 const repoInput = signal<string>("");
 const repoError = signal<string | null>(null);
 const onlineKind = signal<GalleryKind>("theme");
+const pendingRepoRemoveId = signal<string | null>(null);
+const galleryReady = signal<boolean>(false);
+const previewLoading = signal<Record<string, boolean>>({});
+const previewFailed = signal<Record<string, boolean>>({});
 
+let previewGeneration = 0;
 let galleryStarted = false;
+
+function resetPreviewUi(): void {
+  previewGeneration++;
+  previewLoading.set({});
+  previewFailed.set({});
+}
+
+/** Requests one preview per item/version; failures are remembered until refresh so renders don't retry forever. */
+function ensurePreview(item: GalleryItem): void {
+  const key = previewKey(item);
+  if (galleryState().previews[key] || previewFailed()[key] || previewLoading()[key]) return;
+  const gen = previewGeneration;
+  previewLoading.update((m) => ({ ...m, [key]: true }));
+  void loadGalleryPreview(item)
+    .then((url) => {
+      if (gen !== previewGeneration) return;
+      previewLoading.update((m) => {
+        const next = { ...m };
+        delete next[key];
+        return next;
+      });
+      if (!url) previewFailed.update((m) => ({ ...m, [key]: true }));
+    })
+    .catch(() => {
+      if (gen !== previewGeneration) return;
+      previewLoading.update((m) => {
+        const next = { ...m };
+        delete next[key];
+        return next;
+      });
+      previewFailed.update((m) => ({ ...m, [key]: true }));
+    });
+}
 
 function kickoffGallery(): void {
   if (galleryStarted) return;
   galleryStarted = true;
-  void ensureGalleryLoaded().then(() => refreshGallery(false));
+  galleryReady.set(false);
+  void ensureGalleryLoaded().then(() => {
+    untracked(() => galleryReady.set(true));
+    return refreshGallery(false);
+  });
 }
 
 function cloneSpec(spec: ThemeSpec): ThemeSpec {
@@ -239,7 +281,26 @@ function confirmRemoveTheme(): void {
   if (res.ok && editingId() === id) closeEditor();
 }
 
+function confirmRemoveRepo(): void {
+  const repo = pendingRepoRemoveId();
+  pendingRepoRemoveId.set(null);
+  if (!repo) return;
+  if (removeGalleryRepo(repo)) {
+    resetPreviewUi();
+    void refreshGallery(true);
+  }
+}
+
+function refreshGalleryFresh(): void {
+  resetPreviewUi();
+  void refreshGallery(true);
+}
+
 function submitRepo(): void {
+  if (!galleryReady()) {
+    repoError.set("仓库配置加载中，请稍候");
+    return;
+  }
   const value = repoInput().trim();
   if (!addGalleryRepo(value)) {
     repoError.set("仓库地址无效，需为 https:// 开头的仓库地址");
@@ -247,7 +308,7 @@ function submitRepo(): void {
   }
   repoError.set(null);
   repoInput.set("");
-  void refreshGallery(true);
+  refreshGalleryFresh();
 }
 
 // ---------- editor controls ----------
@@ -765,9 +826,9 @@ function ThemeRow(props: { spec: ThemeSpec }) {
           </View>
           <Icon name={active ? "check" : "chevron-right"} size={16} color={active ? p.accent : p.dim} />
         </View>
-        {active ? (
+        {active || !readonly ? (
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-            <PillButton label="编辑" primary testID={`android-theme-edit-${spec.id}`} onPress={() => beginEdit(spec.id)} />
+            <PillButton label="编辑" primary={active} testID={`android-theme-edit-${spec.id}`} onPress={() => beginEdit(spec.id)} />
             <PillButton label="导出 JSON" testID={`android-theme-export-${spec.id}`} onPress={() => void exportThemeJson(spec.id)} />
             <PillButton label={busy ? "打包中" : "分享主题包"} disabled={busy} testID={`android-theme-share-${spec.id}`} onPress={() => void shareThemePackage(spec.id)} />
             {!readonly ? (
@@ -792,7 +853,11 @@ function GalleryItemRow(props: { item: GalleryItem }) {
     const st = galleryState();
     const key = previewKey(item);
     const url = st.previews[key];
-    if (!url) requestGalleryPreview(item);
+    const loadingPreview = Boolean(previewLoading()[key]);
+    const failedPreview = Boolean(previewFailed()[key]);
+    if (!url && !loadingPreview && !failedPreview) {
+      queueMicrotask(() => ensurePreview(item));
+    }
     const downloading = st.downloadingKey === itemKey(item.kind, item.id);
     const selected =
       item.kind === "theme"
@@ -829,6 +894,14 @@ function GalleryItemRow(props: { item: GalleryItem }) {
             <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: alpha(p.bg, 0.62), alignItems: "center", justifyContent: "center" }}>
               <Txt size={11} weight={600} tone="soft">下载中</Txt>
             </View>
+          ) : !url && loadingPreview ? (
+            <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+              <Txt size={10.5} weight={500} tone="muted">加载中</Txt>
+            </View>
+          ) : !url && failedPreview ? (
+            <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+              <Txt size={10.5} weight={500} tone="dim">无预览</Txt>
+            </View>
           ) : null}
         </View>
         <View style={{ flex: 1, gap: 2 }}>
@@ -851,6 +924,7 @@ function GallerySection() {
     const p = r.palette;
     const st = galleryState();
     const repos = st.repos;
+    const ready = galleryReady();
     const offline = offlineSummary(st);
     const kind = onlineKind();
     const items = st.catalog.filter((i) => i.kind === kind);
@@ -864,7 +938,7 @@ function GallerySection() {
             <SectionTitle label="主题仓库" />
           </View>
           <Txt size={12} tone="dim">{offline ?? `${repos.length} 个仓库`}</Txt>
-          <PillButton label={st.refreshing ? "刷新中" : "刷新"} disabled={st.refreshing} testID="android-gallery-refresh" onPress={() => { if (!st.refreshing) void refreshGallery(true); }} />
+          <PillButton label={st.refreshing ? "刷新中" : "刷新"} disabled={st.refreshing} testID="android-gallery-refresh" onPress={() => { if (!st.refreshing) refreshGalleryFresh(); }} />
         </View>
 
         {offline ? <Txt size={12.5} tone="soft" testID="android-gallery-offline">{offline}</Txt> : null}
@@ -878,13 +952,13 @@ function GallerySection() {
                 <Txt size={13.5} weight={600} numberOfLines={1}>{repoHost(repo)}</Txt>
                 <Txt size={11.5} tone="dim" numberOfLines={1}>{repo}</Txt>
               </View>
-              <View role="button" accessibilityLabel={`上移 ${repo}`} testID={`android-gallery-repo-up-${index}`} onPress={() => { if (moveGalleryRepo(repo, -1)) void refreshGallery(true); }} style={{ height: 28, paddingHorizontal: 9, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center", opacity: index === 0 ? 0.4 : 1 }}>
+              <View role="button" accessibilityLabel={`上移 ${repo}`} testID={`android-gallery-repo-up-${index}`} onPress={() => { if (ready && moveGalleryRepo(repo, -1)) refreshGalleryFresh(); }} style={{ height: 28, paddingHorizontal: 9, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center", opacity: !ready || index === 0 ? 0.4 : 1 }}>
                 <Txt size={12} tone="soft">上移</Txt>
               </View>
-              <View role="button" accessibilityLabel={`下移 ${repo}`} testID={`android-gallery-repo-down-${index}`} onPress={() => { if (moveGalleryRepo(repo, 1)) void refreshGallery(true); }} style={{ height: 28, paddingHorizontal: 9, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center", opacity: index === repos.length - 1 ? 0.4 : 1 }}>
+              <View role="button" accessibilityLabel={`下移 ${repo}`} testID={`android-gallery-repo-down-${index}`} onPress={() => { if (ready && moveGalleryRepo(repo, 1)) refreshGalleryFresh(); }} style={{ height: 28, paddingHorizontal: 9, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center", opacity: !ready || index === repos.length - 1 ? 0.4 : 1 }}>
                 <Txt size={12} tone="soft">下移</Txt>
               </View>
-              <View role="button" accessibilityLabel={`移出 ${repo}`} testID={`android-gallery-repo-remove-${index}`} onPress={() => { if (removeGalleryRepo(repo)) void refreshGallery(true); }} style={{ height: 28, paddingHorizontal: 9, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center" }}>
+              <View role="button" accessibilityLabel={`移出 ${repo}`} testID={`android-gallery-repo-remove-${index}`} onPress={() => { if (ready) pendingRepoRemoveId.set(repo); }} style={{ height: 28, paddingHorizontal: 9, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center", opacity: ready ? 1 : 0.4 }}>
                 <Txt size={12} tone="muted">移出</Txt>
               </View>
             </View>
@@ -893,8 +967,8 @@ function GallerySection() {
 
         <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
           <TextField value={repoInput()} placeholder="https://github.com/owner/repo" testID="android-repo-input" onChange={(v) => { repoInput.set(v); repoError.set(null); }} />
-          <PillButton label="添加" primary testID="android-repo-add" onPress={submitRepo} />
-          <PillButton label="默认" testID="android-repo-restore-default" onPress={() => { if (restoreDefaultGalleryRepo()) void refreshGallery(true); }} />
+          <PillButton label="添加" primary disabled={!ready} testID="android-repo-add" onPress={submitRepo} />
+          <PillButton label="默认" disabled={!ready} testID="android-repo-restore-default" onPress={() => { if (ready && restoreDefaultGalleryRepo()) refreshGalleryFresh(); }} />
         </View>
         {repoError() ? <Txt size={12.5} tone="danger" testID="android-repo-error">{repoError()}</Txt> : null}
 
@@ -927,11 +1001,25 @@ function GallerySection() {
 
 export function AndroidThemeEditorPage() {
   kickoffGallery();
+  effect(() => {
+    return () => {
+      untracked(() => {
+        closeEditor();
+        importNote.set(null);
+        removeTargetId.set(null);
+        pendingRepoRemoveId.set(null);
+        repoError.set(null);
+        repoInput.set("");
+        resetPreviewUi();
+      });
+    };
+  });
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
     const themes = themeSpecs();
     const removeTarget = removeTargetId() ? findTheme(removeTargetId()) : null;
+    const repoRemoveTarget = pendingRepoRemoveId();
     const editing = draft() !== null;
 
     return (
@@ -978,6 +1066,17 @@ export function AndroidThemeEditorPage() {
             danger
             onCancel={() => removeTargetId.set(null)}
             onConfirm={confirmRemoveTheme}
+          />
+        ) : null}
+        {repoRemoveTarget ? (
+          <ConfirmDialog
+            testID="android-gallery-repo-remove-dialog"
+            title="移出主题仓库"
+            message={`将移出 ${repoRemoveTarget}，并清除它在本机的缓存条目与预览。`}
+            confirmLabel="移出"
+            danger
+            onCancel={() => pendingRepoRemoveId.set(null)}
+            onConfirm={confirmRemoveRepo}
           />
         ) : null}
       </View>
