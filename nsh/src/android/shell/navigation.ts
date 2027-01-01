@@ -2,6 +2,7 @@
 // Kept free of nsh imports so the rules stay testable on their own.
 
 import type { ScreenId, TabId } from "../../store";
+import { DEFAULT_SEARCH_VISIBLE, dockExtrasFor, type DockExtras, type DockItem } from "./dockConfig";
 
 /** Every screen other than `main` (which is qualified by the active tab). */
 export type StandaloneScreen = Exclude<ScreenId, "main">;
@@ -36,19 +37,25 @@ export function activeDockIndex(tab: TabId, tabs: readonly DockTab[] = DOCK_TABS
   return tabs.findIndex((item) => item.id === tab);
 }
 
-export interface DockExtras {
-  /** The standalone search round button (opens android-search). */
-  search: boolean;
-  /** The standalone music round button, only when a media.home plugin is callable. */
-  music: boolean;
+/** Dock tab definitions for the configured visible order (unknown ids dropped). */
+export function orderedDockTabs(order: readonly DockItem[]): DockTab[] {
+  const out: DockTab[] = [];
+  for (const id of order) {
+    const def = DOCK_TABS.find((item) => item.id === id);
+    if (def) out.push(def);
+  }
+  return out;
 }
+
+export type { DockExtras } from "./dockConfig";
 
 /**
  * Auxiliary dock buttons. Music follows the music provider: with no callable
  * media.home plugin the entry is omitted entirely rather than shown dead.
+ * Search follows the persisted dock config toggle.
  */
-export function dockExtras(mediaHomeAvailable: boolean): DockExtras {
-  return { search: true, music: mediaHomeAvailable };
+export function dockExtras(mediaHomeAvailable: boolean, searchVisible: boolean = DEFAULT_SEARCH_VISIBLE): DockExtras {
+  return dockExtrasFor(mediaHomeAvailable, searchVisible);
 }
 
 export const DOCK_TRACK_INSET = 6;

@@ -7,6 +7,7 @@ import {
   chromeTopOffset,
   dockExtras,
   dockLensRect,
+  orderedDockTabs,
   routeKeyOf,
   shouldShowDock,
   shouldShowMiniPlayer,
@@ -33,11 +34,20 @@ test("dock tabs are the four first-level destinations in order", () => {
   ]);
   expect(activeDockIndex("home")).toBe(0);
   expect(activeDockIndex("me")).toBe(3);
+  expect(orderedDockTabs(["me", "home", "radio", "library"]).map((item) => item.id)).toEqual([
+    "me",
+    "home",
+    "radio",
+    "library",
+  ]);
+  expect(orderedDockTabs(["radio", "unknown" as any]).map((item) => item.id)).toEqual(["radio"]);
 });
 
 test("dock degrades music entry when no media provider is available", () => {
   expect(dockExtras(false)).toEqual({ search: true, music: false });
   expect(dockExtras(true)).toEqual({ search: true, music: true });
+  expect(dockExtras(false, false)).toEqual({ search: false, music: false });
+  expect(dockExtras(true, false)).toEqual({ search: false, music: true });
 });
 
 test("selected lens stays inside the measured dock track", () => {
