@@ -110,7 +110,42 @@ import { nativeMediaHostActive } from "./platform/android";
 // ---------- Navigation ----------
 
 export type TabId = "home" | "radio" | "library" | "me";
-export type ScreenId = "main" | "player" | "themes" | "plugins" | "appearance" | "about" | "music" | "ai" | "transcript" | "study" | "year-end" | "share" | "ai-settings" | "rules";
+export type ScreenId =
+  | "main"
+  | "player"
+  | "themes"
+  | "plugins"
+  | "appearance"
+  | "about"
+  | "music"
+  | "ai"
+  | "transcript"
+  | "study"
+  | "year-end"
+  | "share"
+  | "ai-settings"
+  | "rules"
+  | "android-discover"
+  | "android-search"
+  | "android-all-shows"
+  | "android-calendar"
+  | "android-queue"
+  | "android-video"
+  | "android-live"
+  | "android-reader"
+  | "android-downloads"
+  | "android-history"
+  | "android-inbox"
+  | "android-localfiles"
+  | "android-notes"
+  | "android-show"
+  | "android-episode"
+  | "android-settings"
+  | "android-plugin-management"
+  | "android-audio-sources"
+  | "android-theme-editor"
+  | "android-stats"
+  | "android-favorites";
 export type Appearance = "system" | "light" | "dark";
 
 export const tab = signal<TabId>("home");
