@@ -46,6 +46,7 @@ export function TranscriptRow(props: {
   current: boolean;
   bookmarked: boolean;
   searchHit: "none" | "hit" | "active";
+  searchQuery?: string;
   meta: RowMeta;
   speakerLabel: string;
   lookupEnabled: boolean;
@@ -103,12 +104,14 @@ export function TranscriptRow(props: {
       const lookup = props.lookupEnabled && tok.word;
       const enWeight: any = props.current ? 600 : 400;
       const spokenColor = timed && tok.spoken ? p.accent : props.current ? p.ink : p.soft;
+      const q = (props.searchQuery ?? "").trim().toLowerCase();
+      const matched = !!q && !!tok.word && tok.text.toLowerCase().includes(q);
       const node = (
         <Txt
           size={enSize}
           leading={enLine}
-          weight={enWeight}
-          color={spokenColor}
+          weight={matched ? 700 : enWeight}
+          color={matched ? p.accent : spokenColor}
           style={{
             marginRight: timed && !/[A-Za-z]/.test(tok.text.slice(0, 1)) ? 0 : 4,
             opacity: ignored ? 0.5 : 1,
@@ -122,6 +125,7 @@ export function TranscriptRow(props: {
       return (
         <View
           role="button"
+          testID={`tr-word-${props.index}-${j}`}
           accessibilityLabel={`查词 ${tok.word}`}
           onPress={() =>
             openWordSheet(tok.word!, {

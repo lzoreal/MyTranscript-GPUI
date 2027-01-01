@@ -6,15 +6,21 @@ import {
   activeCueIndex,
   activeWordIndex,
   repeatLoop,
+  seekToTranscriptTime,
   tickRepeatLoop,
   transcriptTrackReady,
   type RepeatState,
 } from "../transcript/transcriptPlayback";
 import {
   INTENSIVE_DONE_HINT,
+  INTENSIVE_EMPTY_TOAST,
   INTENSIVE_HINTS,
   INTENSIVE_NAMES,
   TR_TABS,
+  dictionaryUrl,
+  episodeChapters,
+  intensiveRevealTick,
+  wordFormHint,
   addLocalNote,
   bookmarks as trBookmarks,
   bookmarksFor,
@@ -221,6 +227,7 @@ test("local notes add, sort newest first, update and remove", () => {
 test("intensive four-step progress normalises input and walks the hint sequence", () => {
   expect(INTENSIVE_NAMES).toEqual(["盲听", "看稿", "跟读", "复述"]);
   expect(INTENSIVE_HINTS.length).toBe(4);
+  expect(INTENSIVE_EMPTY_TOAST).toContain("文字稿");
   expect(normalizeSteps(null)).toEqual([false, false, false, false]);
   expect(normalizeSteps("x")).toEqual([false, false, false, false]);
   expect(normalizeSteps([true, "yes", 1, true, true])).toEqual([true, false, false, true]);
@@ -230,6 +237,8 @@ test("intensive four-step progress normalises input and walks the hint sequence"
   expect(intensiveHint([true, false, false, false])).toBe(INTENSIVE_HINTS[1]);
   expect(intensiveHint([true, true, true, true])).toBe(INTENSIVE_DONE_HINT);
   expect(isIntensiveBlind([true, false, false, false])).toBe(true);
+  expect(isIntensiveBlind([true, false, true, false])).toBe(true);
+  expect(isIntensiveBlind([true, false, false, true])).toBe(false);
   expect(isIntensiveBlind([true, true, false, false])).toBe(false);
   expect(isIntensiveBlind([false, false, false, false])).toBe(false);
 
@@ -399,5 +408,63 @@ test("exporting an empty transcript reports the state instead of sharing", async
     expect(toast()).toBe("当前没有可导出的文字稿");
   } finally {
     transcriptDoc.set(previousDoc);
+  }
+});
+
+test("episode chapters come from the current podcast episode RSS chapters only", () => {
+  expect(episodeChapters(null, [])).toEqual([]);
+  expect(episodeChapters({ podcastId: "", episodeGuid: "g" }, [])).toEqual([]);
+  const subs = [
+    {
+      id: "sub-1",
+      items: [
+        { guid: "g-0", chapters: [] },
+        {
+          guid: "g-1",
+          chapters: [
+            { startSec: 42, title: " 第二部分 " },
+            { startSec: -1, title: "坏数据" },
+            { startSec: Number.NaN, title: "坏数据" },
+            { startSec: 0, title: "" },
+          ],
+        },
+      ],
+    },
+  ];
+  expect(episodeChapters({ podcastId: "sub-1", episodeGuid: "g-0" }, subs)).toEqual([]);
+  expect(episodeChapters({ podcastId: "sub-2", episodeGuid: "g-1" }, subs)).toEqual([]);
+  expect(episodeChapters({ podcastId: "sub-1", episodeGuid: "g-1" }, subs)).toEqual([
+    { startSec: 0, title: "第 1 章" },
+    { startSec: 42, title: "第二部分" },
+  ]);
+});
+
+test("word form hints and dictionary URL mirror the legacy fallback", () => {
+  expect(wordFormHint("")).toBe("");
+  expect(wordFormHint("running")).toContain("-ing");
+  expect(wordFormHint("walked")).toContain("-ed");
+  expect(wordFormHint("books")).toContain("复数");
+  expect(wordFormHint("class")).toBe("");
+  expect(wordFormHint("quickly")).toContain("-ly");
+  expect(wordFormHint("book")).toBe("");
+  expect(dictionaryUrl("  take off ")).toBe("https://cn.bing.com/dict/search?q=take%20off");
+  const prev = intensiveRevealTick();
+  intensiveRevealTick.set(prev + 1);
+  expect(intensiveRevealTick()).toBe(prev + 1);
+  intensiveRevealTick.set(prev);
+});
+
+test("seeking from a transcript keeps an existing non-demo track instead of replacing it with demo", () => {
+  const originalTrack = track();
+  const originalPlayback = playback();
+  const real = { id: "real-ep-1", title: "真实单集", kind: "podcast", duration: 120, isLive: false } as any;
+  try {
+    track.set(real);
+    playback.set({ ...originalPlayback, status: "playing" });
+    expect(seekToTranscriptTime(7)).toBe(true);
+    expect(track()?.id).toBe("real-ep-1");
+  } finally {
+    track.set(originalTrack);
+    playback.set(originalPlayback);
   }
 });

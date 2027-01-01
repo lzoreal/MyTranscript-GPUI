@@ -26,6 +26,7 @@ import {
   SwitchRow,
 } from "./AndroidUi";
 import {
+  INTENSIVE_EMPTY_TOAST,
   addLocalNote,
   closeTrSheet,
   fontLabel,
@@ -34,6 +35,7 @@ import {
   leadLabel,
   lineSheetIndex,
   lineSheetNoteDraft,
+  openLineSheet,
   openTrSheet,
   paraLabel,
   pendingStudyTab,
@@ -57,6 +59,7 @@ import {
   importSubtitleFromClipboard,
   pickAndImportSubtitle,
   reloadSavedTranscript,
+  shareTranscriptText,
   transferBusy,
   transferError,
   translateAllCues,
@@ -150,6 +153,15 @@ export function MoreSheet() {
           />
           <SheetLabel text="本集文字稿" />
           <SheetRow
+            testID="more-line"
+            label="当前句操作"
+            value={hasLines && idx >= 0 ? clockLabel(doc.cues[idx].t) : ""}
+            disabled={!hasLines || idx < 0}
+            onPress={() => {
+              if (idx >= 0) openLineSheet(idx);
+            }}
+          />
+          <SheetRow
             testID="more-copy-all"
             label="复制全文"
             value={hasLines ? `${doc.cues.length} 句` : ""}
@@ -161,6 +173,15 @@ export function MoreSheet() {
             label="导出文字稿"
             value={busyExport ? "导出中…" : "SRT / VTT / JSON"}
             onPress={() => openTrSheet("export")}
+          />
+          <SheetRow
+            testID="more-share-card"
+            label="分享卡片"
+            value="当前句"
+            onPress={() => {
+              closeTrSheet();
+              openScreen("share");
+            }}
           />
           <SheetRow
             testID="more-translate"
@@ -180,6 +201,10 @@ export function MoreSheet() {
             value={intensiveOpen() ? "进行中" : ""}
             selected={intensiveOpen()}
             onPress={() => {
+              if (!intensiveOpen() && !hasLines) {
+                showToast(INTENSIVE_EMPTY_TOAST);
+                return;
+              }
               intensiveOpen.set(!intensiveOpen());
               closeTrSheet();
             }}
@@ -412,6 +437,18 @@ export function LineSheet() {
                 onPress={() => {
                   void copyTranscriptText("句子", fullText);
                   closeTrSheet();
+                }}
+              />
+              <ActionChip
+                testID="line-share"
+                label="分享这句"
+                onPress={() => {
+                  const src = [meta.show, meta.title].filter(Boolean).join(" · ");
+                  const body = [`“${quote}”`, (cue.zh ?? "").trim() !== quote.trim() ? cue.zh : "", src ? `—— ${src} ${clockLabel(cue.t)}` : ""]
+                    .filter((s) => s && s.trim())
+                    .join("\n");
+                  closeTrSheet();
+                  void shareTranscriptText(body, meta.title || "MyTranscript", "句子");
                 }}
               />
               <ActionChip

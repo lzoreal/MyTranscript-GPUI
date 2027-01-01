@@ -82,8 +82,16 @@ async function shareOrCopy(name: string, text: string, base64?: string): Promise
   }
 }
 
+function resetPracticeState(): void {
+  practiceIdx.set(0);
+  clozeInput.set("");
+  dictationInput.set("");
+  checked.set({ cloze: null, dictation: null });
+}
+
 export function AndroidStudyPage() {
   let lastPracticeEp = currentEpisodeId();
+  let lastPracticeDoc = transcriptDoc();
   effect(() => {
     void bootstrapAndroidTranscript();
     const requested = pendingStudyTab();
@@ -100,24 +108,18 @@ export function AndroidStudyPage() {
 
   effect(() => {
     queueMicrotask(() => {
-      practiceIdx.set(0);
-      clozeInput.set("");
-      dictationInput.set("");
-      checked.set({ cloze: null, dictation: null });
+      resetPracticeState();
       noteDrafts.set({});
     });
   });
 
   effect(() => {
     const ep = currentEpisodeId();
-    if (ep === lastPracticeEp) return;
+    const doc = transcriptDoc();
+    if (ep === lastPracticeEp && doc === lastPracticeDoc) return;
     lastPracticeEp = ep;
-    queueMicrotask(() => {
-      practiceIdx.set(0);
-      clozeInput.set("");
-      dictationInput.set("");
-      checked.set({ cloze: null, dictation: null });
-    });
+    lastPracticeDoc = doc;
+    queueMicrotask(() => resetPracticeState());
   });
 
   return () => {
@@ -245,7 +247,10 @@ export function AndroidStudyPage() {
                 accessibilityLabel={tab.label}
                 accessibilityState={{ selected: on }}
                 testID={`study-tab-${tab.id}`}
-                onPress={() => studyTab.set(tab.id)}
+                onPress={() => {
+                  if (studyTab() === "practice" && tab.id !== "practice") resetPracticeState();
+                  studyTab.set(tab.id);
+                }}
                 style={{
                   flex: 1,
                   height: 46,

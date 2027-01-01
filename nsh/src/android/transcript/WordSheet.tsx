@@ -1,7 +1,7 @@
 // Android word lookup bottom sheet: AI / dictionary lookup, editable meaning, three-state vocab chips.
 
 import { Input } from "nsh/base";
-import { View, signal } from "nsh";
+import { View, openUrl, signal } from "nsh";
 import { Clipboard } from "nsh";
 import { resolvedTheme, showToast } from "../../store";
 import { Txt, pressMotion } from "../../ui";
@@ -12,6 +12,7 @@ import { createHttpChatClient, provider, type ChatClient } from "../../ai/llm";
 import { aiLookup, meaningOf, smartLookup, splitWordTokens, type Entry } from "../../transcript/word";
 import { commitStudy, currentEpisodeId, settings, studyStore, transcriptMeta } from "../../ai/state";
 import { ActionChip, InlineError, SheetFrame, SheetScroll } from "./AndroidUi";
+import { dictionaryUrl, wordFormHint } from "./transcriptState";
 
 export interface WordTarget {
   word: string;
@@ -97,7 +98,7 @@ export function openWordSheet(
     })
     .catch((e: any) => {
       if (token !== lookupSeq) return;
-      lookupError.set(e?.message ?? String(e));
+      lookupError.set(`查词失败：${e?.message ?? String(e)}`);
     })
     .finally(() => {
       if (token === lookupSeq) lookupBusy.set(false);
@@ -188,7 +189,7 @@ function lookupWithAi(): void {
     })
     .catch((e: any) => {
       if (token !== lookupSeq) return;
-      aiError.set(e?.message ?? String(e));
+      aiError.set(`AI 释义失败：${e?.message ?? String(e)}`);
     })
     .finally(() => {
       if (token === lookupSeq) aiBusy.set(false);
@@ -218,6 +219,11 @@ export function WordSheet() {
                 {entry.phonetic}
               </Txt>
             ) : null}
+            {!entry && wordFormHint(t.word) ? (
+              <Txt size={12} weight={500} color={p.muted} style={{ marginTop: 4 }} testID="word-form-hint">
+                {`词形提示：${wordFormHint(t.word)}`}
+              </Txt>
+            ) : null}
             {t.contextEn ? (
               <View style={{ marginTop: 12, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 11, backgroundColor: alpha(p.ink, dark ? 0.06 : 0.04), gap: 4 }}>
                 <Txt size={15} weight={600} color={p.ink} leading={21} numberOfLines={4}>
@@ -244,10 +250,21 @@ export function WordSheet() {
                   showToast("已复制");
                 }}
               />
+              <ActionChip
+                testID="word-web-dict"
+                label="网页词典"
+                onPress={() => {
+                  void openUrl(dictionaryUrl(t.word))
+                    .then((res) => {
+                      if (!res?.opened) showToast("无法打开浏览器");
+                    })
+                    .catch(() => showToast("无法打开浏览器"));
+                }}
+              />
             </View>
             {!aiConfigured ? (
               <Txt size={12} weight={500} color={p.muted} style={{ marginTop: 6 }}>
-                {`未配置 ${aiLabel}`}
+                {`未配置 ${aiLabel}，已使用词典释义`}
               </Txt>
             ) : null}
             {lookupBusy() ? (

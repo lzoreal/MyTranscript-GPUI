@@ -2,7 +2,7 @@
 
 import { Clipboard, Storage, signal } from "nsh";
 import { showToast } from "../../store";
-import { pickFiles, shareFile } from "../../platform/android";
+import { pickFiles, shareFile, shareText } from "../../platform/android";
 import { base64ToBytes, bytesToBase64, utf8Decode } from "../../plugins/base64";
 import { commitTranscript, currentEpisodeId, excerptStore, importTranscriptText, settings, transcriptDoc, transcriptMeta } from "../../ai/state";
 import { looksSrt, parseSrt } from "../../media/subtitles";
@@ -190,7 +190,7 @@ export async function exportTranscript(format: ExportFormat): Promise<void> {
       const bytes = transcriptDocx(meta, doc, currentExcerpts());
       const ok = await shareFile({ name, base64: bytesToBase64(bytes) });
       if (ok) showToast(`已导出 ${name}`);
-      else transferError.set("Word 导出需要系统分享不可用");
+      else transferError.set("当前环境无法分享文件，Word 导出失败");
       return;
     }
     const content =
@@ -215,6 +215,24 @@ export async function exportTranscript(format: ExportFormat): Promise<void> {
     transferError.set(e?.message ?? String(e));
   } finally {
     transferBusy.set(null);
+  }
+}
+
+/** 分享一段文字（逐句引用 / 全文 / 分享卡片文案）：走系统分享，不可用时落剪贴板。 */
+export async function shareTranscriptText(text: string, title: string, label = ""): Promise<void> {
+  const body = text.trim();
+  const suffix = label || "内容";
+  if (!body) {
+    showToast(`当前没有可分享的${suffix}`);
+    return;
+  }
+  try {
+    const res = await shareText(body, title || "MyTranscript");
+    if (res === "chooser") showToast("已打开系统分享");
+    else if (res === "clipboard") showToast("系统分享不可用，已复制到剪贴板");
+    else showToast("分享失败");
+  } catch {
+    showToast("分享失败");
   }
 }
 
