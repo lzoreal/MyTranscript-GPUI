@@ -25,13 +25,13 @@ test("android platform boots mobile chrome, four dock tabs and no music entry wi
   expect(app.viewStyle("id:home-hero")).toBeNull();
   expect(app.viewStyle("id:nav-radio")).toBeNull();
 
-  const home = app.accessibility("id:android-dock-home");
+  const home = app.accessibility("id:android-dock-home")!;
   expect(home.role).toBe("tab");
   expect(home.label).toBe("首页");
   expect(home.selected).toBe(true);
-  expect(app.accessibility("id:android-dock-radio").selected).toBe(false);
-  expect(app.accessibility("id:android-dock").role).toBe("toolbar");
-  expect(app.accessibility("id:android-dock").label).toBe("主导航");
+  expect(app.accessibility("id:android-dock-radio")!.selected).toBe(false);
+  expect(app.accessibility("id:android-dock")!.role).toBe("toolbar");
+  expect(app.accessibility("id:android-dock")!.label).toBe("主导航");
 
   expect(app.texts()).toContain("首页");
   expect(app.texts()).toContain("电台");
@@ -50,25 +50,25 @@ test("dock switches main tabs and search keeps query, online results and recent 
 
   await app.press("id:android-dock-radio");
   await app.waitFor("id:android-radio-page");
-  expect(app.accessibility("id:android-dock-radio").selected).toBe(true);
-  expect(app.accessibility("id:android-dock-home").selected).toBe(false);
+  expect(app.accessibility("id:android-dock-radio")!.selected).toBe(true);
+  expect(app.accessibility("id:android-dock-home")!.selected).toBe(false);
   expect(app.viewStyle("id:android-dock")).not.toBeNull();
   expect(app.texts("id:android-radio-count")[0].includes("/")).toBe(true);
 
   await app.press("id:android-dock-library");
   await app.waitFor("id:android-library-page");
-  expect(app.accessibility("id:android-dock-library").selected).toBe(true);
+  expect(app.accessibility("id:android-dock-library")!.selected).toBe(true);
   expect(app.viewStyle("id:android-library-empty")).not.toBeNull();
   expect(app.texts()).toContain("还没有订阅");
 
   await app.press("id:android-dock-me");
   await app.waitFor("id:android-me-stats");
-  expect(app.accessibility("id:android-dock-me").selected).toBe(true);
+  expect(app.accessibility("id:android-dock-me")!.selected).toBe(true);
   expect(app.texts()).toContain("还没有收听记录");
 
   await app.press("id:android-dock-home");
   await app.waitFor("id:android-home-scroll");
-  expect(app.accessibility("id:android-dock-home").selected).toBe(true);
+  expect(app.accessibility("id:android-dock-home")!.selected).toBe(true);
 
   await app.press("id:android-dock-search");
   await app.waitFor("id:android-search-page");
@@ -93,5 +93,5 @@ test("dock switches main tabs and search keeps query, online results and recent 
   await app.press("id:android-search-close");
   await app.waitFor("id:android-home-scroll");
   expect(app.viewStyle("id:android-dock")).not.toBeNull();
-  expect(app.accessibility("id:android-dock-home").selected).toBe(true);
+  expect(app.accessibility("id:android-dock-home")!.selected).toBe(true);
 });

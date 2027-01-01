@@ -154,7 +154,7 @@ test("seeded subscriptions, listening history and library records populate Andro
   await app.press("id:notes-tab-notes");
   await app.waitFor("id:note-episode-note-1");
   expect(app.value("id:note-episode-input-note-1")).toBe("记一笔重点");
-  expect(app.accessibility("label:打开笔记来源 第一集：开场").role).toBe("button");
+  expect(app.accessibility("label:打开笔记来源 第一集：开场")!.role).toBe("button");
   await app.press("id:header-back");
   await app.waitFor("id:android-me-stats");
 

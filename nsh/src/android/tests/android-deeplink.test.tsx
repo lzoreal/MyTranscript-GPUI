@@ -30,7 +30,7 @@ test("myt://radio?station=... deep link plays the station and back lands on the 
   await app.waitFor("id:android-radio-page");
   await app.waitFor("id:android-dock");
   await app.waitFor("id:android-mini-player");
-  expect(app.accessibility("id:android-dock-radio").selected).toBe(true);
+  expect(app.accessibility("id:android-dock-radio")!.selected).toBe(true);
   expect(app.texts("id:android-mini-title")[0]).toBe(station.name);
 });
 
@@ -39,7 +39,7 @@ test("myt://radio?station=<unknown> deep link falls back to the radio tab withou
   await app.waitFor("id:android-radio-page");
   expect(app.viewStyle("id:android-player-page")).toBeNull();
   expect(app.viewStyle("id:android-mini-player")).toBeNull();
-  expect(app.accessibility("id:android-dock-radio").selected).toBe(true);
+  expect(app.accessibility("id:android-dock-radio")!.selected).toBe(true);
   expect(app.audio().some((c) => c.command === "open")).toBe(false);
 });
 
@@ -51,6 +51,6 @@ test("myt://themes and myt://me deep links target Android theme editor and Me ta
 
   const meApp = await open(APP, { platform: "android", urlScheme: "myt://me" });
   await meApp.waitFor("id:android-me-stats");
-  expect(meApp.accessibility("id:android-dock-me").selected).toBe(true);
+  expect(meApp.accessibility("id:android-dock-me")!.selected).toBe(true);
   expect(meApp.viewStyle("id:android-me-stats")).not.toBeNull();
 });

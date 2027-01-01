@@ -2,6 +2,7 @@ import { expect, test } from "nsh/test";
 import type { PodcastSubscription, RssItem } from "../../content/podcast";
 import type { RadioStation } from "../../data/radio";
 import { navigateTab, screen } from "../../store";
+import { selectedEpisode, selectedShowId } from "../library/state";
 import { localDate, type ListeningLog } from "../../study/listening";
 import type { ListeningEntry } from "../../study/yearreview";
 import {
@@ -35,8 +36,6 @@ import {
   searchCatalogStations,
   searchPodcastEpisodes,
   searchPodcastShows,
-  selectedEpisodeKey,
-  selectedShowId,
   stationCategoriesText,
   stationMeta,
   stationTone,
@@ -96,8 +95,8 @@ function station(overrides: Partial<RadioStation> & { id: string; name: string }
   };
 }
 
-function day(year: number, monthIndex: number, dayOfMonth: number, hour = 12): number {
-  return new Date(year, monthIndex, dayOfMonth, hour, 0, 0, 0).getTime();
+function day(year: number, monthIndex: number, dayOfMonth: number, hour = 12, minute = 0): number {
+  return new Date(year, monthIndex, dayOfMonth, hour, minute, 0, 0).getTime();
 }
 
 function entry(partial: Partial<ListeningEntry> & { episodeId: string; show: string; seconds: number; month: string; date: string }): ListeningEntry {
@@ -464,11 +463,11 @@ test("show and episode route helpers set selection and screen", () => {
     expect(screen()).toBe("android-show");
     openPodcastEpisode("sub-9", "guid-3");
     expect(selectedShowId()).toBe("sub-9");
-    expect(selectedEpisodeKey()).toBe("sub-9:guid-3");
+    expect(selectedEpisode()).toEqual({ subId: "sub-9", guid: "guid-3" });
     expect(screen()).toBe("android-episode");
   } finally {
     selectedShowId.set(null);
-    selectedEpisodeKey.set(null);
+    selectedEpisode.set(null);
     navigateTab("home");
   }
 });

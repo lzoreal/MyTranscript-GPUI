@@ -24,7 +24,7 @@ test("Me hub opens library pages and back returns to the My tab", async () => {
     expect(app.texts().join(" ")).not.toContain("迁移中");
     await app.press("id:header-back");
     await app.waitFor("id:android-me-stats");
-    expect(app.accessibility("id:android-dock-me").selected).toBe(true);
+    expect(app.accessibility("id:android-dock-me")!.selected).toBe(true);
   }
 });
 
@@ -40,7 +40,7 @@ test("Me hub reaches stats, year-end sample, settings, themes, plugins and audio
   expect(app.viewStyle("id:android-stats-empty")).not.toBeNull();
   await app.press("id:android-stats-go-home");
   await app.waitFor("id:android-home-scroll");
-  expect(app.accessibility("id:android-dock-home").selected).toBe(true);
+  expect(app.accessibility("id:android-dock-home")!.selected).toBe(true);
 
   // Year-end recap: empty state → sample preview → exit sample → empty state.
   await app.press("id:android-dock-me");
