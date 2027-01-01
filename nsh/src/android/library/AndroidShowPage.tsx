@@ -1,6 +1,6 @@
 // Android-first Show (podcast subscription) detail: hero, actions, sort/filter, episode list.
 
-import { View, signal } from "nsh";
+import { View, effect, signal } from "nsh";
 import {
   goBack,
   playback,
@@ -90,6 +90,18 @@ function EpisodeRow(props: { ref: EpisodeRef }) {
 }
 
 export function AndroidShowPage() {
+  let lastShowId: string | null = null;
+  effect(() => {
+    const id = selectedShowId();
+    if (id === lastShowId) return;
+    lastShowId = id;
+    queueMicrotask(() => {
+      showTab.set("new");
+      showQuery.set("");
+      introExpanded.set(false);
+      confirmUnsubscribe.set(false);
+    });
+  });
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
@@ -110,7 +122,7 @@ export function AndroidShowPage() {
     const desc = plainDescription(sub.description);
     const itemsNew = sub.items;
     const itemsOld = [...sub.items].reverse();
-    const requested = tab === "old" ? itemsOld : tab === "new" ? itemsNew : tab === "unheard" ? itemsNew : itemsNew;
+    const requested = tab === "old" ? itemsOld : itemsNew;
     const progressEntries = itemsNew
       .map((it) => progressForKey(episodeKey(sub.id, it.guid)))
       .filter((x): x is NonNullable<typeof x> => Boolean(x));

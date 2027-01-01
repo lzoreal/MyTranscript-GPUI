@@ -204,7 +204,16 @@ function LocalFileRow(props: { rec: LocalFileRecord }) {
     const p = r.palette;
     const rec = props.rec;
     const active = transcribeId() === rec.id;
-    const status = active ? `${transcribeStatus() ?? "转写中"}…` : rec.transcribed ? "已转写" : rec.kind === "text" ? "可导入转写" : "未转写";
+    const activeText = transcribeStatus() ?? "转写中";
+    const status = active
+      ? activeText.endsWith("…")
+        ? activeText
+        : `${activeText}…`
+      : rec.transcribed
+        ? "已转写"
+        : rec.kind === "text"
+          ? "可导入转写"
+          : "未转写";
     const initials = rec.name.trim().slice(0, 2).toUpperCase() || "AU";
     return (
       <View testID={`localfile-row-${rec.id}`} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 }}>

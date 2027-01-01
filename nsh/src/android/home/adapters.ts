@@ -7,7 +7,15 @@ import { mediaHomeAvailable, mediaHomePlugins, plugins } from "../../plugins";
 import type { PodcastSubscription, RssItem } from "../../content/podcast";
 import { matchesStationQuery, radioQualityScore } from "../../content/radio";
 import type { RadioStation } from "../../data/radio";
-import { openScreen } from "../../store";
+import {
+  ensureLibraryBoot,
+  episodeKey as libraryEpisodeKey,
+  openEpisode as openLibraryEpisode,
+  openShow as openLibraryShow,
+  playEpisodeRef as playLibraryEpisodeRef,
+  type EpisodeRef as LibraryEpisodeRef,
+  type PlayEpisodeOptions,
+} from "../library/state";
 import type { ListeningEntry } from "../../study/yearreview";
 import type { ListeningLog } from "../../study/listening";
 
@@ -401,18 +409,30 @@ export function musicAvailability(): MusicAvailability {
 
 // ---------- Detail route selection shared with sibling Android streams ----------
 
-export const selectedShowId = signal<string | null>(null);
-export const selectedEpisodeKey = signal<string | null>(null);
-
+// Home screens open the library-owned Show/Episode detail pages, which read their own
+// selection state; delegate instead of keeping a second, disconnected selection signal.
 export function openPodcastShow(subscriptionId: string): void {
-  selectedShowId.set(subscriptionId);
-  openScreen("android-show");
+  void ensureLibraryBoot();
+  openLibraryShow(subscriptionId);
 }
 
 export function openPodcastEpisode(subscriptionId: string, guid: string): void {
-  selectedShowId.set(subscriptionId);
-  selectedEpisodeKey.set(`${subscriptionId}:${guid}`);
-  openScreen("android-episode");
+  void ensureLibraryBoot();
+  openLibraryEpisode(subscriptionId, guid);
+}
+
+/**
+ * Play a podcast episode from a home/search/calendar row through the library player
+ * path so saved progress resumes and listening history/favorites stay in sync.
+ */
+export function playPodcastEpisode(
+  sub: PodcastSubscription,
+  item: RssItem,
+  opts: PlayEpisodeOptions = {},
+): boolean {
+  void ensureLibraryBoot();
+  const ref: LibraryEpisodeRef = { key: libraryEpisodeKey(sub.id, item.guid), sub, item };
+  return playLibraryEpisodeRef(ref, opts);
 }
 
 // ---------- Search history (persisted under its own key) ----------

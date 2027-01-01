@@ -1,6 +1,6 @@
 // Android-first Episode detail: hero, play/favorite/download/queue/share, progress, notes and panels.
 
-import { View, signal } from "nsh";
+import { View, effect, signal } from "nsh";
 import { Input } from "nsh/base";
 import {
   openScreen,
@@ -26,6 +26,8 @@ import {
   playEpisodeRef,
   progressForKey,
   removeEpisodeNote,
+  resumeDownload,
+  retryDownload,
   selectedEpisode,
   shareEpisode,
   startDownload,
@@ -91,6 +93,14 @@ function EpisodeNoteSection(props: { ref: EpisodeRef }) {
 }
 
 export function AndroidEpisodePage() {
+  let lastSelectionKey: string | null = null;
+  effect(() => {
+    const sel = selectedEpisode();
+    const key = sel ? `${sel.subId}|${sel.guid}` : null;
+    if (key === lastSelectionKey) return;
+    lastSelectionKey = key;
+    queueMicrotask(() => episodeNoteDraft.set(""));
+  });
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
@@ -110,7 +120,6 @@ export function AndroidEpisodePage() {
     const playing = isCurrent && (pb.status === "playing" || pb.status === "loading");
     const prog = progressForKey(ref.key);
     const savedPos = prog && !prog.finished ? prog.positionSec : 0;
-    const position = isCurrent && !item.chapters?.length ? (isCurrent ? pb.current : 0) : savedPos;
     const duration = isCurrent && pb.duration > 0 ? pb.duration : prog?.durationSec || item.durationSec || 0;
     const pct = duration > 0 ? (isCurrent ? pb.current : savedPos) / duration : 0;
     const fav = isEpisodeFavorite(sub.id, item.guid);
@@ -125,7 +134,7 @@ export function AndroidEpisodePage() {
         : dl?.status === "downloading"
           ? `下载中 ${dl.total > 0 ? `${Math.min(99, Math.round((dl.received / dl.total) * 100))}%` : ""}`
           : dl?.status === "paused"
-            ? "已暂停"
+            ? "继续下载"
             : dl?.status === "error"
               ? "重试下载"
               : "下载";
@@ -191,12 +200,19 @@ export function AndroidEpisodePage() {
                 showToast("该集没有可下载的音频或视频地址");
                 return;
               }
-              if (dl?.status === "done" || dl?.status === "paused") {
+              if (dl?.status === "done") {
                 openScreen("android-downloads");
                 return;
               }
-              if (dl?.status === "error") openScreen("android-downloads");
-              else startDownload(ref);
+              if (dl?.status === "paused") {
+                resumeDownload(ref.key);
+                return;
+              }
+              if (dl?.status === "error") {
+                retryDownload(ref.key);
+                return;
+              }
+              startDownload(ref);
             }}
           />
           <ActionPill label="加入队列" disabled={!hasSource} testID="episode-queue" onPress={() => enqueueEpisode(ref)} />
@@ -207,11 +223,6 @@ export function AndroidEpisodePage() {
             {dl.error}
           </Txt>
         ) : null}
-        {isCurrent ? null : (
-          <Txt size={12} tone="dim">
-            未播放
-          </Txt>
-        )}
 
         <EpisodePanels ref={ref} />
         <EpisodeNoteSection ref={ref} />

@@ -6,7 +6,6 @@ import {
   followed,
   goBack,
   history,
-  playEpisode,
   playStation,
   podcastSubscriptions,
   resolvedTheme,
@@ -21,6 +20,7 @@ import {
   episodePlayable,
   localRadioHits,
   openPodcastShow,
+  playPodcastEpisode,
   recentSearches,
   removeRecentSearch,
   searchCatalogStations,
@@ -280,7 +280,7 @@ function ResultsBody() {
                 testID={`android-search-episode-${ref.sub.id}-${encodeURIComponent(ref.item.guid)}`}
                 onPress={() => {
                   addRecentSearch(q);
-                  playEpisode(ref.sub.id, ref.item.guid, { openPlayer: true });
+                  playPodcastEpisode(ref.sub, ref.item, { openPlayer: true });
                 }}
               />
             ))}

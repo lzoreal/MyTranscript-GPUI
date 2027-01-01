@@ -58,7 +58,7 @@ export function applyImportedText(raw: string, fileName: string): void {
   }
 }
 
-export async function pickAndImportSubtitle(): Promise<void> {
+export async function pickAndImportSubtitle(): Promise<boolean> {
   transferError.set(null);
   try {
     const files = await pickFiles({
@@ -67,42 +67,46 @@ export async function pickAndImportSubtitle(): Promise<void> {
       maxBytes: 8 * 1024 * 1024,
     });
     const picked = files[0];
-    if (!picked) return;
+    if (!picked) return false;
     let raw = picked.text;
     if (typeof raw !== "string") {
       if (picked.tooLarge) {
         transferError.set("文件过大，无法导入");
-        return;
+        return false;
       }
       raw = picked.base64 ? utf8Decode(base64ToBytes(picked.base64)) : "";
     }
     if (!raw.trim()) {
       transferError.set("文件为空，无法导入");
-      return;
+      return false;
     }
     applyImportedText(raw, picked.name || "import.vtt");
     showToast("已导入字幕");
+    return true;
   } catch (e: any) {
     transferError.set(e?.message ?? String(e));
+    return false;
   }
 }
 
-export async function importSubtitleFromClipboard(): Promise<void> {
+export async function importSubtitleFromClipboard(): Promise<boolean> {
   transferError.set(null);
   try {
     const raw = await Clipboard.readText();
     if (!raw || !raw.trim()) {
       showToast("剪贴板为空");
-      return;
+      return false;
     }
     applyImportedText(raw, "clipboard.vtt");
     showToast("已导入字幕");
+    return true;
   } catch (e: any) {
     transferError.set(e?.message ?? String(e));
+    return false;
   }
 }
 
-export async function reloadSavedTranscript(): Promise<void> {
+export async function reloadSavedTranscript(): Promise<boolean> {
   transferError.set(null);
   try {
     const kv = {
@@ -113,12 +117,14 @@ export async function reloadSavedTranscript(): Promise<void> {
     const pack = await loadTranscriptPack(kv);
     if (!pack) {
       showToast("还没有保存的文字稿");
-      return;
+      return false;
     }
     commitTranscript(pack.doc, pack.meta);
     showToast("已重新加载文字稿");
+    return true;
   } catch (e: any) {
     transferError.set(e?.message ?? String(e));
+    return false;
   }
 }
 

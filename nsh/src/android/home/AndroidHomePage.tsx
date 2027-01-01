@@ -8,7 +8,6 @@ import {
   history,
   navigateTab,
   openScreen,
-  playEpisode,
   playFromQueue,
   playStation,
   playbackActive,
@@ -24,6 +23,7 @@ import {
   togglePlayback,
 } from "../../store";
 import { listeningLog } from "../../study/listening_store";
+import { ensureLibraryBoot } from "../library/state";
 import type { IconName } from "../../ui";
 import { Chip, Cover, Icon, StationRow, Txt, pressMotion } from "../../ui";
 import {
@@ -32,6 +32,7 @@ import {
   latestPodcastEpisodes,
   musicAvailability,
   openPodcastShow,
+  playPodcastEpisode,
   podcastTone,
   resumeEpisodes,
   stationMeta,
@@ -75,7 +76,7 @@ function HeroResumeCard() {
     const playing = playbackActive();
     return (
       <View style={{ gap: 8 }}>
-        <SectionHeader title="继续收听" actionLabel="播放器" onAction={() => openScreen("player")} actionTestID="android-home-player" />
+        <SectionHeader title="当前播放" actionLabel="播放器" onAction={() => openScreen("player")} actionTestID="android-home-player" />
         <View
           role="button"
           accessibilityLabel={`打开播放器 ${t.title}`}
@@ -157,7 +158,7 @@ function ResumeShelf() {
             testID={`android-home-resume-${ref.sub.id}-${encodeURIComponent(ref.item.guid)}`}
             episode={ref}
             showSubtitle
-            onPress={() => playEpisode(ref.sub.id, ref.item.guid, { openPlayer: true })}
+            onPress={() => playPodcastEpisode(ref.sub, ref.item, { openPlayer: true })}
           />
         ))}
       </View>
@@ -532,7 +533,7 @@ function LatestEpisodes() {
             testID={`android-home-latest-${ref.sub.id}-${encodeURIComponent(ref.item.guid)}`}
             episode={ref}
             showSubtitle
-            onPress={() => playEpisode(ref.sub.id, ref.item.guid, { openPlayer: true })}
+            onPress={() => playPodcastEpisode(ref.sub, ref.item, { openPlayer: true })}
           />
         ))}
       </View>
@@ -589,7 +590,7 @@ function FilterResult() {
               <EpisodeRow
                 episode={ref}
                 showSubtitle
-                onPress={() => playEpisode(ref.sub.id, ref.item.guid, { openPlayer: true })}
+                onPress={() => playPodcastEpisode(ref.sub, ref.item, { openPlayer: true })}
               />
             ))
           )}
@@ -722,6 +723,7 @@ function HomeBody() {
 }
 
 export function AndroidHomePage() {
+  void ensureLibraryBoot();
   return () => {
     const r = resolvedTheme();
     return (

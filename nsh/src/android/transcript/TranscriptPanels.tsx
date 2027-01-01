@@ -542,8 +542,8 @@ export function AsrPanel() {
             testID="asr-import-file"
             label="导入字幕文件"
             onPress={() => {
-              void pickAndImportSubtitle().then(() => {
-                if (!transferError()) closeTrSheet();
+              void pickAndImportSubtitle().then((ok) => {
+                if (ok) closeTrSheet();
               });
             }}
           />
@@ -551,8 +551,8 @@ export function AsrPanel() {
             testID="asr-import-clipboard"
             label="从剪贴板导入"
             onPress={() => {
-              void importSubtitleFromClipboard().then(() => {
-                if (!transferError()) closeTrSheet();
+              void importSubtitleFromClipboard().then((ok) => {
+                if (ok) closeTrSheet();
               });
             }}
           />

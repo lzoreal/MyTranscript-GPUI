@@ -5,6 +5,7 @@ import { excerptStore, studyStore } from "../../ai/state";
 import { pluginDisplayStatus } from "../../plugins/manager";
 import { plugins } from "../../plugins/registry";
 import { listeningLog } from "../../study/listening_store";
+import { ensureLibraryBoot, episodeFavorites, historyTimeline } from "../library/state";
 import { computeListeningStats } from "./stats";
 import { formatMinutes, NavRow, SectionTitle } from "./parts";
 import { Icon, Txt, pressMotion } from "../../ui";
@@ -80,6 +81,7 @@ function ListeningSummary() {
 }
 
 export function AndroidMePage() {
+  void ensureLibraryBoot();
   return () => {
     const theme = findTheme(activeThemeId());
     const list = plugins();
@@ -87,6 +89,8 @@ export function AndroidMePage() {
     const audioSourceCount = list.filter((pl) => Boolean(pl.manifest.audioSource) || pl.manifest.provides.includes("media.home")).length;
     const study = studyStore();
     const excerpts = excerptStore();
+    const favoriteCount = favorites().length + episodeFavorites().length + excerpts.items.length;
+    const historyCount = history().length + historyTimeline().length;
 
     return (
       <Scroll style={{ flex: 1 }} contentStyle={{ alignItems: "stretch" }}>
@@ -96,8 +100,8 @@ export function AndroidMePage() {
 
           <View style={{ gap: 2 }}>
             <SectionTitle label="内容" />
-            <NavRow icon="heart" label="收藏" value={`${favorites().length} 个`} testID="android-me-favorites" onPress={() => openScreen("android-favorites")} />
-            <NavRow icon="queue" label="历史" value={`${history().length} 条`} testID="android-me-history" onPress={() => openScreen("android-history")} />
+            <NavRow icon="heart" label="收藏" value={`${favoriteCount} 个`} testID="android-me-favorites" onPress={() => openScreen("android-favorites")} />
+            <NavRow icon="queue" label="历史" value={`${historyCount} 条`} testID="android-me-history" onPress={() => openScreen("android-history")} />
             <NavRow icon="download" label="下载" testID="android-me-downloads" onPress={() => openScreen("android-downloads")} />
             <NavRow icon="library" label="笔记" testID="android-me-notes" onPress={() => openScreen("android-notes")} />
             <NavRow icon="disc" label="本地文件" testID="android-me-localfiles" onPress={() => openScreen("android-localfiles")} />

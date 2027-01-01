@@ -476,15 +476,15 @@ export function AndroidTranscriptPage() {
                   </Txt>
                 ) : null}
               </View>
-              <View
-                role="button"
-                accessibilityLabel={`移除 ${item.word}`}
+              <IconButton
+                icon="x"
+                label={`移除 ${item.word}`}
                 testID={`tr-vocab-remove-${item.word}`}
+                size={34}
+                iconSize={14}
+                tone="muted"
                 onPress={() => remove(item.word)}
-                style={{ width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", ...pressMotion(r) } as any}
-              >
-                <Glyph name="chevron-right" size={15} color={p.muted} />
-              </View>
+              />
             </View>
           ))}
         </Scroll>

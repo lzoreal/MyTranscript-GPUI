@@ -400,10 +400,12 @@ function PanelTabs(props: { t: Track }) {
     const hasTranscript = (props.t.transcript?.length ?? 0) > 0;
     const hasLyrics = (props.t.lyrics?.length ?? 0) > 0;
     if (!hasTranscript && !hasLyrics) return null;
-    const tab = trackTab();
+    const tab = trackTab(props.t);
     return (
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Chip label="歌词" selected={tab === "lyrics"} testID="android-player-tab-lyrics" onPress={() => setTrackTab("lyrics")} />
+        {hasLyrics ? (
+          <Chip label="歌词" selected={tab === "lyrics"} testID="android-player-tab-lyrics" onPress={() => setTrackTab("lyrics")} />
+        ) : null}
         {hasTranscript ? (
           <Chip
             label="文字稿"
@@ -418,8 +420,16 @@ function PanelTabs(props: { t: Track }) {
 }
 
 const tabOverride = signal<"lyrics" | "transcript" | null>(null);
-function trackTab(): "lyrics" | "transcript" {
-  return tabOverride() ?? "lyrics";
+/** Resolves the visible panel: explicit choice when that panel exists, otherwise the first available one. */
+function trackTab(t: Track): "lyrics" | "transcript" {
+  const hasLyrics = (t.lyrics?.length ?? 0) > 0;
+  const hasTranscript = (t.transcript?.length ?? 0) > 0;
+  const override = tabOverride();
+  if (override === "lyrics" && hasLyrics) return "lyrics";
+  if (override === "transcript" && hasTranscript) return "transcript";
+  if (hasLyrics) return "lyrics";
+  if (hasTranscript) return "transcript";
+  return "lyrics";
 }
 function setTrackTab(tab: "lyrics" | "transcript"): void {
   tabOverride.set(tab);
@@ -432,7 +442,7 @@ function LyricsPanel(props: { t: Track }) {
     const t = props.t;
     const lines = t.lyrics ?? [];
     const transcript = t.transcript ?? [];
-    const tab = trackTab() === "transcript" && transcript.length > 0 ? "transcript" : "lyrics";
+    const tab = trackTab(t);
     if (tab === "transcript") {
       return (
         <View style={{ gap: 10 }}>
@@ -838,6 +848,13 @@ function LineSheet() {
 // ---------- Page ----------
 
 export function AndroidPlayerPage() {
+  let lastTrackId: string | null = null;
+  effect(() => {
+    const id = track()?.id ?? null;
+    if (id === lastTrackId) return;
+    lastTrackId = id;
+    queueMicrotask(() => tabOverride.set(null));
+  });
   effect(() => {
     queueMicrotask(() => {
       sheet.set(null);

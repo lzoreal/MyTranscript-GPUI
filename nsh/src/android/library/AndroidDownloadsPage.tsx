@@ -48,7 +48,7 @@ function CurrentEpisodeDownload() {
         : rec?.status === "downloading"
           ? "下载中"
           : rec?.status === "paused"
-            ? "已暂停"
+            ? "继续下载"
             : rec?.status === "error"
               ? "重试下载"
               : "下载当前单集";
@@ -67,7 +67,7 @@ function CurrentEpisodeDownload() {
           <ActionPill
             label={label}
             small
-            primary={!rec || rec.status === "error"}
+            primary={!rec || rec.status === "error" || rec.status === "paused"}
             disabled={!hasSource || rec?.status === "downloading" || rec?.status === "done"}
             testID="downloads-current-start"
             onPress={() => {
@@ -76,6 +76,7 @@ function CurrentEpisodeDownload() {
                 return;
               }
               if (rec?.status === "error") retryDownload(ref.key);
+              else if (rec?.status === "paused") resumeDownload(ref.key);
               else startDownload(ref);
             }}
           />

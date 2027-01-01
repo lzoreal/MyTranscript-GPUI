@@ -1,5 +1,5 @@
 import { View, signal } from "nsh";
-import { goBack, navigateTab, playEpisode, podcastSubscriptions, resolvedTheme } from "../../store";
+import { goBack, navigateTab, podcastSubscriptions, resolvedTheme } from "../../store";
 import { Cover, Icon, Txt, pressMotion } from "../../ui";
 import {
   buildMonthGrid,
@@ -7,6 +7,7 @@ import {
   dayKey,
   formatDate,
   openPodcastShow,
+  playPodcastEpisode,
   podcastTone,
   relativeDayLabel,
   releasePredictions,
@@ -116,7 +117,7 @@ function DayPanel(props: { dayMs: number; now: number; releases: ReturnType<type
             showSubtitle
             tag="已更新"
             testID={`android-calendar-release-${entry.sub.id}-${encodeURIComponent(entry.item.guid)}`}
-            onPress={() => playEpisode(entry.sub.id, entry.item.guid, { openPlayer: true })}
+            onPress={() => playPodcastEpisode(entry.sub, entry.item, { openPlayer: true })}
           />
         ))}
         {preds.map((pred) => (

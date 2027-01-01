@@ -401,7 +401,8 @@ export function LineSheet() {
                 testID="line-repeat"
                 label={repeatLoop() ? "停止复读" : "复读 3 遍"}
                 onPress={() => {
-                  toggleRepeatAt(cue.t, cue.end > cue.t ? cue.end : cue.t + 2);
+                  if (repeatLoop()) stopRepeat();
+                  else toggleRepeatAt(cue.t, cue.end > cue.t ? cue.end : cue.t + 2);
                   closeTrSheet();
                 }}
               />
