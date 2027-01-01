@@ -66,6 +66,6 @@ jobs:
         # 仓库未启用 Dependency graph 时该 action 会硬失败；先在 Settings → Security 开启，
         # 再在 Actions 变量中设置 ENABLE_GITHUB_DEPENDENCY_GRAPH=true 后启用。
         if: github.event_name == 'push' && vars.ENABLE_GITHUB_DEPENDENCY_GRAPH == 'true'
-        uses: gradle/actions/dependency-submission@v4
+        uses: gradle/actions/dependency-submission@v6
         with:
           build-root-directory: android
