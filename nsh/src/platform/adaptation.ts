@@ -164,7 +164,7 @@ export function capabilitiesFor(os: AppOs): PlatformCapabilities {
         menu: NONE("Android 无应用菜单；使用底栏与页面内控件"),
         tray: NONE("Android 无托盘；由前台服务通知承担常驻入口"),
         globalShortcuts: NONE("Android 无全局快捷键"),
-        fileDialog: NONE("FileDialog 仅桌面；读取走原生宿主 HostPickerActivity/Picker，保存走分享/剪贴板"),
+        fileDialog: NONE("Android 无 nsh FileDialog；读取走原生宿主 HostPickerActivity/Picker，保存走 HostSaveActivity（saveFile，ACTION_CREATE_DOCUMENT）或分享/剪贴板"),
         filePicker: OK("原生宿主 HostPickerActivity（文本/base64）→ 回退 Picker.pickFiles 文稿选择器"),
         mediaControls: OK("原生宿主 PlaybackService：MediaSession + 通知栏播控 + 耳机键 + 桌面小组件"),
         backgroundPlayback: OK("Kotlin 宿主 PlaybackService 前台服务（mediaPlayback）保活并发布媒体会话"),

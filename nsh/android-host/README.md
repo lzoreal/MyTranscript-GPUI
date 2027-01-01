@@ -20,7 +20,7 @@ android-host/
   prebuilt/
     nsh-android-host.aar   宿主库（manifest 组件/权限/queries + layout/drawable/xml/strings）
     kotlin-stdlib.jar      Kotlin 2.2.10 运行时（AAR 不含 stdlib，必须一并列入 libraries）
-  host/src/test/...  HostLyricRules 等纯逻辑单测（9 项，JVM 单测，无需设备）
+  host/src/test/...  HostLyricRules / HostMediaRules / HostAsrRules 纯逻辑单测（21 项，JVM 单测，无需设备）
 ```
 
 ## 构建
@@ -63,10 +63,11 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a --out dist\android\rele
 | `PlaybackWidgetProvider` | exported=true，`APPWIDGET_UPDATE` + `@xml/widget_myt_info` | 桌面小组件（标题/状态 + 上一首/播放暂停/下一首）；自定义动作 `com.myt.nshhost.action.WIDGET_TRANSPORT` |
 | `DeepLinkActivity` | exported=true, translucent, scheme `myt` | `myt://` VIEW 入口，转交 `HostRuntime.deliverDeepLink`，回到桌面（back）取消 |
 | `HostSaveActivity` | exported=false, translucent | `myt.android.files.save` 的 `ACTION_CREATE_DOCUMENT` 壳，结果回 `HostRuntime.completeSave` |
-| `HostPermissionActivity` | exported=false, translucent | 请求 `POST_NOTIFICATIONS` 的透明壳（不依赖 androidx） |
+| `HostPermissionActivity` | exported=false, translucent | 请求 `POST_NOTIFICATIONS` / `RECORD_AUDIO` 的透明壳（不依赖 androidx） |
 | `HostPickerActivity` | exported=false, translucent | `ACTION_OPEN_DOCUMENT` 文件选择壳（文本读文本、其他给 base64，默认上限 1 MiB/文件、最多 8 个） |
 
-权限：`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`POST_NOTIFICATIONS`。
+权限：`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`POST_NOTIFICATIONS`、`RECORD_AUDIO`（`uses-feature microphone required=false`）。
+`<queries>`：声明 `android.speech.RecognitionService` intent，满足 targetSdk 30+ 包可见性，使 `SpeechRecognizer.isRecognitionAvailable` / `isOnDeviceRecognitionAvailable` 能看到系统识别服务。
 
 ## JS ↔ 原生协议
 
@@ -99,7 +100,7 @@ JS 用 `host.call(name, data, {timeout})`，宿主用 `reply.resolve(map)`/`repl
 | `myt.android.media.analyze` | `{base64 \| path \| uri, name?, bucketMs?}` | `MediaCodec` 解码 PCM（16-bit/float、多声道下混）→ 与 Rust 同口径的帧 RMS 分桶，返回 `{ok, format, sampleRate, channels, bucketMs, durationSecs, peaks[], peak, rmsMean, silences[{start,end}]}` |
 | `myt.android.media.wav16k` | `{base64 \| path \| uri, name?, outputPath?}` | `MediaExtractor`+`MediaCodec` 解码 + 流式线性重采样为 16 kHz 单声道 16-bit WAV，返回 `{ok, base64?, outputPath?, sampleRate:16000, channels:1, samples, durationSecs, peak, usedFfmpeg:false}`；≤16 MiB 直接回 base64，更大时回缓存文件路径；`outputPath` 仅允许 cache/files 目录内 |
 | `myt.android.media.*` 降级 | — | 每个入口捕获异常并返回 `{ok:false, errorCode, error}`（`invalid_input`/`input_too_large`/`io_error`/`unsupported_format`/`unsupported_codec`/`invalid_media`/`no_frame`/`decode_failed`/`timeout`），不伪造帧或音频数据 |
-| `myt.android.asr.status` | `{}` | `{ok, backend, version, reason, platform:"android"}`；引擎选择：`vosk`（存在 `org.vosk.Recognizer` 且 `files/vosk/model/{am/final.mdl,conf/model.conf}` 就绪）→ `android-speech-ondevice`（API 31+ 设备端识别）→ `android-speech`（API 33+ 系统识别器 + `EXTRA_PREFER_OFFLINE`）；都不可用时 `ok:false` 且 `reason` 列出缺失项 |
+| `myt.android.asr.status` | `{}` | `{ok, backend, version, reason, platform:"android"}`；引擎选择：`vosk`（存在 `org.vosk.Recognizer` 且 `files/vosk/model/{am/final.mdl,conf/model.conf}` 就绪）→ `android-speech-ondevice`（Android 13+ API 33 且 `isOnDeviceRecognitionAvailable`）→ `android-speech`（Android 13+ API 33 系统识别器 + `EXTRA_PREFER_OFFLINE`）；都不可用时 `ok:false` 且 `reason` 列出缺失项 |
 | `myt.android.asr.start` | `{base64 \| path \| uri, name?, model?, language?, maxSecs?}` | 异步入队；成功 `{ok:true, jobId}`，失败 `{ok:false, errorCode, error}`（`engine_unavailable` / `permission_denied`（系统识别器未授 `RECORD_AUDIO`，先请求 `microphone` 权限）/ `engine_busy` / `invalid_input`）。工作线程先 `HostMedia.prepareWav16k` 解码（按 `maxSecs` 截断），再转写 |
 | `myt.android.asr.poll` | `{jobId}` | `{jobId, state:"running"\|"done"\|"error"\|"cancelled"\|"unknown", phase, pct, atSecs, durationSecs, segments[{t,end,text}], errorCode, error, model, language}` |
 | `myt.android.asr.cancel` | `{jobId}` | `{ok:true, cancelled:boolean}`；Vosk 在分块间响应取消，系统识别器 `cancel()+destroy()` 并唤醒等待 |
@@ -205,7 +206,7 @@ nsh standalone APK 自带一个 Android MediaSession 模块（发静音 MediaSty
 - `adb install -r dist/android/debug/MyTranscript.apk` 成功（含 arm64-v8a + x86_64）。
 - 启动后 logcat：`MytHost: host initialized sdk=35 device=Samsung SM-A5360`、`MytHost: NshView attached (com.longbridge.nsh.AppActivity)`、
   `MytHostLyrics: HyperOS focus protocol=NONE setting=0 os=`。
-- 合并清单：7 个宿主组件、3 项权限、`${applicationId}` 已替换为 `com.myt.cover.nsh`（`hostinit`/`hostfiles`）；
+- 合并清单：9 个宿主组件、4 项权限、`<queries>` `RecognitionService`、`${applicationId}` 已替换为 `com.myt.cover.nsh`（`hostinit`/`hostfiles`）；
   dex `classes2.dex` 含 `com.myt.nshhost` 与 kotlin stdlib；资源 `layout/widget_myt`、`xml/widget_myt_info` 已并入。
 - 首页点「播放」：`PlaybackService` 启动（`Background started FGS: Allowed`），MediaSession `com.myt.cover.nsh/myt-playback`
   `state=PLAYING` 且 position 递增，`metadata: 夜航 / MyTranscript Studio · 内置试听 / MyTranscript`；

@@ -101,14 +101,18 @@ pub fn encode_base64(bytes: &[u8]) -> String {
 
 /// 构造子进程命令：Windows 下不弹控制台窗口（CREATE_NO_WINDOW）。
 pub fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    let mut cmd = Command::new(program);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut cmd = Command::new(program);
         cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd
     }
-    cmd
+    #[cfg(not(windows))]
+    {
+        Command::new(program)
+    }
 }
 
 /// 媒体模块的临时目录根：`<系统临时目录>/myt-media/...`。
