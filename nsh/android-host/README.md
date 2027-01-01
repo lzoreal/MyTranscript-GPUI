@@ -96,6 +96,11 @@ JS 用 `host.call(name, data, {timeout})`，宿主用 `reply.resolve(map)`/`repl
 | `myt.android.media.analyze` | `{base64 \| path \| uri, name?, bucketMs?}` | `MediaCodec` 解码 PCM（16-bit/float、多声道下混）→ 与 Rust 同口径的帧 RMS 分桶，返回 `{ok, format, sampleRate, channels, bucketMs, durationSecs, peaks[], peak, rmsMean, silences[{start,end}]}` |
 | `myt.android.media.wav16k` | `{base64 \| path \| uri, name?, outputPath?}` | `MediaExtractor`+`MediaCodec` 解码 + 流式线性重采样为 16 kHz 单声道 16-bit WAV，返回 `{ok, base64?, outputPath?, sampleRate:16000, channels:1, samples, durationSecs, peak, usedFfmpeg:false}`；≤16 MiB 直接回 base64，更大时回缓存文件路径；`outputPath` 仅允许 cache/files 目录内 |
 | `myt.android.media.*` 降级 | — | 每个入口捕获异常并返回 `{ok:false, errorCode, error}`（`invalid_input`/`input_too_large`/`io_error`/`unsupported_format`/`unsupported_codec`/`invalid_media`/`no_frame`/`decode_failed`/`timeout`），不伪造帧或音频数据 |
+| `myt.android.asr.status` | `{}` | `{ok, backend, version, reason, platform:"android"}`；引擎选择：`vosk`（存在 `org.vosk.Recognizer` 且 `files/vosk/model/{am/final.mdl,conf/model.conf}` 就绪）→ `android-speech-ondevice`（API 31+ 设备端识别）→ `android-speech`（API 33+ 系统识别器 + `EXTRA_PREFER_OFFLINE`）；都不可用时 `ok:false` 且 `reason` 列出缺失项 |
+| `myt.android.asr.start` | `{base64 \| path \| uri, name?, model?, language?, maxSecs?}` | 异步入队；成功 `{ok:true, jobId}`，失败 `{ok:false, errorCode, error}`（`engine_unavailable` / `engine_busy` / `invalid_input`）。工作线程先 `HostMedia.prepareWav16k` 解码（按 `maxSecs` 截断），再转写 |
+| `myt.android.asr.poll` | `{jobId}` | `{jobId, state:"running"\|"done"\|"error"\|"cancelled"\|"unknown", phase, pct, atSecs, durationSecs, segments[{t,end,text}], errorCode, error, model, language}` |
+| `myt.android.asr.cancel` | `{jobId}` | `{ok:true, cancelled:boolean}`；Vosk 在分块间响应取消，系统识别器 `cancel()+destroy()` 并唤醒等待 |
+| `myt.android.asr.*` 边界 | — | Vosk 返回逐句词级时间戳；系统 `SpeechRecognizer` 只返回整段文本（无时间戳），返回单个 `[0, durationSecs]` 真实文本分段（时间粗粒度、不伪造）；系统错误码映射为 `network_unavailable`/`no_speech`/`engine_busy`/`permission_denied`/`language_unavailable`/`speech_service_error` 等；当前 APK 未打包 Vosk JNI，默认走系统识别器 |
 
 宿主推给 JS 的事件：
 

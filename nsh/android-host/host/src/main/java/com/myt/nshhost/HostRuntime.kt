@@ -287,6 +287,20 @@ object HostRuntime {
         regAsync(view, "myt.android.media.frame") { ctx, map -> HostMedia.frame(ctx, map) }
         regAsync(view, "myt.android.media.analyze") { ctx, map -> HostMedia.analyze(ctx, map) }
         regAsync(view, "myt.android.media.wav16k") { ctx, map -> HostMedia.wav16k(ctx, map) }
+        regAsync(view, "myt.android.asr.status") { ctx, _ -> HostAsr.status(ctx) }
+        regAsync(view, "myt.android.asr.start") { ctx, map -> HostAsr.start(ctx, map) }
+        reg(view, "myt.android.asr.poll") { data, reply ->
+            val map = HostJson.toMap(data)
+            reply.resolve(HostAsr.poll(HostJson.string(map, "jobId")))
+        }
+        reg(view, "myt.android.asr.cancel") { data, reply ->
+            val jobId = HostJson.string(HostJson.toMap(data), "jobId")
+            reply.resolve(mapOf("ok" to true, "cancelled" to HostAsr.cancel(jobId)))
+        }
+    }
+
+    internal fun postMain(block: () -> Unit) {
+        mainHandler.post(block)
     }
 
     /** Runs [work] on a daemon worker thread and resolves the reply on the main thread. */

@@ -89,6 +89,15 @@ Android 端不依赖 ffmpeg/python：`video.ts` / `audio.ts` 在未显式注入�
 - 降级边界：宿主桥缺失或调用超时（probe/frame 30 s，analyze/wav16k 120 s）返回 `capability_unavailable`；输入为空返回 `invalid_input`；宿主错误码（`unsupported_format`/`unsupported_codec`/`input_too_large`/`decode_failed`/`timeout` 等）原样透传。非 Android 或单测环境（`isAndroid() === false`）不启用该后端，行为与原来完全一致。
 - 传入 `MediaInput.kind === "file"` 且路径以 `content://` 开头时按 Android URI 交给宿主解析；普通路径仅允许读取真实存在的文件（≤256 MiB）。
 
+## Android 本地 ASR（`androidAsrBackend`，位于 `src/media/android.ts`）
+
+`asr.ts` 在未显式注入后端时，若 `isAndroid() && hostAvailable()` 成立，自动改用 `androidAsrBackend`（`label: "android:host-asr"`）：
+
+- `detect()` → `myt.android.asr.status`：映射宿主 `{ok, backend, version, reason}` 为 `AsrEngineStatus`（`platform:"android"`）。宿主引擎优先级：Vosk（反射加载 `org.vosk.Model/Recognizer` 且 `files/vosk/model` 模型就绪）→ `android-speech-ondevice`（Android 12+ 设备端识别）→ `android-speech`（Android 13+ 系统识别器、`EXTRA_AUDIO_SOURCE` 喂 16k WAV、`EXTRA_PREFER_OFFLINE`）；都不可用时 `ok:false` 并在 `reason` 说明缺失项（当前 APK 未打包 Vosk JNI，故通常走系统识别器或如实报 `engine_unavailable`）。
+- `start(req)` → `myt.android.asr.start`（音频字节 base64 → 宿主先 MediaCodec 解码为 16 kHz 单声道 WAV，按 `maxSecs` 截断）；`poll(jobId)` → `myt.android.asr.poll`（`state/phase/pct/atSecs/durationSecs/segments/error`）；`cancel(jobId)` → `myt.android.asr.cancel`。
+- 分段真实性：Vosk 输出逐句词级时间戳分段；系统 `SpeechRecognizer` 只提供整段文本、没有时间戳，因此返回单个 `[0, durationSecs]` 分段（文本真实、时间粗粒度，绝不伪造逐词时间）。系统错误码映射为 `network_unavailable`/`no_speech`/`engine_busy`/`permission_denied`/`language_unavailable`/`speech_service_error` 等。
+- 降级边界：宿主桥缺失或超时（status 5 s、start 30 s、poll 5 s、cancel 4 s）返回 `capability_unavailable`；宿主 `engine_unavailable`/`engine_busy`/解码错误码原样透传；同一时刻仅一个系统识别任务（宿主返回 `engine_busy`）。非 Android 或单测环境不启用该后端。
+
 ## 测试
 
 ```powershell

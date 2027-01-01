@@ -44,7 +44,26 @@ internal object HostMedia {
     private const val TARGET_RATE = 16_000
     private val sequence = AtomicLong(0)
 
-    private class MediaHostException(val code: String, message: String) : RuntimeException(message)
+    internal class MediaHostException(val code: String, message: String) : RuntimeException(message)
+
+    internal class PreparedWav(val file: File, val samples: Long) {
+        val durationSecs: Double get() = samples.toDouble() / TARGET_RATE
+    }
+
+    /** Decodes any supported media input to a temporary 16 kHz mono WAV (used by the ASR job). */
+    internal fun prepareWav16k(context: Context, map: Map<String, Any?>?): PreparedWav {
+        val resolved = resolveInput(context, map, "audio")
+        val out = File(tempDir(context), "asr-${SystemClock.elapsedRealtime()}-${sequence.incrementAndGet()}.wav")
+        try {
+            val stats = decodeToWav16k(resolved.file, out)
+            return PreparedWav(out, stats.samples)
+        } catch (e: Throwable) {
+            runCatching { out.delete() }
+            throw e
+        } finally {
+            if (resolved.temp) runCatching { resolved.file.delete() }
+        }
+    }
 
     private class ResolvedInput(val file: File, val temp: Boolean, val name: String)
 

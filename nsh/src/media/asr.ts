@@ -3,6 +3,7 @@
 
 import { MediaAsr } from "myt-core";
 import { bytesToBase64 } from "../plugins/base64";
+import { androidAsrBackend as hostAndroidAsrBackend, androidHostMediaActive } from "./android";
 import {
   buildTimedWords,
   docFromLines,
@@ -159,18 +160,25 @@ export const nativeAsrBackend: AsrBackend = {
 
 let activeAsrBackend: AsrBackend = nativeAsrBackend;
 
+/** 未显式注入后端时，Android + 宿主桥可用则自动切换到宿主语音识别后端。 */
+function effectiveAsrBackend(): AsrBackend {
+  return activeAsrBackend === nativeAsrBackend && androidHostMediaActive()
+    ? hostAndroidAsrBackend
+    : activeAsrBackend;
+}
+
 /** 注入自定义 ASR 后端（传 `null` 恢复原生实现）。 */
 export function setAsrBackend(backend: AsrBackend | null): void {
   activeAsrBackend = backend ?? nativeAsrBackend;
 }
 
 export function getAsrBackend(): AsrBackend {
-  return activeAsrBackend;
+  return effectiveAsrBackend();
 }
 
 /** 检测本机 ASR 引擎是否可用（失败也返回结构化状态，不抛异常）。 */
 export async function detectAsrEngine(backend?: AsrBackend): Promise<AsrEngineStatus> {
-  const b = backend ?? activeAsrBackend;
+  const b = backend ?? effectiveAsrBackend();
   try {
     return await b.detect();
   } catch (e) {
@@ -206,7 +214,7 @@ export async function startAsrJob(
   options: StartTranscriptionOptions = {},
   backend?: AsrBackend,
 ): Promise<AsrJobStartResult> {
-  const b = backend ?? activeAsrBackend;
+  const b = backend ?? effectiveAsrBackend();
   if (!input.bytes || input.bytes.length === 0) {
     return fail("invalid_input", "没有可转写的音频数据");
   }
@@ -291,7 +299,7 @@ export async function transcribeAudio(
   callbacks: TranscribeCallbacks = {},
   backend?: AsrBackend,
 ): Promise<TranscriptionResult> {
-  const b = backend ?? activeAsrBackend;
+  const b = backend ?? effectiveAsrBackend();
   const model = options.model?.trim() || DEFAULT_MODEL;
   const language = options.language?.trim() || DEFAULT_LANGUAGE;
   if (!input.bytes || input.bytes.length === 0) {
@@ -375,7 +383,7 @@ export async function transcribeAudio(
 
 /** 主动取消指定转写作业；返回后端是否接受取消。 */
 export async function cancelAsrJob(jobId: string, backend?: AsrBackend): Promise<boolean> {
-  const b = backend ?? activeAsrBackend;
+  const b = backend ?? effectiveAsrBackend();
   try {
     return await b.cancel(jobId);
   } catch {

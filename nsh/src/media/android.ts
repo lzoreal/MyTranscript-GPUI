@@ -4,8 +4,16 @@
 
 import { bytesToBase64 } from "../plugins/base64";
 import { callAndroidHost, hostAvailable, isAndroid } from "../platform/android";
+import type {
+  AsrBackend,
+  AsrEngineStatus,
+  AsrJobState,
+  AsrJobStateName,
+  AsrStartOutcome,
+  AsrStartRequest,
+} from "./asr";
 import type { AudioAnalysis, AudioAnalysisSuccess, AudioBackend, Wav16kResult, Wav16kSuccess } from "./audio";
-import { fromRawFailure, type MediaInput } from "./types";
+import { fail, fromRawFailure, type MediaInput } from "./types";
 import type {
   FfmpegStatus,
   FrameExtractionResult,
@@ -267,5 +275,123 @@ export const androidAudioBackend: AudioBackend = {
       peak: num(raw.peak),
       usedFfmpeg: false,
     };
+  },
+};
+
+interface RawAsrStatus {
+  ok?: boolean;
+  backend?: string;
+  version?: string;
+  reason?: string;
+}
+
+interface RawAsrStart {
+  ok?: boolean;
+  jobId?: string;
+  errorCode?: string;
+  error?: string;
+}
+
+interface RawAsrJob {
+  jobId?: string;
+  state?: string;
+  phase?: string;
+  pct?: number;
+  atSecs?: number;
+  durationSecs?: number;
+  segments?: Array<{ t?: number; end?: number; text?: string }>;
+  errorCode?: string;
+  error?: string;
+  model?: string;
+  language?: string;
+}
+
+const ASR_STATES: AsrJobStateName[] = ["running", "done", "error", "cancelled", "unknown"];
+
+export const androidAsrBackend: AsrBackend = {
+  label: "android:host-asr",
+  async detect(): Promise<AsrEngineStatus> {
+    const raw = await callAndroidHost<RawAsrStatus>("myt.android.asr.status", {}, 5000);
+    if (!raw) {
+      return {
+        ok: false,
+        backend: "android-speech",
+        python: "",
+        version: "",
+        reason: "Android ASR 宿主桥不可用",
+        platform: "android",
+      };
+    }
+    const ok = raw.ok === true;
+    return {
+      ok,
+      backend: str(raw.backend, "android-speech"),
+      python: "",
+      version: str(raw.version),
+      reason: ok ? undefined : str(raw.reason, "Android 没有可用的本地语音识别引擎"),
+      platform: "android",
+    };
+  },
+  async start(req: AsrStartRequest): Promise<AsrStartOutcome> {
+    const raw = await callAndroidHost<RawAsrStart>(
+      "myt.android.asr.start",
+      {
+        base64: bytesToBase64(req.bytes),
+        name: req.fileName,
+        model: req.model,
+        language: req.language,
+        maxSecs: req.maxSecs,
+      },
+      30_000,
+    );
+    if (!raw) return fail("capability_unavailable", "Android ASR 宿主桥不可用（start）");
+    if (raw.ok !== true || !raw.jobId) {
+      return fromRawFailure(raw.errorCode, raw.error, "engine_unavailable", "无法启动转写");
+    }
+    return { ok: true, jobId: raw.jobId };
+  },
+  async poll(jobId: string): Promise<AsrJobState> {
+    const raw = await callAndroidHost<RawAsrJob>("myt.android.asr.poll", { jobId }, 5000);
+    if (!raw) {
+      return {
+        jobId,
+        state: "error",
+        phase: "error",
+        pct: 0,
+        atSecs: 0,
+        durationSecs: 0,
+        segments: [],
+        error: { code: "capability_unavailable", message: "Android ASR 宿主桥不可用（poll）" },
+        model: "",
+        language: "",
+      };
+    }
+    const rawState = str(raw.state, "unknown");
+    const state = ASR_STATES.includes(rawState as AsrJobStateName)
+      ? (rawState as AsrJobStateName)
+      : "unknown";
+    const errorCode = str(raw.errorCode);
+    return {
+      jobId: str(raw.jobId, jobId),
+      state,
+      phase: str(raw.phase, state),
+      pct: num(raw.pct),
+      atSecs: num(raw.atSecs),
+      durationSecs: num(raw.durationSecs),
+      segments: Array.isArray(raw.segments)
+        ? raw.segments.map((s) => ({ t: num(s.t), end: num(s.end), text: str(s.text) }))
+        : [],
+      error: errorCode ? { code: errorCode, message: str(raw.error) || "转写失败" } : undefined,
+      model: str(raw.model),
+      language: str(raw.language),
+    };
+  },
+  async cancel(jobId: string): Promise<boolean> {
+    const raw = await callAndroidHost<{ ok?: boolean; cancelled?: boolean }>(
+      "myt.android.asr.cancel",
+      { jobId },
+      4000,
+    );
+    return raw?.cancelled === true;
   },
 };
