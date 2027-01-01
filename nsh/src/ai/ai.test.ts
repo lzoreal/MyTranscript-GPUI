@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { fakeTransport } from "./http";
+import { abortError, isAbortError, fakeTransport } from "./http";
 import {
   PROVIDERS,
   chatBody,
@@ -13,7 +13,7 @@ import {
   resolveModel,
   validateEndpoint,
 } from "./llm";
-import { askEpisode, askLibrary, parseClock, queryTerms, searchCues, searchLibrary, splitCitations, splitLibraryCitations } from "./ask";
+import { ASK_EMPTY_HITS, AskSearchDebounce, askEpisode, askHitsPreview, askLibrary, parseClock, planEpisodeAsk, queryTerms, requestEpisodeAnswer, searchCues, searchLibrary, splitCitations, splitLibraryCitations } from "./ask";
 import { analyzeAds, applyAdEdits, mergeAdRanges, parseAiAds, promoHit, skipAllowed } from "./adscan";
 import { EpisodeAcc, parseAnswer, parseChapters, parseCurrent, parseEpisode, parseQuotes, splitChunks, studyAskContext, askSuggestions } from "./study_ai";
 import { buildMindMap, mindmapMarkdown, mindmapSvg } from "./mindmap";
@@ -330,4 +330,171 @@ test("adplayer: conservative skip gate, tags, levels and settings parsing", () =
   const aiRange = [{ start: 5, end: 12, why: "ai", strong: false, ai: true, tag: "ad" }];
   expect(nextAdSkipTarget(aiRange, on, 4.8, 5.2, 60)!.end).toBe(12);
   clearAdRangeCache();
+});
+
+test("r10 ai: empty retrieval refuses the model prompt and abort cancels the HTTP request", async () => {
+  const cues: Array<[number, number, string, string]> = [
+    [0, 5, "Alpha first line about vision", ""],
+    [10, 15, "Alpha second line about habits", ""],
+  ];
+  // Empty retrieval -> local notice only, no `<片段>` prompt / user message is produced.
+  const empty = planEpisodeAsk(cues, "zzzz");
+  expect(empty.ok).toBe(false);
+  if (!empty.ok) {
+    expect(empty.message).toBe(ASK_EMPTY_HITS);
+    expect(empty.hits.length).toBe(0);
+    expect("user" in empty).toBe(false);
+  }
+  expect(askHitsPreview(cues, "zzzz")).toEqual([]);
+  expect(askHitsPreview(cues, "Alpha").length).toBe(2);
+  const ready = planEpisodeAsk(cues, "Alpha");
+  expect(ready.ok).toBe(true);
+  if (!ready.ok) throw new Error("expected ready plan");
+  expect(ready.user).toContain("Alpha first line about vision");
+  expect(ready.user).not.toContain("（无）");
+
+  const cfg = { provider: "openai" as const, endpoint: "http://127.0.0.1:1234/v1", key: "sk-test", model: "m" };
+
+  // Abort reaches the transport signal and rejects the pending chat with an AbortError.
+  let started = 0;
+  let seen: AbortSignal | undefined;
+  const hanging = fakeTransport((req) => {
+    started += 1;
+    seen = req.signal;
+    return new Promise<{ status: number; body: string }>((_resolve, reject) => {
+      req.signal?.addEventListener("abort", () => reject(abortError(req.signal)));
+    });
+  });
+  const ctrl = new AbortController();
+  const pending = createHttpChatClient(cfg, hanging).chat("sys", "q", { signal: ctrl.signal });
+  expect(started).toBe(1);
+  expect(seen === ctrl.signal).toBe(true);
+  expect(ctrl.signal.aborted).toBe(false);
+  ctrl.abort();
+  expect(ctrl.signal.aborted).toBe(true);
+  let abortErr: any = null;
+  try {
+    await pending;
+  } catch (e) {
+    abortErr = e;
+  }
+  expect(isAbortError(abortErr)).toBe(true);
+
+  // Already aborted: the transport is never called.
+  let calls = 0;
+  const counting = fakeTransport(() => {
+    calls += 1;
+    return { status: 200, body: "{}" };
+  });
+  const pre = new AbortController();
+  pre.abort();
+  let preErr: any = null;
+  try {
+    await createHttpChatClient(cfg, counting).chat("s", "u", { signal: pre.signal });
+  } catch (e) {
+    preErr = e;
+  }
+  expect(isAbortError(preErr)).toBe(true);
+  expect(calls).toBe(0);
+
+  // A transport that ignores the signal still settles on abort (no leaked busy state).
+  let ignoringCalls = 0;
+  const ignoring = fakeTransport(() => {
+    ignoringCalls += 1;
+    return new Promise(() => {});
+  });
+  const ctrl2 = new AbortController();
+  const pending2 = createHttpChatClient(cfg, ignoring).chat("s", "u", { signal: ctrl2.signal });
+  ctrl2.abort();
+  let err2: any = null;
+  try {
+    await pending2;
+  } catch (e) {
+    err2 = e;
+  }
+  expect(isAbortError(err2)).toBe(true);
+  expect(ignoringCalls).toBe(1);
+
+  // requestEpisodeAnswer (ask.ts) carries the signal to the ChatClient and honors a pre-aborted one.
+  let chatCalls = 0;
+  let chatSignal: AbortSignal | undefined;
+  const fakeClient = {
+    chat: async (_s: string, _u: string, options?: { signal?: AbortSignal }) => {
+      chatCalls += 1;
+      chatSignal = options?.signal;
+      return "  ok  ";
+    },
+  };
+  const ctrl3 = new AbortController();
+  expect(await requestEpisodeAnswer(fakeClient, ready, ctrl3.signal)).toBe("ok");
+  expect(chatSignal === ctrl3.signal).toBe(true);
+  expect(chatCalls).toBe(1);
+  const aborted = new AbortController();
+  aborted.abort();
+  let askErr: any = null;
+  try {
+    await requestEpisodeAnswer(fakeClient, ready, aborted.signal);
+  } catch (e) {
+    askErr = e;
+  }
+  expect(isAbortError(askErr)).toBe(true);
+  expect(chatCalls).toBe(1);
+});
+
+test("r10 ai: ask debounce coalesces typing and cancel/now drop pending timers", () => {
+  let nextId = 1;
+  const timers = new Map<number, () => void>();
+  const api = {
+    setTimer: (fn: () => void, _ms: number) => {
+      const id = nextId++;
+      timers.set(id, fn);
+      return id;
+    },
+    clearTimer: (id: any) => {
+      timers.delete(id);
+    },
+  };
+  const d = new AskSearchDebounce(350, api);
+  const ran: string[] = [];
+  const fireAll = () => {
+    for (const [id, fn] of [...timers]) {
+      timers.delete(id);
+      fn();
+    }
+  };
+
+  d.schedule("a", (q) => ran.push(q));
+  expect(d.pending).toBe(true);
+  d.schedule("ab", (q) => ran.push(q));
+  expect(timers.size).toBe(1);
+  d.schedule("abc", (q) => ran.push(q));
+  expect(timers.size).toBe(1);
+  fireAll();
+  expect(ran).toEqual(["abc"]);
+  expect(d.pending).toBe(false);
+
+  // Blank query drops the pending timer and never runs.
+  d.schedule("x", (q) => ran.push(q));
+  d.schedule("   ", (q) => ran.push(q));
+  expect(d.pending).toBe(false);
+  expect(timers.size).toBe(0);
+  fireAll();
+  expect(ran).toEqual(["abc"]);
+
+  // Episode switch / leaving cancels pending work.
+  d.schedule("y", (q) => ran.push(q));
+  d.cancel();
+  expect(d.pending).toBe(false);
+  expect(timers.size).toBe(0);
+  fireAll();
+  expect(ran).toEqual(["abc"]);
+
+  // Immediate search ("检索原话") drops a pending timer and runs trimmed text at once.
+  d.schedule("z", (q) => ran.push(q));
+  d.now("  now  ", (q) => ran.push(q));
+  expect(ran).toEqual(["abc", "now"]);
+  expect(d.pending).toBe(false);
+  expect(timers.size).toBe(0);
+  fireAll();
+  expect(ran).toEqual(["abc", "now"]);
 });

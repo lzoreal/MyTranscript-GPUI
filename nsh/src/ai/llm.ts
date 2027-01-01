@@ -2,7 +2,7 @@
 // Pure protocol logic: providers, URL building, request bodies, response/model parsing, JSON extraction.
 // Network IO goes through an injectable HttpTransport (see ./http).
 
-import { fetchTransport, type HttpTransport } from "./http";
+import { fetchTransport, requestWithAbort, throwIfAborted, type HttpTransport } from "./http";
 
 export type Protocol = "openai" | "claude" | "gemini";
 
@@ -235,8 +235,13 @@ export interface LlmConfig {
 
 export const DEFAULT_LLM_CONFIG: LlmConfig = { provider: "openai", endpoint: "", key: "", model: "" };
 
+export interface ChatOptions {
+  /** Cancels the in-flight model request; rejected with an AbortError when triggered. */
+  signal?: AbortSignal;
+}
+
 export interface ChatClient {
-  chat(system: string, user: string): Promise<string>;
+  chat(system: string, user: string, options?: ChatOptions): Promise<string>;
 }
 
 export function resolveModel(p: Provider, cfg: LlmConfig): string {
@@ -245,19 +250,27 @@ export function resolveModel(p: Provider, cfg: LlmConfig): string {
 
 export function createHttpChatClient(cfg: LlmConfig, transport: HttpTransport = fetchTransport()): ChatClient {
   return {
-    async chat(system, user) {
+    async chat(system, user, options) {
+      const signal = options?.signal;
+      throwIfAborted(signal);
       const p = provider(cfg.provider);
       if (!p) throw new Error("未知的 AI 服务商");
       const model = resolveModel(p, cfg);
       const url = chatUrl(p, cfg.endpoint, model);
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       for (const [k, v] of authHeaders(p, cfg.key.trim())) headers[k] = v;
-      const res = await transport.request({
-        method: "POST",
-        url,
-        headers,
-        body: JSON.stringify(chatBody(p, model, system, user)),
-      });
+      const res = await requestWithAbort(
+        transport,
+        {
+          method: "POST",
+          url,
+          headers,
+          body: JSON.stringify(chatBody(p, model, system, user)),
+          signal,
+        },
+        signal,
+      );
+      throwIfAborted(signal);
       if (res.status >= 400) throw new Error(`AI 请求失败（${res.status}）：${snippet(res.body)}`);
       return parseChat(p, res.body);
     },
@@ -265,6 +278,6 @@ export function createHttpChatClient(cfg: LlmConfig, transport: HttpTransport = 
 }
 
 /** Run game: pass through to injected client (keeps call sites testable with a fake). */
-export async function chatText(client: ChatClient, system: string, user: string): Promise<string> {
-  return client.chat(system, user);
+export async function chatText(client: ChatClient, system: string, user: string, options?: ChatOptions): Promise<string> {
+  return client.chat(system, user, options);
 }
