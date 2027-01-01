@@ -1,6 +1,6 @@
 // Android-first Notes: bookmarks, excerpts (note edit) and episode notes with search.
 
-import { View, signal } from "nsh";
+import { View, effect, signal } from "nsh";
 import { Input } from "nsh/base";
 import { openScreen, resolvedTheme, showToast } from "../../store";
 import { commitExcerpts, excerptStore } from "../../ai/state";
@@ -22,6 +22,16 @@ import {
   type BookmarkRecord,
   type EpisodeNote,
 } from "./state";
+import {
+  bookmarks as trBookmarks,
+  bootstrapAndroidTranscript,
+  localNotes,
+  removeLocalNote,
+  removeTranscriptBookmark,
+  updateLocalNoteBody,
+  type LocalBookmark,
+  type LocalNote,
+} from "../transcript/transcriptState";
 
 const notesTab = signal<"bookmarks" | "excerpts" | "notes">("bookmarks");
 const notesQuery = signal("");
@@ -45,12 +55,46 @@ function jumpBookmark(b: BookmarkRecord): void {
   if (!openTranscriptExcerpt(b.episodeId, b.startSec)) showToast("来源内容已不在当前转写");
 }
 
+function jumpTranscriptSource(episodeId: string, startSec: number): void {
+  if (!openTranscriptExcerpt(episodeId, startSec)) showToast("来源转写已不在当前内容");
+}
+
+function TranscriptBookmarkRow(props: { b: LocalBookmark }) {
+  return () => {
+    const b = props.b;
+    const id = encodeURIComponent(b.id);
+    return (
+      <View testID={`note-transcript-bookmark-${id}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10 }}>
+        <View role="button" accessibilityLabel="回到转写书签位置" onPress={() => jumpTranscriptSource(b.episodeId, b.startSec)} style={{ flex: 1, gap: 4 }}>
+          <Txt size={12} tone="accent" font="mono">
+            {formatDuration(b.startSec) || "0:00"}
+          </Txt>
+          <Txt size={14} leading={21} numberOfLines={3}>
+            {b.quote || b.zh || "（无文字）"}
+          </Txt>
+          {b.zh && b.quote ? (
+            <Txt size={12.5} tone="muted" leading={19} numberOfLines={2}>
+              {b.zh}
+            </Txt>
+          ) : null}
+          <Txt size={11.5} tone="dim" numberOfLines={1}>
+            {[b.source, "转写书签"].filter(Boolean).join(" · ")}
+          </Txt>
+        </View>
+        <ActionPill label="移除" small testID={`note-transcript-bookmark-remove-${id}`} onPress={() => removeTranscriptBookmark(b.id)} />
+      </View>
+    );
+  };
+}
+
 function BookmarkList() {
   return () => {
     const q = notesQuery().trim().toLowerCase();
     const list = bookmarks().filter((b) => match(q, b.text, b.zh, b.episodeTitle, b.show));
-    if (list.length === 0) {
-      return bookmarks().length === 0 ? (
+    const trList = trBookmarks().filter((b) => match(q, b.quote, b.zh, b.source));
+    const total = bookmarks().length + trBookmarks().length;
+    if (list.length === 0 && trList.length === 0) {
+      return total === 0 ? (
         <EmptyState testID="notes-bookmarks-empty" title="还没有书签" />
       ) : (
         <EmptyState testID="notes-bookmarks-no-match" title="没有匹配的书签" />
@@ -78,6 +122,9 @@ function BookmarkList() {
             </View>
             <ActionPill label="移除" small testID={`note-bookmark-remove-${b.id}`} onPress={() => removeBookmark(b.id)} />
           </View>
+        ))}
+        {trList.map((b) => (
+          <TranscriptBookmarkRow b={b} />
         ))}
       </View>
     );
@@ -186,6 +233,63 @@ function ExcerptList() {
   };
 }
 
+function LocalNoteRow(props: { n: LocalNote }) {
+  return () => {
+    const r = resolvedTheme();
+    const p = r.palette;
+    const drafts = noteDrafts();
+    const n = props.n;
+    const id = encodeURIComponent(n.id);
+    const val = drafts[n.id] ?? n.body;
+    return (
+      <View testID={`note-local-${id}`} style={{ gap: 8, paddingVertical: 10 }}>
+        <View
+          role="button"
+          accessibilityLabel={`打开转写笔记 ${n.episodeTitle || n.show || "未命名单集"}`}
+          onPress={() => jumpTranscriptSource(n.episodeId, n.startSec)}
+          style={{ gap: 2 }}
+        >
+          <Txt size={13} weight={600} tone="soft" numberOfLines={1}>
+            {n.episodeTitle || n.show || "未命名单集"}
+          </Txt>
+          <Txt size={11.5} tone="dim" numberOfLines={1}>
+            {`${n.kind === "intensive" ? "精听复述" : "句子笔记"} · ${n.source || n.show || "转写"}${n.at ? ` · ${formatDateTime(n.at)}` : ""}`}
+          </Txt>
+        </View>
+        {n.quote ? (
+          <Txt size={13} leading={19} tone="muted" numberOfLines={2}>
+            {n.quote}
+          </Txt>
+        ) : null}
+        <Input
+          testID={`note-local-input-${id}`}
+          value={val}
+          placeholder="笔记内容"
+          onChange={(e: { value: string }) => {
+            const text = e.value;
+            noteDrafts.set({ ...noteDrafts(), [n.id]: text });
+            updateLocalNoteBody(n.id, text);
+          }}
+          style={{ minHeight: 48, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: p.panel2, color: p.ink, placeholderColor: p.dim, caretColor: p.accent, fontSize: 13.5, fontFamily: r.typography.ui }}
+        />
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <ActionPill
+            label="删除"
+            small
+            testID={`note-local-remove-${id}`}
+            onPress={() => {
+              removeLocalNote(n.id);
+              const d = { ...noteDrafts() };
+              delete d[n.id];
+              noteDrafts.set(d);
+            }}
+          />
+        </View>
+      </View>
+    );
+  };
+}
+
 function NoteList() {
   return () => {
     const r = resolvedTheme();
@@ -195,8 +299,13 @@ function NoteList() {
     const epNotes = episodeNotes().filter((n) => match(q, n.body, n.episodeTitle, n.show));
     const exNotes = excerptStore()
       .items.filter((ex) => Boolean((ex.note || "").trim()) && match(q, ex.note, ex.text, ex.episodeTitle, ex.show));
-    if (epNotes.length === 0 && exNotes.length === 0) {
-      return episodeNotes().length === 0 && excerptStore().items.every((ex) => !ex.note.trim()) ? (
+    const localList = localNotes()
+      .filter((n) => match(q, n.body, n.quote, n.episodeTitle, n.show, n.source))
+      .sort((a, b) => (b.at || 0) - (a.at || 0));
+    const hasAny =
+      episodeNotes().length > 0 || localNotes().length > 0 || excerptStore().items.some((ex) => Boolean((ex.note || "").trim()));
+    if (epNotes.length === 0 && exNotes.length === 0 && localList.length === 0) {
+      return !hasAny ? (
         <EmptyState testID="notes-notes-empty" title="还没有笔记" />
       ) : (
         <EmptyState testID="notes-notes-no-match" title="没有匹配的笔记" />
@@ -283,18 +392,32 @@ function NoteList() {
             </View>
           </View>
         ))}
+        {localList.map((n) => (
+          <LocalNoteRow n={n} />
+        ))}
       </View>
     );
   };
 }
 
 export function AndroidNotesPage() {
+  void bootstrapAndroidTranscript();
+  effect(() => {
+    queueMicrotask(() => {
+      notesTab.set("bookmarks");
+      notesQuery.set("");
+      confirmClearExcerpts.set(false);
+      excerptDrafts.set({});
+      noteDrafts.set({});
+    });
+  });
   return () => {
     const tab = notesTab();
     const q = notesQuery();
-    const bookmarkCount = bookmarks().length;
+    const bookmarkCount = bookmarks().length + trBookmarks().length;
     const excerptCount = excerptStore().items.length;
-    const noteCount = episodeNotes().length + excerptStore().items.filter((ex) => Boolean(ex.note.trim())).length;
+    const noteCount =
+      episodeNotes().length + excerptStore().items.filter((ex) => Boolean(ex.note.trim())).length + localNotes().length;
     return (
       <AndroidPage title="笔记" testID="android-notes-page">
         <SearchField value={q} placeholder="搜索书签、摘录与笔记" onChange={(v) => notesQuery.set(v)} testID="notes-search" />

@@ -83,6 +83,7 @@ async function shareOrCopy(name: string, text: string, base64?: string): Promise
 }
 
 export function AndroidStudyPage() {
+  let lastPracticeEp = currentEpisodeId();
   effect(() => {
     void bootstrapAndroidTranscript();
     const requested = pendingStudyTab();
@@ -94,6 +95,28 @@ export function AndroidStudyPage() {
       studyExportOpen.set(false);
       studyExportError.set(null);
       studyBusy.set(null);
+    });
+  });
+
+  effect(() => {
+    queueMicrotask(() => {
+      practiceIdx.set(0);
+      clozeInput.set("");
+      dictationInput.set("");
+      checked.set({ cloze: null, dictation: null });
+      noteDrafts.set({});
+    });
+  });
+
+  effect(() => {
+    const ep = currentEpisodeId();
+    if (ep === lastPracticeEp) return;
+    lastPracticeEp = ep;
+    queueMicrotask(() => {
+      practiceIdx.set(0);
+      clozeInput.set("");
+      dictationInput.set("");
+      checked.set({ cloze: null, dictation: null });
     });
   });
 
@@ -538,68 +561,77 @@ export function AndroidStudyPage() {
           </View>
         ) : (
           <View style={{ marginTop: 4 }}>
-            {excerpts.items.map((ex) => (
-              <View testID={`study-excerpt-${ex.id}`} style={{ paddingVertical: 12 }}>
-                <View
-                  role="button"
-                  accessibilityLabel={ex.text}
-                  onPress={() => jumpExcerpt(ex.episodeId, ex.start)}
-                  style={{ ...pressMotion(r) } as any}
-                >
-                  <Txt size={11.5} weight={600} color={p.dim} numberOfLines={1}>
-                    {`${ex.show || "未分组"} · ${ex.episodeTitle || "未命名"} · ${clockLabel(ex.start)}`}
-                  </Txt>
-                  <Txt size={14.5} weight={500} color={p.ink} leading={22} numberOfLines={4} style={{ marginTop: 4 }}>
-                    {ex.text}
-                  </Txt>
-                </View>
-                <View style={{ height: 38, borderRadius: 14, paddingHorizontal: 12, justifyContent: "center", backgroundColor: alpha(p.ink, dark ? 0.07 : 0.045), marginTop: 8 }}>
-                  <Input
-                    testID={`study-excerpt-note-${ex.id}`}
-                    value={drafts[ex.id] ?? ex.note}
-                    placeholder="备注"
-                    onChange={(e: { value: string }) => {
-                      noteDrafts.set({ ...noteDrafts(), [ex.id]: e.value });
-                      const next = excerptStore();
-                      next.setNote(ex.id, e.value);
-                      commitExcerpts(next);
-                    }}
-                    style={{
-                      height: 36,
-                      color: p.ink,
-                      placeholderColor: p.dim,
-                      caretColor: p.accent,
-                      fontSize: 13,
-                      fontWeight: 500,
-                      fontFamily: r.typography.ui,
-                      backgroundColor: "transparent",
-                    } as any}
-                  />
-                </View>
-                <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-                  <ActionChip
-                    testID={`study-excerpt-jump-${ex.id}`}
-                    label="回到这句"
-                    height={30}
+            {excerpts.items.map((ex) => {
+              const sameEp = !ex.episodeId || ex.episodeId === epId;
+              return (
+                <View testID={`study-excerpt-${ex.id}`} style={{ paddingVertical: 12 }}>
+                  <View
+                    role="button"
+                    accessibilityLabel={ex.text}
                     onPress={() => jumpExcerpt(ex.episodeId, ex.start)}
-                  />
-                  <ActionChip
-                    testID={`study-excerpt-delete-${ex.id}`}
-                    label="删除"
-                    height={30}
-                    onPress={() => {
-                      const next = excerptStore();
-                      next.remove(ex.id);
-                      commitExcerpts(next);
-                      const copy = { ...noteDrafts() };
-                      delete copy[ex.id];
-                      noteDrafts.set(copy);
-                      showToast("已删除摘录");
-                    }}
-                  />
+                    style={{ ...pressMotion(r) } as any}
+                  >
+                    <Txt size={11.5} weight={600} color={p.dim} numberOfLines={1}>
+                      {`${ex.show || "未分组"} · ${ex.episodeTitle || "未命名"} · ${clockLabel(ex.start)}`}
+                    </Txt>
+                    <Txt size={14.5} weight={500} color={p.ink} leading={22} numberOfLines={4} style={{ marginTop: 4 }}>
+                      {ex.text}
+                    </Txt>
+                  </View>
+                  <View style={{ height: 38, borderRadius: 14, paddingHorizontal: 12, justifyContent: "center", backgroundColor: alpha(p.ink, dark ? 0.07 : 0.045), marginTop: 8 }}>
+                    <Input
+                      testID={`study-excerpt-note-${ex.id}`}
+                      value={drafts[ex.id] ?? ex.note}
+                      placeholder="备注"
+                      onChange={(e: { value: string }) => {
+                        noteDrafts.set({ ...noteDrafts(), [ex.id]: e.value });
+                        const next = excerptStore();
+                        next.setNote(ex.id, e.value);
+                        commitExcerpts(next);
+                      }}
+                      style={{
+                        height: 36,
+                        color: p.ink,
+                        placeholderColor: p.dim,
+                        caretColor: p.accent,
+                        fontSize: 13,
+                        fontWeight: 500,
+                        fontFamily: r.typography.ui,
+                        backgroundColor: "transparent",
+                      } as any}
+                    />
+                  </View>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
+                    {sameEp ? (
+                      <ActionChip
+                        testID={`study-excerpt-jump-${ex.id}`}
+                        label="回到这句"
+                        height={30}
+                        onPress={() => jumpExcerpt(ex.episodeId, ex.start)}
+                      />
+                    ) : (
+                      <Txt size={12} weight={500} color={p.dim} testID={`study-excerpt-other-${ex.id}`}>
+                        其他单集
+                      </Txt>
+                    )}
+                    <ActionChip
+                      testID={`study-excerpt-delete-${ex.id}`}
+                      label="删除"
+                      height={30}
+                      onPress={() => {
+                        const next = excerptStore();
+                        next.remove(ex.id);
+                        commitExcerpts(next);
+                        const copy = { ...noteDrafts() };
+                        delete copy[ex.id];
+                        noteDrafts.set(copy);
+                        showToast("已删除摘录");
+                      }}
+                    />
+                  </View>
                 </View>
-              </View>
-            ))}
+              );
+            })}
             <View style={{ flexDirection: "row", marginTop: 4 }}>
               <ActionChip
                 testID="study-excerpt-copy"
@@ -647,75 +679,84 @@ export function AndroidStudyPage() {
       return (
         <Scroll testID="study-notes-scroll" style={{ flex: 1 }} contentStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 16) + 96 }}>
           {intensiveEntry}
-          {notes.map((note) => (
-            <View testID={`study-note-${note.id}`} style={{ paddingVertical: 12 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Txt size={11.5} weight={700} color={p.accent} numberOfLines={1} style={{ flex: 1 }}>
-                  {`${note.kind === "intensive" ? "精听复述" : "句子笔记"} · ${note.episodeTitle || note.show || "未命名"}`}
-                </Txt>
-                <ActionChip
-                  testID={`study-note-jump-${note.id}`}
-                  label="回到转写"
-                  height={28}
-                  onPress={() => jumpNote(note.episodeId, note.startSec)}
-                />
-                <ActionChip
-                  testID={`study-note-delete-${note.id}`}
-                  label="删除"
-                  height={28}
-                  onPress={() => {
-                    removeLocalNote(note.id);
-                    const copy = { ...noteDrafts() };
-                    delete copy[note.id];
-                    noteDrafts.set(copy);
-                    showToast("已删除笔记");
-                  }}
-                />
-              </View>
-              {note.kind === "line" && note.quote ? (
-                <View
-                  role="button"
-                  accessibilityLabel={`回到 ${note.quote}`}
-                  testID={`study-note-quote-${note.id}`}
-                  onPress={() => jumpNote(note.episodeId, note.startSec)}
-                  style={{ marginTop: 6, ...pressMotion(r) } as any}
-                >
-                  <Txt size={14} weight={600} color={p.ink} leading={21} numberOfLines={3}>
-                    {note.quote}
+          {notes.map((note) => {
+            const sameEp = note.episodeId === epId;
+            return (
+              <View testID={`study-note-${note.id}`} style={{ paddingVertical: 12 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Txt size={11.5} weight={700} color={p.accent} numberOfLines={1} style={{ flex: 1 }}>
+                    {`${note.kind === "intensive" ? "精听复述" : "句子笔记"} · ${note.episodeTitle || note.show || "未命名"}`}
                   </Txt>
-                  <Txt size={11.5} weight={500} color={p.dim} style={{ marginTop: 4 }}>
-                    {`${note.source} · ${clockLabel(note.startSec)}`}
-                  </Txt>
+                  {sameEp ? (
+                    <ActionChip
+                      testID={`study-note-jump-${note.id}`}
+                      label="回到转写"
+                      height={28}
+                      onPress={() => jumpNote(note.episodeId, note.startSec)}
+                    />
+                  ) : (
+                    <Txt size={12} weight={500} color={p.dim} testID={`study-note-other-${note.id}`}>
+                      其他单集
+                    </Txt>
+                  )}
+                  <ActionChip
+                    testID={`study-note-delete-${note.id}`}
+                    label="删除"
+                    height={28}
+                    onPress={() => {
+                      removeLocalNote(note.id);
+                      const copy = { ...noteDrafts() };
+                      delete copy[note.id];
+                      noteDrafts.set(copy);
+                      showToast("已删除笔记");
+                    }}
+                  />
                 </View>
-              ) : (
-                <Txt size={11.5} weight={500} color={p.dim} style={{ marginTop: 4 }}>
-                  {`${note.source || note.show} · ${clockLabel(note.startSec)}`}
-                </Txt>
-              )}
-              <View style={{ minHeight: 64, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: alpha(p.ink, dark ? 0.06 : 0.04), marginTop: 8 }}>
-                <Input
-                  testID={`study-note-body-${note.id}`}
-                  value={drafts[note.id] ?? note.body}
-                  multiline
-                  placeholder="写一条笔记"
-                  onChange={(e: { value: string }) => {
-                    noteDrafts.set({ ...noteDrafts(), [note.id]: e.value });
-                    updateLocalNoteBody(note.id, e.value);
-                  }}
-                  style={{
-                    minHeight: 52,
-                    color: p.ink,
-                    placeholderColor: p.dim,
-                    caretColor: p.accent,
-                    fontSize: 14,
-                    fontWeight: 500,
-                    fontFamily: r.typography.ui,
-                    backgroundColor: "transparent",
-                  } as any}
-                />
+                {note.kind === "line" && note.quote ? (
+                  <View
+                    role="button"
+                    accessibilityLabel={`回到 ${note.quote}`}
+                    testID={`study-note-quote-${note.id}`}
+                    onPress={() => jumpNote(note.episodeId, note.startSec)}
+                    style={{ marginTop: 6, ...pressMotion(r) } as any}
+                  >
+                    <Txt size={14} weight={600} color={p.ink} leading={21} numberOfLines={3}>
+                      {note.quote}
+                    </Txt>
+                    <Txt size={11.5} weight={500} color={p.dim} style={{ marginTop: 4 }}>
+                      {`${note.source} · ${clockLabel(note.startSec)}`}
+                    </Txt>
+                  </View>
+                ) : (
+                  <Txt size={11.5} weight={500} color={p.dim} style={{ marginTop: 4 }}>
+                    {`${note.source || note.show} · ${clockLabel(note.startSec)}`}
+                  </Txt>
+                )}
+                <View style={{ minHeight: 64, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: alpha(p.ink, dark ? 0.06 : 0.04), marginTop: 8 }}>
+                  <Input
+                    testID={`study-note-body-${note.id}`}
+                    value={drafts[note.id] ?? note.body}
+                    multiline
+                    placeholder="写一条笔记"
+                    onChange={(e: { value: string }) => {
+                      noteDrafts.set({ ...noteDrafts(), [note.id]: e.value });
+                      updateLocalNoteBody(note.id, e.value);
+                    }}
+                    style={{
+                      minHeight: 52,
+                      color: p.ink,
+                      placeholderColor: p.dim,
+                      caretColor: p.accent,
+                      fontSize: 14,
+                      fontWeight: 500,
+                      fontFamily: r.typography.ui,
+                      backgroundColor: "transparent",
+                    } as any}
+                  />
+                </View>
               </View>
-            </View>
-          ))}
+            );
+          })}
         </Scroll>
       );
     };

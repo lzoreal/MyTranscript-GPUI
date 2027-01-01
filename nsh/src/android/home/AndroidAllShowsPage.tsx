@@ -25,12 +25,19 @@ export function AndroidAllShowsPage() {
     const catalog = stations();
 
     const matchedShows = q ? searchPodcastShows(subs, q) : subs;
-    const categoryPool = category ? catalog.filter((station) => station.categories.includes(category)) : catalog;
-    const matchedStations = q ? searchCatalogStations(q, categoryPool) : categoryPool;
     const showsVisible = scope === "all" || scope === "podcast";
     const stationsVisible = scope === "all" || scope === "radio";
-    const visibleStations = matchedStations.slice(0, allShowsLimit());
+    const effectiveCategory = stationsVisible ? category : null;
+    const categoryPool = effectiveCategory ? catalog.filter((station) => station.categories.includes(effectiveCategory)) : catalog;
+    const matchedStations = q ? searchCatalogStations(q, categoryPool) : categoryPool;
+    const limit = allShowsLimit();
+    const visibleShows = matchedShows.slice(0, limit);
+    const visibleStations = matchedStations.slice(0, limit);
     const totalMatched = (showsVisible ? matchedShows.length : 0) + (stationsVisible ? matchedStations.length : 0);
+    const shownTotal = (showsVisible ? visibleShows.length : 0) + (stationsVisible ? visibleStations.length : 0);
+    const hasMore =
+      (showsVisible && matchedShows.length > visibleShows.length) ||
+      (stationsVisible && matchedStations.length > visibleStations.length);
 
     const scopes: Array<{ id: ShowsScope; label: string }> = [
       { id: "all", label: `全部 ${subs.length + catalog.length}` },
@@ -134,7 +141,7 @@ export function AndroidAllShowsPage() {
           </Scroll>
         ) : null}
 
-        {q || category ? (
+        {q || effectiveCategory ? (
           <Txt size={12.5} tone="muted" testID="android-all-shows-summary">
             匹配 {totalMatched} 项
           </Txt>
@@ -155,7 +162,7 @@ export function AndroidAllShowsPage() {
                 <StatusLine text="没有匹配的播客" testID="android-all-shows-podcast-none" />
               )
             ) : (
-              matchedShows.slice(0, allShowsLimit()).map((sub) => (
+              visibleShows.map((sub) => (
                 <ShowRow
                   sub={sub}
                   testID={`android-all-shows-podcast-${sub.id}`}
@@ -181,27 +188,26 @@ export function AndroidAllShowsPage() {
                 <StatusLine text="没有匹配的电台" testID="android-all-shows-radio-none" />
               )
             ) : (
-              <>
-                {visibleStations.map((station) => (
-                  <StationRow
-                    station={station}
-                    testID={`android-all-shows-radio-${station.id}`}
-                    showFollow
-                    showFavorite={false}
-                    onPlay={(st) => playStation(st, matchedStations, { openPlayer: true })}
-                  />
-                ))}
-                {matchedStations.length > visibleStations.length ? (
-                  <View style={{ alignItems: "center", paddingTop: 8 }}>
-                    <PillButton
-                      label={`加载更多 ${visibleStations.length}/${matchedStations.length}`}
-                      testID="android-all-shows-more"
-                      onPress={() => allShowsLimit.update((n) => n + PAGE_SIZE)}
-                    />
-                  </View>
-                ) : null}
-              </>
+              visibleStations.map((station) => (
+                <StationRow
+                  station={station}
+                  testID={`android-all-shows-radio-${station.id}`}
+                  showFollow
+                  showFavorite={false}
+                  onPlay={(st) => playStation(st, matchedStations, { openPlayer: true })}
+                />
+              ))
             )}
+          </View>
+        ) : null}
+
+        {hasMore ? (
+          <View style={{ alignItems: "center", paddingTop: 8 }}>
+            <PillButton
+              label={`加载更多 ${shownTotal}/${totalMatched}`}
+              testID="android-all-shows-more"
+              onPress={() => allShowsLimit.update((n) => n + PAGE_SIZE)}
+            />
           </View>
         ) : null}
       </MobileScroll>

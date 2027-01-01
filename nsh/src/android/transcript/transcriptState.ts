@@ -214,6 +214,12 @@ export function toggleBookmark(item: Omit<LocalBookmark, "id" | "createdAt">): b
   return !exists;
 }
 
+export function removeTranscriptBookmark(id: string): void {
+  const next = bookmarks().filter((b) => b.id !== id);
+  bookmarks.set(next);
+  void Storage.setItem(KEYS.bookmarks, JSON.stringify(next)).catch(() => {});
+}
+
 // ---------- local notes (intensive retell notes + sentence notes) ----------
 
 export interface LocalNote {

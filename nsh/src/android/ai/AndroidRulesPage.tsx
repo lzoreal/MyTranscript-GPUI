@@ -1,6 +1,6 @@
 // Android 原生智能规则页：列表、启停、排序、条件轮换与删除确认。
 // 规则判定与持久化复用 src/ai/rules.ts 与 src/ai/rules_state.ts。
-import { Scroll, View, signal } from "nsh";
+import { Scroll, View, effect, signal } from "nsh";
 import { goBack, playback, podcastSubscriptions, resolvedTheme, track } from "../../store";
 import { ScreenHeader, Txt, pressMotion } from "../../ui";
 import {
@@ -25,6 +25,7 @@ import { commitRules, ruleEntries } from "../../ai/rules_state";
 import { isSampleEpisode } from "../../ai/library";
 import { transcriptDoc, transcriptMeta } from "../../ai/state";
 import type { PodcastSubscription } from "../../content/podcast";
+import { downloads, ensureLibraryBoot, episodeFavorites, localHistoryEntries } from "../library/state";
 import { ActionChip } from "../transcript/AndroidUi";
 import { ConfirmDialog, PillButton } from "../settings/parts";
 
@@ -59,8 +60,23 @@ function ruleCtx(eps: RuleEpisode[]): RuleCtx {
   const subs = podcastSubscriptions();
   const cur = track();
   const progress: Record<string, number> = {};
-  if (cur && cur.kind === "podcast") progress[cur.id] = playback().current;
+  for (const rec of localHistoryEntries()) {
+    if (!rec) continue;
+    const id = `episode:${rec.subId}:${rec.guid}`;
+    const pos = rec.finished ? Math.max(rec.positionSec, rec.durationSec || rec.positionSec) : rec.positionSec;
+    if (pos > 0) progress[id] = Math.max(progress[id] ?? 0, pos);
+  }
+  if (cur && cur.kind === "podcast") progress[cur.id] = Math.max(progress[cur.id] ?? 0, playback().current);
+  const favorites = new Set<string>();
+  for (const f of episodeFavorites()) favorites.add(`episode:${f.subId}:${f.guid}`);
+  const downloaded = new Set<string>();
   const indexed = new Set<string>();
+  for (const d of downloads()) {
+    if (d.status !== "done") continue;
+    const id = `episode:${d.subId}:${d.guid}`;
+    downloaded.add(id);
+    if (d.transcriptSaved) indexed.add(id);
+  }
   const meta = transcriptMeta();
   if (transcriptDoc().cues.length > 0 && !isSampleEpisode(meta)) {
     for (const ep of eps) {
@@ -70,14 +86,18 @@ function ruleCtx(eps: RuleEpisode[]): RuleCtx {
   return {
     today: utc8Stamp(Date.now()),
     progress,
-    favorites: new Set<string>(),
-    downloaded: new Set<string>(),
+    favorites,
+    downloaded,
     indexed,
     subscribed_shows: new Set(subs.map((s) => s.id)),
   };
 }
 
 export function AndroidRulesPage() {
+  void ensureLibraryBoot();
+  effect(() => {
+    queueMicrotask(() => pendingDelete.set(null));
+  });
   return () => {
     const r = resolvedTheme();
     const p = r.palette;

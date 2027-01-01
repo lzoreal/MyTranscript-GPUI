@@ -90,6 +90,9 @@ function EpisodeRow(props: { ref: EpisodeRef }) {
 }
 
 export function AndroidShowPage() {
+  effect(() => {
+    queueMicrotask(() => confirmUnsubscribe.set(false));
+  });
   let lastShowId: string | null = null;
   effect(() => {
     const id = selectedShowId();
@@ -231,7 +234,15 @@ export function AndroidShowPage() {
         </View>
 
         {sub.items.length === 0 ? (
-          <EmptyState testID="show-episodes-empty" title="还没有单集" />
+          <EmptyState
+            testID="show-episodes-empty"
+            title="还没有单集"
+            actionLabel={refreshing ? "刷新中…" : "刷新"}
+            onAction={() => {
+              if (refreshing) return;
+              void refreshPodcastSubscription(sub.id).then((ok) => showToast(ok ? "已刷新" : "刷新失败"));
+            }}
+          />
         ) : list.length === 0 ? (
           <EmptyState
             testID="show-episodes-no-match"
