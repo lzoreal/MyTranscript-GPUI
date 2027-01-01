@@ -20,6 +20,13 @@ import {
 } from "../../store";
 import { history as radioHistory } from "../../store";
 import { shareText as nativeShareText } from "../../platform/android";
+import {
+  hostAvailable,
+  networkStatus,
+  normalizeNetworkStatus,
+  type AndroidNetworkKind,
+  type AndroidNetworkStatus,
+} from "../../platform/android";
 import { listeningLog } from "../../study/listening_store";
 import { currentEpisodeId } from "../../ai/state";
 
@@ -671,12 +678,157 @@ function patchDownload(key: string, patch: Partial<DownloadRecord>): void {
   downloads.set(downloads().map((d) => (d.key === key ? { ...d, ...patch, updatedAt: Date.now() } : d)));
 }
 
-function wifiState(): "wifi" | "cellular" | "unknown" {
-  const nav = (globalThis as any).navigator;
-  const type = nav?.connection?.type;
-  if (type === "wifi" || type === "ethernet") return "wifi";
-  if (type === "cellular") return "cellular";
-  return "unknown";
+const UNKNOWN_NETWORK_STATUS: AndroidNetworkStatus = { kind: "unknown", metered: false, validated: false, vpn: false };
+
+/** Latest network snapshot seen by the downloads guard (and shown on the downloads page). */
+export const currentNetwork = signal<AndroidNetworkStatus>({ ...UNKNOWN_NETWORK_STATUS });
+
+export type DownloadNetworkDecision =
+  | { allow: true; kind: AndroidNetworkKind }
+  | {
+      allow: false;
+      kind: AndroidNetworkKind;
+      reason: "cellular" | "metered" | "other" | "unknown";
+      /** User-facing toast. */
+      message: string;
+      /** Short text stored on the failed download record. */
+      recordError: string;
+    };
+
+function navigatorNetworkStatus(): AndroidNetworkStatus {
+  let type: unknown;
+  try {
+    type = (globalThis as any).navigator?.connection?.type;
+  } catch {
+    type = undefined;
+  }
+  if (type === "wifi" || type === "ethernet") return { kind: "wifi", metered: false, validated: true, vpn: false };
+  if (type === "cellular") return { kind: "cellular", metered: true, validated: true, vpn: false };
+  return { ...UNKNOWN_NETWORK_STATUS };
+}
+
+/**
+ * Wi-Fi-only policy: Wi-Fi (and ethernet, which the host folds into wifi) is allowed unless the
+ * link is metered; cellular, other transports (Bluetooth/VPN-only) and metered Wi-Fi are rejected;
+ * a truly unknown network keeps the conservative cancel.
+ */
+export function evaluateDownloadNetwork(wifiOnly: boolean, status: AndroidNetworkStatus): DownloadNetworkDecision {
+  const kind = status.kind;
+  if (!wifiOnly) return { allow: true, kind };
+  if (kind === "wifi" && !status.metered) return { allow: true, kind };
+  if (kind === "wifi") {
+    return {
+      allow: false,
+      kind,
+      reason: "metered",
+      message: "当前 Wi-Fi 按流量计费，仅 Wi-Fi 下载已取消",
+      recordError: "当前网络按流量计费",
+    };
+  }
+  if (kind === "cellular") {
+    return {
+      allow: false,
+      kind,
+      reason: "cellular",
+      message: "仅 Wi-Fi 下载已开启，当前为移动网络",
+      recordError: "当前为移动网络",
+    };
+  }
+  if (kind === "other") {
+    return {
+      allow: false,
+      kind,
+      reason: "other",
+      message: "仅 Wi-Fi 下载已开启，当前不是 Wi-Fi 网络",
+      recordError: "当前不是 Wi-Fi 网络",
+    };
+  }
+  return {
+    allow: false,
+    kind: "unknown",
+    reason: "unknown",
+    message: "无法确认当前网络，已取消下载",
+    recordError: "无法确认当前网络",
+  };
+}
+
+export function networkKindLabel(kind: AndroidNetworkKind): string {
+  switch (kind) {
+    case "wifi":
+      return "Wi-Fi";
+    case "cellular":
+      return "移动网络";
+    case "other":
+      return "其他网络";
+    default:
+      return "未知";
+  }
+}
+
+export function downloadNetworkLabel(status: AndroidNetworkStatus): string {
+  const label = networkKindLabel(status.kind);
+  return status.kind === "wifi" && status.metered ? `${label}（按流量计费）` : label;
+}
+
+/** Hint shown under the Wi-Fi-only switch; empty when the restriction is off. */
+export function downloadNetworkHint(prefs: DownloadPrefs, status: AndroidNetworkStatus): string {
+  if (!prefs.wifiOnly) return "";
+  const decision = evaluateDownloadNetwork(true, status);
+  return decision.allow ? "仅 Wi-Fi 下载已开启，当前网络可下载" : decision.message;
+}
+
+type DownloadNetworkProbe = () => AndroidNetworkStatus | Promise<AndroidNetworkStatus>;
+let networkProbeForTest: DownloadNetworkProbe | null = null;
+const pendingNetworkChecks = new Set<string>();
+
+/** Tests only: replaces the network source; pass null to restore the real host/navigator path. */
+export function setDownloadNetworkProbeForTest(probe: DownloadNetworkProbe | null): void {
+  networkProbeForTest = probe;
+}
+
+/** Tests only: clears the probe, cached snapshot and in-flight checks. */
+export function resetDownloadNetworkForTest(): void {
+  networkProbeForTest = null;
+  pendingNetworkChecks.clear();
+  currentNetwork.set({ ...UNKNOWN_NETWORK_STATUS });
+}
+
+/**
+ * Resolves the current network once and records it in [currentNetwork]. On Android with the
+ * native host this asks the host (ignoring the WebView's `navigator.connection`, which is usually
+ * missing); sync sources (navigator/tests) call back immediately, the host calls back async.
+ */
+function resolveNetwork(callback: (status: AndroidNetworkStatus) => void): void {
+  const accept = (raw: unknown) => {
+    const status = normalizeNetworkStatus(raw);
+    currentNetwork.set(status);
+    callback(status);
+  };
+  if (networkProbeForTest) {
+    try {
+      const out = networkProbeForTest();
+      if (out && typeof (out as Promise<AndroidNetworkStatus>).then === "function") {
+        Promise.resolve(out).then(accept, () => accept(null));
+      } else {
+        accept(out);
+      }
+    } catch {
+      accept(null);
+    }
+    return;
+  }
+  if (hostAvailable()) {
+    void networkStatus().then(accept, () => accept(null));
+    return;
+  }
+  accept(navigatorNetworkStatus());
+}
+
+/** Re-reads the current network (page entry, toggle, manual refresh); never throws. */
+export async function refreshDownloadNetwork(): Promise<AndroidNetworkStatus> {
+  return new Promise<AndroidNetworkStatus>((resolve) => {
+    resolveNetwork((status) => resolve(status));
+  });
 }
 
 function concatChunks(chunks: Uint8Array[]): Uint8Array {
@@ -799,45 +951,37 @@ async function runDownload(record: DownloadRecord, resume: boolean): Promise<voi
   }
 }
 
-export function startDownload(ref: EpisodeRef): void {
-  const url = ref.item.audioUrl || ref.item.videoUrl || "";
-  if (!url) {
-    showToast("该集没有可下载的音频或视频地址");
-    return;
-  }
+function rejectForNetwork(ref: EpisodeRef, url: string, decision: Extract<DownloadNetworkDecision, { allow: false }>): void {
+  showToast(decision.message);
+  if (decision.reason !== "unknown") return;
   const prefs = downloadPrefs();
-  if (prefs.wifiOnly && wifiState() === "unknown") {
-    showToast("无法确认当前为 Wi-Fi，已取消下载");
-    const key = ref.key;
-    const now = Date.now();
-    const next: DownloadRecord = {
-      key,
-      subId: ref.sub.id,
-      guid: ref.item.guid,
-      title: ref.item.title,
-      show: ref.sub.title,
-      artwork: ref.item.imageUrl || ref.sub.imageUrl || "",
-      audioUrl: url,
-      durationSec: ref.item.durationSec || 0,
-      status: "error",
-      received: 0,
-      total: 0,
-      bytes: 0,
-      path: "",
-      error: "无法确认当前为 Wi-Fi",
-      includeTranscript: prefs.includeTranscript,
-      transcriptSaved: false,
-      createdAt: now,
-      updatedAt: now,
-    };
-    downloads.set([next, ...downloads().filter((d) => d.key !== key)]);
-    persistSoon(50);
-    return;
-  }
-  if (prefs.wifiOnly && wifiState() === "cellular") {
-    showToast("仅 Wi-Fi 下载已开启，当前为移动网络");
-    return;
-  }
+  const key = ref.key;
+  const now = Date.now();
+  const next: DownloadRecord = {
+    key,
+    subId: ref.sub.id,
+    guid: ref.item.guid,
+    title: ref.item.title,
+    show: ref.sub.title,
+    artwork: ref.item.imageUrl || ref.sub.imageUrl || "",
+    audioUrl: url,
+    durationSec: ref.item.durationSec || 0,
+    status: "error",
+    received: 0,
+    total: 0,
+    bytes: 0,
+    path: "",
+    error: decision.recordError,
+    includeTranscript: prefs.includeTranscript,
+    transcriptSaved: false,
+    createdAt: now,
+    updatedAt: now,
+  };
+  downloads.set([next, ...downloads().filter((d) => d.key !== key)]);
+  persistSoon(50);
+}
+
+function beginDownload(ref: EpisodeRef, url: string, prefs: DownloadPrefs): void {
   const existing = downloadFor(ref.sub.id, ref.item.guid);
   if (existing?.status === "downloading") {
     showToast("正在下载这一集");
@@ -871,6 +1015,30 @@ export function startDownload(ref: EpisodeRef): void {
   void runDownload(record, false);
 }
 
+export function startDownload(ref: EpisodeRef): void {
+  const url = ref.item.audioUrl || ref.item.videoUrl || "";
+  if (!url) {
+    showToast("该集没有可下载的音频或视频地址");
+    return;
+  }
+  const prefs = downloadPrefs();
+  if (!prefs.wifiOnly) {
+    beginDownload(ref, url, prefs);
+    return;
+  }
+  if (pendingNetworkChecks.has(ref.key)) return;
+  pendingNetworkChecks.add(ref.key);
+  resolveNetwork((status) => {
+    pendingNetworkChecks.delete(ref.key);
+    const decision = evaluateDownloadNetwork(true, status);
+    if (!decision.allow) {
+      rejectForNetwork(ref, url, decision);
+      return;
+    }
+    beginDownload(ref, url, downloadPrefs());
+  });
+}
+
 export function pauseDownload(key: string): void {
   const active = activeDownloads.get(key);
   if (!active) return;
@@ -891,18 +1059,39 @@ export function resumeDownload(key: string): void {
   void runDownload({ ...rec, status: "downloading", received: hasPartial ? rec.received : 0, total: hasPartial ? rec.total : 0 }, hasPartial);
 }
 
-export function retryDownload(key: string): void {
+function beginRetry(key: string): void {
   const rec = downloads().find((d) => d.key === key);
   if (!rec) return;
-  if (downloadPrefs().wifiOnly && wifiState() !== "wifi") {
-    patchDownload(key, { status: "error", error: wifiState() === "cellular" ? "当前为移动网络" : "无法确认当前为 Wi-Fi" });
-    persistSoon(50);
-    return;
-  }
   partialChunks.delete(key);
   patchDownload(key, { status: "downloading", received: 0, total: 0, error: "" });
   persistSoon(50);
   void runDownload({ ...rec, received: 0, total: 0 }, false);
+}
+
+export function retryDownload(key: string): void {
+  const rec = downloads().find((d) => d.key === key);
+  if (!rec) return;
+  if (!downloadPrefs().wifiOnly) {
+    beginRetry(key);
+    return;
+  }
+  if (pendingNetworkChecks.has(key)) return;
+  pendingNetworkChecks.add(key);
+  resolveNetwork((status) => {
+    pendingNetworkChecks.delete(key);
+    const current = downloads().find((d) => d.key === key);
+    if (!current) return;
+    if (downloadPrefs().wifiOnly) {
+      const decision = evaluateDownloadNetwork(true, status);
+      if (!decision.allow) {
+        showToast(decision.message);
+        patchDownload(key, { status: "error", error: decision.recordError });
+        persistSoon(50);
+        return;
+      }
+    }
+    beginRetry(key);
+  });
 }
 
 export function deleteDownload(key: string): void {
