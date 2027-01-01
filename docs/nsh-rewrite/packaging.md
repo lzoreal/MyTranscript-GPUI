@@ -7,8 +7,8 @@
 | Target | `nsh package` 参数 | 本机（Windows）实测 | CI runner | 无签名 secrets 时的行为 |
 | --- | --- | --- | --- | --- |
 | Windows | `--target windows` | **已实测产出**（目录 + zip + `.iss` + Inno 安装器） | `windows-latest` | 未签名；安装器照常编译，脚本记录 skip |
-| Android | `--target android --abi arm64-v8a,armeabi-v7a,x86_64` | 上一轮集成已产出 APK（本 worktree 未重跑） | `ubuntu-latest` | nsh 默认 debug key 签名（**不是发布包**），脚本记录 skip |
-| Web | `--target web --icon assets/icon.svg` | 上一轮集成已产出静态站点；本 worktree 本机无 clang，未重跑 | `ubuntu-latest` | 无需签名 |
+| Android | `--target android --abi arm64-v8a,armeabi-v7a,x86_64` | **已实测产出**（第十一轮集成本机重跑，三 ABI；26m 交叉编译；`nsh check`/全量测试通过） | `ubuntu-latest` | nsh 默认 debug key 签名（**不是发布包**），脚本记录 skip |
+| Web | `--target web --icon assets/icon.svg` | **已实测产出**（第十一轮集成本机重跑，使用 NDK `clang.exe`/`clang++.exe`/`llvm-ar.exe` 作为 `CC/CXX/AR_wasm32_unknown_unknown`） | `ubuntu-latest` | 无需签名 |
 | Linux | `--target linux`（可加 `--format deb/rpm/appimage/flatpak`） | **未产出**：需 Linux 宿主（GTK 4.14+） | `ubuntu-latest`（24.04，GTK 4.14） | 无需签名 |
 | macOS | `--target macos --arch universal` | **未产出**：需 macOS + Xcode | `macos-14` | `--sign -` ad-hoc 签名（未公证、不可分发）；脚本记录 skip |
 | iOS 真机 | `--target ios [--sign ... --profile ...]` | **未产出**：需 macOS + Xcode + 证书/描述文件 | `macos-14` | 产出 **unsigned `.app`**（不可安装到真机）；脚本记录 skip |
@@ -75,18 +75,18 @@ $env:CARGO_TARGET_DIR = 'D:\gpui-target-platforms'
 pwsh -NoProfile -File scripts/nsh-package.ps1 -Target windows
 ```
 
-**产物（2027-01-01 本 worktree 实测，基于当前 `App.tsx` + `nsh.json`）**：
+**产物（2027-01-01 第十一轮集成本机重实测，`f47449fe` + 全量 493 通过）**：
 
 | 路径（`nsh/dist/windows/`） | 大小 | 说明 |
 | --- | --- | --- |
-| `MyTranscript-setup.exe` | 11.47 MB | Inno Setup 6 安装器（未签名，`signing=unsigned`） |
-| `MyTranscript.zip` | 14.08 MB | 免安装便携包（zip 内含 `MyTranscript/MyTranscript.exe`、`MyTranscript/nsh/bundle.nshc` 等） |
-| `MyTranscript/MyTranscript.exe` | 31.62 MB | Windows runner |
-| `MyTranscript-windows.map` | 1.68 MB | 符号映射 |
+| `MyTranscript-setup.exe` | 13.74 MB | Inno Setup 6 安装器（未签名，`signing=unsigned`） |
+| `MyTranscript.zip` / `MyTranscript-0.1.1-windows-x86_64.zip` | 17.44 MB | 免安装便携包与同内容更新归档（zip 内含 `MyTranscript/MyTranscript.exe`、`MyTranscript/nsh/bundle.nshc` 等） |
+| `MyTranscript/MyTranscript.exe` | 39.56 MB | Windows release runner |
+| `MyTranscript-windows.map` | 5.19 MB | 符号映射 |
 | `MyTranscript.iss` | <0.01 MB | 生成的 Inno 脚本 |
 | `SHA256SUMS.txt`、`package-info.json` | — | 校验与元数据 |
 
-> 上表是本 worktree 早先一次未含 `updater` 配置时的本机实测。当前 `nsh.json` 已配置 `updater.github`；按 nsh 0.12 与 `docs/auto-update.md`，`nsh package` 对配置了 `updater` 的应用还会产出更新归档 `MyTranscript-<version>-windows-x86_64.zip`，供 `nsh update-manifest` 生成 `latest.json`。本轮未重新执行 `nsh package`，更新归档与 `latest.json` 尚未在本机复测，需由 CI/后续真实验收；release workflow 若找不到该归档会直接失败，不会伪造。
+> 本轮（第十一轮）实际执行了 `scripts/nsh-package.ps1 -Target windows`（release runner 11m05s，产物含 `updater.github` 的更新归档 `MyTranscript-0.1.1-windows-x86_64.zip` 17.44 MB 与 `.nsh-updater.json`）以及 `-Target android`（arm64-v8a 8m24s / armeabi-v7a 7m49s / x86_64，共约 26m；三 ABI APK 均 42.99 MB，debug-key）和 `-Target web`（wasm 运行时 5m45s；15.32 MB、133 文件；本机无独立 clang，使用 NDK 的 `D:\JDK\ndk\28.2.13676358\toolchains\llvm\prebuilt\windows-x86_64\bin\clang.exe` 等设为 wasm 工具链）。`latest.json` 的生成与真实 GitHub Release/真机安装仍由 `release.yml` 首次发版验收。
 
 **校验**：脚本自动验证 zip 内含 exe 与 `bundle.nshc`、`SHA256SUMS.txt` 可 `Get-FileHash` 复核；有签名时用 `signtool verify /pa` 验证 exe 与安装器（也可 `Get-AuthenticodeSignature`）。日志/Step Summary 会明确记录 `signing=unsigned` 或 `signing=authenticode`。
 
