@@ -87,8 +87,8 @@ test("radio playback opens the Android player, pauses, returns to the floating m
 
 test("demo transcript playback exposes transcript, study and share card subpages", async () => {
   const app = await open(APP, { platform: "android" });
-  await app.waitFor("id:android-dock-me");
-  await app.press("id:android-dock-me");
+  await app.waitFor("id:android-topbar-me");
+  await app.press("id:android-topbar-me");
   await app.waitFor("id:android-me-stats");
 
   // Transcript page with no active track can start the built-in demo playback; its back

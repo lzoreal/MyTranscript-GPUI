@@ -18,7 +18,9 @@ import {
   playMediaTracks,
   repeat,
   resolvedTheme,
+  screen,
   shuffle,
+  tab,
   togglePlayback,
   toggleShuffle,
   track,
@@ -284,12 +286,20 @@ export function AndroidMusicHomePage() {
     const r = resolvedTheme();
     const p = r.palette;
     const availability = musicAvailability();
+    // As a bottom-dock destination the music page is a first-level tab (top-bar "我的", no back arrow);
+    // opened from a home entry (`openScreen("music")`) it keeps the standalone back top bar.
+    const asTab = screen() === "main" && tab() === "music";
     if (!availability.available) {
       const noPlugin = availability.reason === "no-plugin";
       return (
         <View testID="android-music-page" style={{ flex: 1 }}>
           <View style={{ paddingHorizontal: 16, paddingTop: 6 }}>
-            <TopBar mode="back" title="音乐" onBack={goBack} testID="android-music-topbar" />
+            <TopBar
+              mode={asTab ? "me" : "back"}
+              title="音乐"
+              onBack={asTab ? undefined : goBack}
+              testID="android-music-topbar"
+            />
           </View>
           <EmptyState
             title={noPlugin ? "未启用音乐插件" : "音乐音源不可用"}
@@ -314,9 +324,9 @@ export function AndroidMusicHomePage() {
       <View testID="android-music-page" style={{ flex: 1 }}>
         <View style={{ paddingHorizontal: 16, paddingTop: 6 }}>
           <TopBar
-            mode="back"
+            mode={asTab ? "me" : "back"}
             title="音乐"
-            onBack={goBack}
+            onBack={asTab ? undefined : goBack}
             testID="android-music-topbar"
             right={<CircleButton icon="settings" label="设置" testID="android-music-settings" onPress={() => openScreen("android-settings")} />}
           />

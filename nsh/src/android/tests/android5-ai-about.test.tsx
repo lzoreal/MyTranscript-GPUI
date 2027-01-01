@@ -19,7 +19,8 @@ test("android routes: ai, ai-settings, rules and about map to the native Android
 });
 
 async function openSettings(app: any): Promise<void> {
-  await app.press("id:android-dock-me");
+  await app.waitFor("id:android-topbar-me");
+  await app.press("id:android-topbar-me");
   await app.waitFor("id:android-me-stats");
   await app.press("id:android-me-settings");
   await app.waitFor("id:android-settings-ai");

@@ -1,20 +1,21 @@
-// Android floating dock: glass track with the four tab() destinations, a flat translucent
-// selected lens that glides between slots, and the standalone round search / music buttons.
+// Android floating dock: glass track with the old four-destination model
+// (播客 / 电台 / 发现 / 音乐, filtered by real availability and user config),
+// a flat translucent selected lens that glides between slots, and the optional round search button.
 
-import { View, signal } from "nsh";
+import { View, effect, signal } from "nsh";
 import { Icon, Txt } from "../../ui";
-import { navigateTab, openScreen, resolvedTheme, tab } from "../../store";
-import { mediaHomeAvailable } from "../../plugins";
+import { navigateTab, openScreen, resolvedTheme, screen, tab } from "../../store";
+import { ensureHomeLayout } from "../home/modules";
 import { AndroidGlyph } from "./glyphs";
 import {
   activeDockIndex,
-  dockExtras,
   dockLensRect,
   orderedDockTabs,
   type DockIcon,
 } from "./navigation";
-import { available, resolveActiveItem, visibleOrder } from "./dockConfig";
-import { dockConfig, ensureDockConfigBoot } from "./dockStore";
+import { resolveActiveItem, visibleOrder } from "./dockConfig";
+import { dockAvailableItems } from "./dockAvailability";
+import { dockConfig, ensureDockConfigBoot, syncActiveTabWithDock } from "./dockStore";
 import { DockConfigSheet } from "./DockConfigSheet";
 import {
   androidGlass,
@@ -24,11 +25,13 @@ import {
 } from "./visual";
 
 export function DockTabIcon(props: { icon: DockIcon; size: number; color: string }) {
-  if (props.icon === "me") return <AndroidGlyph name="person" size={props.size} color={props.color} />;
+  if (props.icon === "headphones") return <AndroidGlyph name="headphones" size={props.size} color={props.color} />;
+  if (props.icon === "grid") return <AndroidGlyph name="grid" size={props.size} color={props.color} />;
+  if (props.icon === "music") return <AndroidGlyph name="music" size={props.size} color={props.color} />;
   return <Icon name={props.icon} size={props.size} color={props.color} strokeWidth={1.8} />;
 }
 
-function DockCircle(props: { kind: "search" | "music"; label: string; testID: string; onPress: () => void }) {
+function DockSearchCircle(props: { label: string; testID: string; onPress: () => void }) {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
@@ -52,11 +55,7 @@ function DockCircle(props: { kind: "search" | "music"; label: string; testID: st
         ]}
         activeStyle={{ opacity: 0.75, transform: [{ scale: 0.94 }] }}
       >
-        {props.kind === "music" ? (
-          <AndroidGlyph name="music" size={22} color={tint} />
-        ) : (
-          <Icon name="search" size={22} color={tint} />
-        )}
+        <Icon name="search" size={22} color={tint} />
       </View>
     );
   };
@@ -65,15 +64,23 @@ function DockCircle(props: { kind: "search" | "music"; label: string; testID: st
 export function AndroidDock() {
   const trackWidth = signal(0);
   void ensureDockConfigBoot();
+  void ensureHomeLayout();
+  // Realign content + selection whenever the route, dock config or availability changes.
+  effect(() => {
+    tab();
+    screen();
+    dockConfig();
+    dockAvailableItems();
+    queueMicrotask(() => syncActiveTabWithDock());
+  });
 
   return () => {
     const r = resolvedTheme();
     const cfg = dockConfig();
-    const visibleIds = visibleOrder(cfg.order, cfg.hidden, available());
+    const visibleIds = visibleOrder(cfg.order, cfg.hidden, dockAvailableItems());
     const tabs = orderedDockTabs(visibleIds);
     const active = resolveActiveItem(tab(), visibleIds);
-    const activeIndex = activeDockIndex(active, tabs);
-    const extras = dockExtras(mediaHomeAvailable(), cfg.searchVisible);
+    const activeIndex = active ? activeDockIndex(active, tabs) : -1;
     const lens = dockLensRect(trackWidth(), activeIndex, tabs.length);
     return (
       <>
@@ -157,11 +164,8 @@ export function AndroidDock() {
               })}
             </View>
           </View>
-          {extras.music ? (
-            <DockCircle kind="music" label="音乐" testID="android-dock-music" onPress={() => openScreen("music")} />
-          ) : null}
-          {extras.search ? (
-            <DockCircle kind="search" label="搜索" testID="android-dock-search" onPress={() => openScreen("android-search")} />
+          {cfg.searchVisible ? (
+            <DockSearchCircle label="搜索" testID="android-dock-search" onPress={() => openScreen("android-search")} />
           ) : null}
         </View>
         <DockConfigSheet />

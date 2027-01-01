@@ -10,7 +10,8 @@ import { Icon, Txt } from "../../ui";
 import { AndroidGlyph } from "./glyphs";
 import { DockTabIcon } from "./AndroidDock";
 import { orderedDockTabs, type DockTab } from "./navigation";
-import { FIXED_ITEM, available, isDefaultDockConfig, visibleOrder } from "./dockConfig";
+import { FIXED_ITEM, isDefaultDockConfig, normalizeOrder, type DockItem } from "./dockConfig";
+import { dockAvailableItems } from "./dockAvailability";
 import {
   closeDockConfig,
   dockConfig,
@@ -62,13 +63,11 @@ function DockSwitch(props: {
   };
 }
 
-function MoveButton(props: { item: DockTab; direction: "up" | "down"; index: number; count: number }) {
+function MoveButton(props: { item: DockTab; direction: "up" | "down"; disabled: boolean; onPress: () => void }) {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const { direction, index, count, item } = props;
-    const disabled = direction === "up" ? index <= 0 : index >= count - 1;
-    const delta = direction === "up" ? -1 : 1;
+    const { direction, item, disabled } = props;
     const action = direction === "up" ? "上移" : "下移";
     return (
       <View
@@ -77,7 +76,7 @@ function MoveButton(props: { item: DockTab; direction: "up" | "down"; index: num
         accessibilityState={{ disabled }}
         testID={`android-dock-config-${direction}-${item.id}`}
         disabled={disabled}
-        onPress={disabled ? undefined : () => moveDockItem(item.id, delta)}
+        onPress={disabled ? undefined : props.onPress}
         style={
           {
             width: 34,
@@ -97,20 +96,36 @@ function MoveButton(props: { item: DockTab; direction: "up" | "down"; index: num
   };
 }
 
-function DockConfigRow(props: { item: DockTab; index: number; count: number; hidden: boolean }) {
+function DockConfigRow(props: {
+  item: DockTab;
+  index: number;
+  hidden: boolean;
+  blocked: boolean;
+  fullOrder: readonly DockItem[];
+  sheetOrder: readonly DockItem[];
+}) {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const { item, index, count, hidden } = props;
+    const { item, index, hidden, blocked, fullOrder, sheetOrder } = props;
     const fixed = item.id === FIXED_ITEM;
+    const moveBy = (direction: "up" | "down") => {
+      const target = sheetOrder[index + (direction === "up" ? -1 : 1)];
+      if (!target) return;
+      // Translate the visible-row step into a full-order delta so a hidden/unavailable music row is skipped.
+      const fullDelta = fullOrder.indexOf(target) - fullOrder.indexOf(item.id);
+      if (fullDelta !== 0) moveDockItem(item.id, fullDelta);
+    };
+    const upDisabled = index <= 0;
+    const downDisabled = index >= sheetOrder.length - 1;
     return (
       <View
         testID={`android-dock-config-row-${item.id}`}
         style={{ height: 56, flexDirection: "row", alignItems: "center", gap: 10 }}
       >
         <View style={{ width: 70, flexDirection: "row", alignItems: "center", gap: 2 }}>
-          <MoveButton item={item} direction="up" index={index} count={count} />
-          <MoveButton item={item} direction="down" index={index} count={count} />
+          <MoveButton item={item} direction="up" disabled={upDisabled} onPress={() => moveBy("up")} />
+          <MoveButton item={item} direction="down" disabled={downDisabled} onPress={() => moveBy("down")} />
         </View>
         <View style={{ width: 24, alignItems: "center", justifyContent: "center" }}>
           <DockTabIcon icon={item.icon} size={20} color={p.soft} />
@@ -123,8 +138,12 @@ function DockConfigRow(props: { item: DockTab; index: number; count: number; hid
             <Txt size={12} weight={500} color={p.dim} testID="android-dock-config-fixed-home">
               固定
             </Txt>
-            <DockSwitch checked disabled label="首页固定显示" testID="android-dock-config-toggle-home" />
+            <DockSwitch checked disabled label="播客固定显示" testID="android-dock-config-toggle-home" />
           </View>
+        ) : blocked ? (
+          <Txt size={12} weight={500} color={p.dim} style={{ paddingHorizontal: 10 }} testID={`android-dock-config-blocked-${item.id}`}>
+            模块已关闭
+          </Txt>
         ) : (
           <DockSwitch
             checked={!hidden}
@@ -157,7 +176,12 @@ export function DockConfigSheet() {
     const ws = windowSize();
     const maxH = Math.max(320, Math.round(ws.height * 0.84));
     const cfg = dockConfig();
-    const tabs = orderedDockTabs(visibleOrder(cfg.order, [], available()));
+    const availableItems = dockAvailableItems();
+    const fullOrder = normalizeOrder(cfg.order);
+    const musicAvailable = availableItems.includes("music");
+    // Music has no row at all while no real provider is usable; Discover stays as a blocked status row.
+    const sheetOrder = fullOrder.filter((item) => item !== "music" || musicAvailable);
+    const tabs = orderedDockTabs(sheetOrder);
     const hiddenSet = new Set(cfg.hidden);
     const changed = !isDefaultDockConfig(cfg);
     return (
@@ -252,8 +276,10 @@ export function DockConfigSheet() {
                 <DockConfigRow
                   item={item}
                   index={index}
-                  count={tabs.length}
                   hidden={hiddenSet.has(item.id)}
+                  blocked={item.id !== FIXED_ITEM && !availableItems.includes(item.id)}
+                  fullOrder={fullOrder}
+                  sheetOrder={sheetOrder}
                 />
               ))}
               <View
