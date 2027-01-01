@@ -55,13 +55,26 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "cargo test 失败（exit $LASTEXITCODE）" }
 
   # 依赖漏洞审计：硬闸口。缺工具不静默跳过，给出安装命令；CI 由 workflow 安装 cargo-audit。
+  # 根 Cargo.lock 仍包含已停止发布的旧 GPUI 桌面前端（gpui 0.3 的 Linux/Web 平台依赖树）：
+  # - RUSTSEC-2026-0752 / RUSTSEC-2026-0751：zbus / zgvariant（仅 Linux gpui 平台依赖）
+  # - RUSTSEC-2024-0436 / RUSTSEC-2026-0192：paste / ttf-parser（unmaintained，gpui 传递依赖）
+  # 这些 crate 不进入 nsh 全端产物；下方额外对 nsh/ext/myt-core 的锁文件做无豁免审计。
   Write-Output '[4/16] cargo audit'
   if (-not (Get-Command cargo-audit -ErrorAction SilentlyContinue)) {
     throw '缺少 cargo-audit：请先执行 cargo install cargo-audit --locked'
   }
   # --no-yanked：拉 yanked 状态要访问 crates.io，网络慢时会刷超时噪音；漏洞审计只看本地 RustSec 库。
-  cargo audit --no-yanked
+  cargo audit --no-yanked `
+    --ignore RUSTSEC-2026-0752 `
+    --ignore RUSTSEC-2026-0751 `
+    --ignore RUSTSEC-2024-0436 `
+    --ignore RUSTSEC-2026-0192
   if ($LASTEXITCODE -ne 0) { throw "cargo audit 发现依赖漏洞或执行失败（exit $LASTEXITCODE）" }
+  if (Test-Path -LiteralPath (Join-Path $root 'nsh/ext/myt-core/Cargo.lock')) {
+    Write-Output '[4b/16] cargo audit (nsh/ext/myt-core)'
+    cargo audit --no-yanked --file nsh/ext/myt-core/Cargo.lock
+    if ($LASTEXITCODE -ne 0) { throw "nsh 原生扩展 cargo audit 失败（exit $LASTEXITCODE）" }
+  }
 
   # 导入体检：只剩「必须保留」与「提供者保护」，一条 `use super::*` 能覆盖的重复导入都不许留。
   # 拆分后最容易退化的就是这一层（删错一行会连锁断链），所以放进提交前门禁。
