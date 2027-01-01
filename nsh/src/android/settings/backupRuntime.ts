@@ -38,8 +38,10 @@ import {
   ensureLibraryBoot,
   episodeFavorites,
   episodeNotes,
+  exportPlaybackRecords,
   inboxState,
   persistSoon as persistLibrarySoon,
+  restorePlaybackRecords,
   updateDownloadPrefs,
 } from "../library/state";
 import {
@@ -88,6 +90,7 @@ export interface BackupOverview {
   following: number;
   favorites: number;
   history: number;
+  playbackRecords: number;
   episodeFavorites: number;
   libraryBookmarks: number;
   readingBookmarks: number;
@@ -108,6 +111,7 @@ export function backupOverview(): BackupOverview {
     following: followed().length,
     favorites: favorites().length,
     history: history().length,
+    playbackRecords: exportPlaybackRecords().length,
     episodeFavorites: episodeFavorites().length,
     libraryBookmarks: libraryBookmarks().length,
     readingBookmarks: readerBookmarks().length,
@@ -162,6 +166,7 @@ export function collectBackupData(): BackupData {
       notes: episodeNotes(),
       inbox: { auto: inbox.auto, read: { ...inbox.read }, removed: { ...inbox.removed } },
       downloadPrefs: { ...downloadPrefs() },
+      records: exportPlaybackRecords(),
     },
     listening: { entries: log.entries, finished: log.finished },
     study: { vocab: study.vocab, status: { ...study.status } },
@@ -235,6 +240,7 @@ export async function applySnapshot(snapshot: BackupSnapshot): Promise<RestoreRe
   episodeNotes.set(mergeById(episodeNotes(), data.library.notes));
   inboxState.set(mergeInbox(inboxState(), data.library.inbox));
   updateDownloadPrefs({ ...data.library.downloadPrefs });
+  restorePlaybackRecords(data.library.records);
   persistLibrarySoon();
 
   // Listening history.

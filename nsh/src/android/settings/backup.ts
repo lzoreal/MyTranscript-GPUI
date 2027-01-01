@@ -3,7 +3,7 @@
 
 import type { Appearance } from "../../store";
 import type { PodcastSubscription, RssItem, PodcastChapter, PodcastPerson, PodcastAlternate } from "../../content/podcast";
-import type { SavedEpisode, BookmarkRecord, EpisodeNote, InboxState, DownloadPrefs } from "../library/state";
+import type { SavedEpisode, BookmarkRecord, EpisodeNote, InboxState, DownloadPrefs, PlaybackRecord } from "../library/state";
 import type { ListeningEntry } from "../../study/yearreview";
 import type { ListeningLog } from "../../study/listening";
 import type { VocabItem } from "../../study/srs";
@@ -25,21 +25,22 @@ export const MAX_BACKUP_ITEMS_PER_SUB = 100;
 export const SKIPPED_SENSITIVE_FIELDS: readonly string[] = [
   "settings.llm.key",
   "settings.translate.key",
+  "settings.webdav（WebDAV 地址、用户名与密码）",
   "plugins（插件配置与凭据）",
 ];
 
 /**
  * Known gaps versus the old Android BackupRules/SyncCodec (recorded for follow-up, not silently dropped):
- * - WebDAV remote sync is not migrated; this round is local file export/import only.
- * - Library playback progress records live in private state in library/state.ts with no public restore API.
+ * - WebDAV sync covers manual upload/download with merge on download; there is no background/automatic sync.
+ * - The WebDAV password is kept in memory only for this run: nsh has no Keystore/Keychain secret API yet,
+ *   and writing it to the plain app Storage would leak a reusable credential to disk.
  * - Custom theme/style binary assets and installed plugin configs are excluded (plugin configs may hold credentials).
  * - Local download files / local file paths are device-bound and not portable.
  */
 export const BACKUP_COVERAGE_GAPS: readonly string[] = [
-  "webdav：未迁移远端同步，仅本地文件导入导出",
-  "library.records：播放进度为 library/state.ts 私有状态且无公开恢复入口，未纳入",
+  "webdav：已支持手动上传/下载同步与下载合并恢复；密码仅保存在本次运行内存（nsh 无 Keystore/Keychain 接口，不落盘），重启后需重新输入；无后台自动同步",
   "themes/plugins：自定义主题二进制资产与插件配置（可能含凭据）未纳入",
-  "downloads/localFiles：设备本地文件与路径不可跨设备恢复，未纳入",
+  "downloads/localFiles：设备本地文件与路径不可跨设备恢复，未纳入（播放进度 records 已纳入并取较大值合并）",
 ];
 
 export interface BackupAiPreferences {
@@ -72,6 +73,7 @@ export interface BackupData {
     notes: EpisodeNote[];
     inbox: InboxState;
     downloadPrefs: DownloadPrefs;
+    records: PlaybackRecord[];
   };
   listening: ListeningLog;
   study: { vocab: VocabItem[]; status: Record<string, string> };
@@ -103,6 +105,7 @@ export interface RestoreReport {
   following: number;
   favorites: number;
   history: number;
+  playbackRecords: number;
   episodeFavorites: number;
   bookmarks: number;
   notes: number;
@@ -128,6 +131,7 @@ const LIMIT = {
   sameRoot: 100,
   stringIds: 5000,
   history: 24,
+  playbackRecords: 5000,
   savedEpisodes: 5000,
   bookmarks: 2000,
   notes: 2000,
@@ -592,6 +596,25 @@ function parseSavedEpisode(raw: unknown, path: string, c: Validator): SavedEpiso
   return { subId, guid, title, show, artwork, durationSec, savedAt };
 }
 
+function parsePlaybackRecord(raw: unknown, path: string, c: Validator): PlaybackRecord | null {
+  if (!isObject(raw)) {
+    c.add(path, "应为对象");
+    return null;
+  }
+  const key = readString(raw, "key", `${path}.key`, c, { required: true, nonEmpty: true, max: 1200 });
+  const subId = readString(raw, "subId", `${path}.subId`, c, { required: true, nonEmpty: true, max: 256 });
+  const guid = readString(raw, "guid", `${path}.guid`, c, { required: true, nonEmpty: true, max: 1024 });
+  const show = readString(raw, "show", `${path}.show`, c, { max: 1000 }) ?? "";
+  const title = readString(raw, "title", `${path}.title`, c, { max: 2000 }) ?? "";
+  const artwork = readString(raw, "artwork", `${path}.artwork`, c, { max: 8192 }) ?? "";
+  const positionSec = readNumber(raw, "positionSec", `${path}.positionSec`, c, { required: true, min: 0, max: 1e7 });
+  const durationSec = readNumber(raw, "durationSec", `${path}.durationSec`, c, { min: 0, max: 1e7 }) ?? 0;
+  const finished = readBoolean(raw, "finished", `${path}.finished`, c) ?? false;
+  const updatedAt = readNumber(raw, "updatedAt", `${path}.updatedAt`, c, { required: true, min: 0 });
+  if (key === undefined || subId === undefined || guid === undefined || positionSec === undefined || updatedAt === undefined) return null;
+  return { key, subId, guid, show, title, artwork, positionSec, durationSec, finished, updatedAt };
+}
+
 function parseLibraryBookmark(raw: unknown, path: string, c: Validator): BookmarkRecord | null {
   if (!isObject(raw)) {
     c.add(path, "应为对象");
@@ -956,6 +979,7 @@ export function parseSnapshot(text: string): ParseSnapshotResult {
     notes: [],
     inbox: { auto: true, read: {}, removed: {} },
     downloadPrefs: { includeTranscript: false, wifiOnly: false },
+    records: [],
   };
   if (libraryRaw) {
     const lp = "data.library";
@@ -975,6 +999,10 @@ export function parseSnapshot(text: string): ParseSnapshotResult {
         const dpRaw = readObject(libraryRaw, "downloadPrefs", `${lp}.downloadPrefs`, c, true);
         return dpRaw ? parseDownloadPrefs(dpRaw, `${lp}.downloadPrefs`, c) : { includeTranscript: false, wifiOnly: false };
       })(),
+      records:
+        libraryRaw["records"] === undefined
+          ? []
+          : readArray(libraryRaw, "records", `${lp}.records`, c, LIMIT.playbackRecords, (v, p) => parsePlaybackRecord(v, p, c)) ?? [],
     };
   }
 
@@ -1106,6 +1134,7 @@ export function emptyBackupData(): BackupData {
       notes: [],
       inbox: { auto: true, read: {}, removed: {} },
       downloadPrefs: { includeTranscript: false, wifiOnly: false },
+      records: [],
     },
     listening: { entries: [], finished: [] },
     study: { vocab: [], status: {} },
@@ -1260,6 +1289,7 @@ export function restoreReportFor(data: BackupData): RestoreReport {
     following: data.library.followed.length,
     favorites: data.library.favorites.length,
     history: data.library.history.length,
+    playbackRecords: data.library.records.length,
     episodeFavorites: data.library.episodeFavorites.length,
     bookmarks: data.library.bookmarks.length,
     notes: data.library.notes.length,
@@ -1277,6 +1307,7 @@ export function restoreReportFor(data: BackupData): RestoreReport {
     report.following +
     report.favorites +
     report.history +
+    report.playbackRecords +
     report.episodeFavorites +
     report.bookmarks +
     report.notes +
@@ -1296,6 +1327,7 @@ export function restoreSummary(report: RestoreReport): string {
   if (favorites > 0) parts.push(`收藏 ${favorites}`);
   if (report.following > 0) parts.push(`关注 ${report.following}`);
   if (report.history > 0) parts.push(`历史 ${report.history}`);
+  if (report.playbackRecords > 0) parts.push(`播放进度 ${report.playbackRecords}`);
   const listening = report.listeningEntries + report.listeningFinished;
   if (listening > 0) parts.push(`收听 ${listening}`);
   if (report.vocab > 0) parts.push(`生词 ${report.vocab}`);
