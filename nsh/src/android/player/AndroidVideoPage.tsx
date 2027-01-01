@@ -45,6 +45,7 @@ import {
 import {
   LOCAL_VIDEO_TRACK_ID,
   formatBytes,
+  invalidateLocalPick,
   localPlaybackLabel,
   localVideo,
   pickLocalVideo,
@@ -645,12 +646,13 @@ export function AndroidVideoPage() {
     queueMicrotask(() => {
       videoSource.set("episodes");
       videoSelKey.set(null);
-      localVideo.set(null);
+      invalidateLocalPick();
       videoSheet.set("none");
     });
     return () => {
       videoSource.set("episodes");
-      localVideo.set(null);
+      videoSelKey.set(null);
+      invalidateLocalPick();
       videoSheet.set("none");
     };
   });

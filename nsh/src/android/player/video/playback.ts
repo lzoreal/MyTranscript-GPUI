@@ -112,6 +112,18 @@ export function openPlayerForVideo(ep: VideoEpisode): void {
   playVideoEpisode(ep, { openPlayer: true });
 }
 
+/** Seek that survives stream resolution: keeps retrying briefly while the player is still loading. */
+function seekWhenReady(id: string, sec: number, tries = 0): void {
+  if (track()?.id !== id) return;
+  const st = playback().status;
+  if (st === "error" || st === "ended" || st === "idle") return;
+  seekTo(sec);
+  // seekTo leaves `current` untouched when no active player exists yet; retry until it lands.
+  if (Math.abs(playback().current - sec) > 0.25 && tries < 40) {
+    setTimeout(() => seekWhenReady(id, sec, tries + 1), 100);
+  }
+}
+
 /** Tap a subtitle cue: seek when active, otherwise start the episode then seek once mounted. */
 export function jumpToVideoTime(ep: VideoEpisode, timeSecs: number): void {
   const sec = Math.max(0, timeSecs);
@@ -119,13 +131,15 @@ export function jumpToVideoTime(ep: VideoEpisode, timeSecs: number): void {
   const cur = track();
   const st = playback().status;
   if (cur?.id === id && st !== "error" && st !== "ended" && st !== "idle") {
+    if (st === "loading") {
+      seekWhenReady(id, sec);
+      return;
+    }
     seekTo(sec);
     if (st === "paused") resumePlayback();
     return;
   }
   if (playVideoEpisode(ep, { openPlayer: false, fromBeginning: true })) {
-    setTimeout(() => {
-      if (track()?.id === id) seekTo(sec);
-    }, 120);
+    setTimeout(() => seekWhenReady(id, sec), 120);
   }
 }

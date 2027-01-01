@@ -12,7 +12,6 @@ import {
   resolvedTheme,
   showToast,
   track,
-  togglePlayback,
   type Track,
 } from "../../store";
 import { Cover, Icon, IconButton, Txt, pressMotion } from "../../ui";
@@ -25,6 +24,7 @@ import {
   moveQueueItem,
   playbackStatusLabel,
   restoreQueueSnapshot,
+  togglePlaybackOrRestart,
 } from "./parts";
 
 interface QueueSnapshot {
@@ -39,10 +39,14 @@ function dismissConfirm(): void {
   confirmClear.set(false);
 }
 
+function upcomingCount(list: Track[], index: number): number {
+  return index >= 0 ? Math.max(0, list.length - index - 1) : list.length;
+}
+
 function clearUpcoming(): void {
   const list = queue();
   const index = queueIndex();
-  if (list.length <= 1) {
+  if (upcomingCount(list, index) <= 0) {
     confirmClear.set(false);
     return;
   }
@@ -64,7 +68,7 @@ function QueueTopBar() {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const count = queue().length;
+    const count = upcomingCount(queue(), queueIndex());
     const confirming = confirmClear();
     return (
       <View style={{ height: 58, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -72,7 +76,7 @@ function QueueTopBar() {
         <Txt font="title" size={21} weight={700} style={{ flex: 1 }} numberOfLines={1} testID="android-queue-title">
           队列
         </Txt>
-        {count > 1 ? (
+        {count > 0 ? (
           confirming ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <CancelChip />
@@ -81,11 +85,7 @@ function QueueTopBar() {
           ) : (
             <ClearButton />
           )
-        ) : (
-          <Txt size={12.5} tone="dim" style={{ paddingRight: 10 }}>
-            {count <= 1 ? "" : `${count} 项`}
-          </Txt>
-        )}
+        ) : null}
       </View>
     );
   };
@@ -228,7 +228,7 @@ function NowPlayingCard() {
           role="button"
           accessibilityLabel={playing ? "暂停" : "继续播放"}
           testID="android-queue-current-toggle"
-          onPress={togglePlayback}
+          onPress={togglePlaybackOrRestart}
           style={{
             width: 44,
             height: 44,
@@ -279,7 +279,11 @@ function UpcomingRow(props: { index: number; t: Track; canUp: boolean; canDown: 
           role="button"
           accessibilityLabel={`播放 ${t.title}`}
           testID={`android-queue-play-${index}`}
-          onPress={() => playFromQueue(index)}
+          onPress={() => {
+            undoSnapshot.set(null);
+            playFromQueue(index);
+            openScreen("player");
+          }}
           style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10, ...pressMotion(r) } as any}
           activeStyle={{ opacity: 0.68 } as any}
         >
@@ -346,7 +350,8 @@ function UpcomingSection() {
   return () => {
     const list = queue();
     const cur = queueIndex();
-    const entries = list.map((t, index) => ({ t, index })).filter((e) => e.index !== cur);
+    // Only items after the current entry are "up next"; entries before it have already been played.
+    const entries = list.map((t, index) => ({ t, index })).filter((e) => (cur >= 0 ? e.index > cur : true));
     return (
       <View style={{ gap: 6 }}>
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
@@ -363,7 +368,12 @@ function UpcomingSection() {
           </Txt>
         ) : (
           entries.map(({ t, index }) => (
-            <UpcomingRow index={index} t={t} canUp={index > 0} canDown={index < list.length - 1} />
+            <UpcomingRow
+              index={index}
+              t={t}
+              canUp={cur >= 0 ? index > cur + 1 : index > 0}
+              canDown={index < list.length - 1}
+            />
           ))
         )}
       </View>
@@ -375,9 +385,11 @@ export function AndroidQueuePage() {
   effect(() => {
     queueMicrotask(() => {
       confirmClear.set(false);
+      undoSnapshot.set(null);
     });
     return () => {
       confirmClear.set(false);
+      undoSnapshot.set(null);
     };
   });
 

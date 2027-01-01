@@ -17,6 +17,13 @@ export const videoSelKey = signal<string | null>(null);
 export const localVideo = signal<LocalVideoState | null>(null);
 
 let frameSeq = 0;
+let pickSeq = 0;
+
+/** Cancel an in-flight local picker/probe (called when leaving the video page) and drop its state. */
+export function invalidateLocalPick(): void {
+  pickSeq++;
+  if (localVideo() !== null) localVideo.set(null);
+}
 
 export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "";
@@ -71,6 +78,7 @@ export async function extractFrameForLocal(state: LocalVideoState, timeSecs?: nu
 }
 
 export async function pickLocalVideo(): Promise<void> {
+  const seq = ++pickSeq;
   videoSource.set("local");
   localVideo.set({ name: "", phase: "loading" });
   try {
@@ -79,6 +87,7 @@ export async function pickLocalVideo(): Promise<void> {
       maxBytes: LOCAL_VIDEO_MAX_BYTES,
       cacheFile: true,
     });
+    if (seq !== pickSeq) return;
     const file = files[0];
     if (!file) {
       // Cancelled: fall back to the episode stage.
@@ -108,6 +117,7 @@ export async function pickLocalVideo(): Promise<void> {
       ? { kind: "file", path: storedPath }
       : { kind: "base64", base64: file.base64 as string, fileName: file.name };
     const probe = await probeMedia(input);
+    if (seq !== pickSeq) return;
     if (!probe.ok) {
       localVideo.set({
         name: file.name,
@@ -127,11 +137,12 @@ export async function pickLocalVideo(): Promise<void> {
     };
     localVideo.set(state);
     if (firstVideoStream(probe)) {
-      await extractFrameForLocal(state);
+      if (seq === pickSeq) await extractFrameForLocal(state);
     } else {
       localVideo.set({ ...state, frame: null, frameError: undefined });
     }
   } catch (err) {
+    if (seq !== pickSeq) return;
     localVideo.set({
       name: "",
       phase: "error",

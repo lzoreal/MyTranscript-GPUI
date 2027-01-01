@@ -14,6 +14,8 @@ import {
   setSleepTimer,
   showToast,
   sleepTimer,
+  startTrack,
+  togglePlayback,
   track,
   type PlaybackStatus,
   type PlaybackState,
@@ -36,7 +38,9 @@ export type GlyphName =
   | "live"
   | "person"
   | "share"
-  | "chevron-down";
+  | "chevron-down"
+  | "back15"
+  | "fwd30";
 
 function drawGlyph(cx: any, s: number, name: GlyphName, color: string, sw: number): void {
   const k = s / 24;
@@ -191,6 +195,28 @@ function drawGlyph(cx: any, s: number, name: GlyphName, color: string, sw: numbe
       cx.lineTo(18, 12.5);
       cx.stroke();
       break;
+    case "back15":
+    case "fwd30": {
+      // Circular arrow: counter-clockwise for rewind, clockwise for fast-forward.
+      const ccw = name === "back15";
+      cx.beginPath();
+      if (ccw) cx.arc(12, 12, 8, -Math.PI * 0.15, -Math.PI * 1.35, true);
+      else cx.arc(12, 12, 8, Math.PI * 0.15, Math.PI * 1.35, true);
+      cx.stroke();
+      // Arrow head at the open end of the arc.
+      const tipX = ccw ? 12 + 8 * Math.cos(-Math.PI * 1.35) : 12 + 8 * Math.cos(Math.PI * 0.15);
+      const tipY = ccw ? 12 + 8 * Math.sin(-Math.PI * 1.35) : 12 + 8 * Math.sin(Math.PI * 0.15);
+      cx.beginPath();
+      cx.moveTo(tipX + (ccw ? 2.6 : -2.6), tipY - 2.4);
+      cx.lineTo(tipX, tipY);
+      cx.lineTo(tipX + (ccw ? 3.4 : -3.4), tipY + 2.6);
+      cx.stroke();
+      cx.font = "700 8.5px sans-serif";
+      cx.textAlign = "center";
+      cx.textBaseline = "middle";
+      cx.fillText(ccw ? "15" : "30", 12, 12.6);
+      break;
+    }
     default:
       break;
   }
@@ -452,6 +478,7 @@ export function Notice(props: NoticeProps) {
           <View
             role="button"
             accessibilityLabel={props.actionLabel}
+            testID={props.testID ? `${props.testID}-action` : undefined}
             onPress={props.onAction}
             style={{
               height: 32,
@@ -563,6 +590,19 @@ export function extendSleepTimer(minutes: number): void {
     return;
   }
   setSleepTimer(minutes);
+}
+
+/**
+ * Play/pause toggle that replays from the start once the current track has ended.
+ * The store's resume path keeps the finished AudioPlayer and would report "playing" at the end.
+ */
+export function togglePlaybackOrRestart(): void {
+  const t = track();
+  if (t && playback().status === "ended") {
+    startTrack(t, { keepQueue: true });
+    return;
+  }
+  togglePlayback();
 }
 
 export function seekBy(delta: number): void {

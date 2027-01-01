@@ -19,7 +19,6 @@ import {
   shuffle,
   sleepTimer,
   toggleFavorite,
-  togglePlayback,
   toggleShuffle,
   track,
   favorites,
@@ -28,6 +27,7 @@ import {
 import type { LyricLine } from "../../data/content";
 import { Chip, Cover, Icon, IconButton, Txt, formatTime, pressMotion } from "../../ui";
 import { alpha } from "../../theme/color";
+import { findEpisodeRef, isEpisodeFavorite, openEpisode, toggleEpisodeFavorite } from "../library/state";
 import {
   Glyph,
   GlyphButton,
@@ -42,9 +42,11 @@ import {
   longClock,
   metadataLine,
   playbackStatusLabel,
+  seekBy,
   shareLineQuote,
   sleepSummary,
   speedLabel,
+  togglePlaybackOrRestart,
 } from "./parts";
 import { LyricEffectLayer, lyricFxPhase } from "./lyric/LyricEffectLayer";
 import { LyricTuningEntry, LyricTuningSheet } from "./lyric/LyricTuningSheet";
@@ -84,6 +86,26 @@ function closeSheet(): void {
 function leaveTo(target: Parameters<typeof openScreen>[0]): void {
   sheet.set(null);
   openScreen(target);
+}
+
+function episodeRefFor(t: Track | null) {
+  return t && t.podcastId && t.episodeGuid ? findEpisodeRef(t.podcastId, t.episodeGuid) : null;
+}
+
+/** Favorites use whichever real store backs this track: radio stations or saved podcast episodes. */
+function isTrackFavorite(t: Track): boolean {
+  if (t.stationId) return favorites().includes(t.stationId);
+  if (t.podcastId && t.episodeGuid) return isEpisodeFavorite(t.podcastId, t.episodeGuid);
+  return false;
+}
+
+function toggleTrackFavorite(t: Track): void {
+  if (t.stationId) {
+    toggleFavorite(t.stationId);
+    return;
+  }
+  const ref = episodeRefFor(t);
+  if (ref) toggleEpisodeFavorite(ref);
 }
 
 // ---------- Top bar ----------
@@ -278,26 +300,26 @@ function TransportRow(props: { t: Track }) {
     const status = playback().status;
     const playing = status === "playing";
     const loading = status === "loading";
-    const sh = shuffle();
-    const rp = repeat();
+    const live = isRadioTrack(props.t);
     return (
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 18, paddingVertical: 4 }}>
-        <IconButton
-          icon="shuffle"
-          label={sh ? "关闭随机播放" : "开启随机播放"}
-          testID="android-player-shuffle"
-          size={42}
-          iconSize={20}
-          color={sh ? p.accent : p.muted}
-          onPress={toggleShuffle}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, paddingVertical: 4 }}>
+        <IconButton icon="prev" label="上一首" testID="android-player-prev" size={44} iconSize={25} color={p.ink} onPress={prevTrack} />
+        <GlyphButton
+          glyph="back15"
+          label="后退 15 秒"
+          testID="android-player-skip-back"
+          size={44}
+          iconSize={24}
+          color={p.soft}
+          disabled={live}
+          onPress={() => seekBy(-15)}
         />
-        <IconButton icon="prev" label="上一首" testID="android-player-prev" size={46} iconSize={27} color={p.ink} onPress={prevTrack} />
         <View
           role="button"
           accessibilityLabel={playing ? "暂停" : "播放"}
           accessibilityState={{ busy: loading }}
           testID="android-player-toggle"
-          onPress={togglePlayback}
+          onPress={togglePlaybackOrRestart}
           style={{
             width: 68,
             height: 68,
@@ -311,13 +333,44 @@ function TransportRow(props: { t: Track }) {
         >
           <Icon name={playing || loading ? "pause" : "play"} size={28} color={p.on_accent} />
         </View>
-        <IconButton icon="next" label="下一首" testID="android-player-next" size={46} iconSize={27} color={p.ink} onPress={nextTrack} />
+        <GlyphButton
+          glyph="fwd30"
+          label="前进 30 秒"
+          testID="android-player-skip-forward"
+          size={44}
+          iconSize={24}
+          color={p.soft}
+          disabled={live}
+          onPress={() => seekBy(30)}
+        />
+        <IconButton icon="next" label="下一首" testID="android-player-next" size={44} iconSize={25} color={p.ink} onPress={nextTrack} />
+      </View>
+    );
+  };
+}
+
+function ModeRow() {
+  return () => {
+    const p = resolvedTheme().palette;
+    const sh = shuffle();
+    const rp = repeat();
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 24 }}>
+        <IconButton
+          icon="shuffle"
+          label={sh ? "关闭随机播放" : "开启随机播放"}
+          testID="android-player-shuffle"
+          size={36}
+          iconSize={18}
+          color={sh ? p.accent : p.muted}
+          onPress={toggleShuffle}
+        />
         <IconButton
           icon={rp === "one" ? "repeat-one" : "repeat"}
           label={rp === "off" ? "循环播放：关" : rp === "one" ? "单曲循环" : "列表循环"}
           testID="android-player-repeat"
-          size={42}
-          iconSize={20}
+          size={36}
+          iconSize={18}
           color={rp === "off" ? p.muted : p.accent}
           onPress={cycleRepeat}
         />
@@ -513,6 +566,7 @@ function LyricsPanel(props: { t: Track }) {
             <Chip label="转写页" testID="android-player-open-transcript" onPress={() => leaveTo("android-reader")} />
             <Chip label="摘录本" testID="android-player-open-study" onPress={() => leaveTo("study")} />
             <Chip label="分享卡片" testID="android-player-open-share" onPress={() => leaveTo("share")} />
+            <Chip label="AI 助手" testID="android-player-open-ai" onPress={() => leaveTo("ai")} />
           </View>
           <View style={{ gap: 2 }}>
             {transcript.map((line, i) => (
@@ -611,7 +665,8 @@ function NowPlayingBody() {
     const shape = style.cover === "disc" ? "disc" : style.cover === "circle" ? "circle" : style.cover === "hidden" ? "hidden" : "square";
     const spinning = (playing || buffering) && (shape === "disc" || style.archetype === "vinyl") && !r.reduceMotion;
     const meta = metadataLine(t);
-    const stationFav = t.stationId ? favorites().includes(t.stationId) : false;
+    const canFav = Boolean(t.stationId || episodeRefFor(t));
+    const trackFav = isTrackFavorite(t);
     const accentTone = t.tone ?? p.panel2;
     const hasLines = (t.lyrics?.length ?? 0) > 0 || (t.transcript?.length ?? 0) > 0;
     return (
@@ -641,6 +696,17 @@ function NowPlayingBody() {
                   {meta ? ` · ${meta}` : ""}
                 </Txt>
               </View>
+              {canFav ? (
+                <IconButton
+                  icon={trackFav ? "heart-filled" : "heart"}
+                  label={trackFav ? `取消收藏 ${t.title}` : `收藏 ${t.title}`}
+                  testID="android-player-favorite"
+                  size={42}
+                  iconSize={20}
+                  color={trackFav ? p.accent : p.muted}
+                  onPress={() => toggleTrackFavorite(t)}
+                />
+              ) : null}
             </View>
           ) : (
             <View style={{ alignItems: "center", gap: 22, paddingTop: 2 }}>
@@ -679,15 +745,15 @@ function NowPlayingBody() {
                     {buffering ? " · 缓冲中…" : ""}
                   </Txt>
                 </View>
-                {t.stationId ? (
+                {canFav ? (
                   <IconButton
-                    icon={stationFav ? "heart-filled" : "heart"}
-                    label={stationFav ? `取消收藏 ${t.title}` : `收藏 ${t.title}`}
+                    icon={trackFav ? "heart-filled" : "heart"}
+                    label={trackFav ? `取消收藏 ${t.title}` : `收藏 ${t.title}`}
                     testID="android-player-favorite"
                     size={42}
                     iconSize={20}
-                    color={stationFav ? p.accent : p.muted}
-                    onPress={() => toggleFavorite(t.stationId!)}
+                    color={trackFav ? p.accent : p.muted}
+                    onPress={() => toggleTrackFavorite(t)}
                   />
                 ) : null}
               </View>
@@ -700,13 +766,14 @@ function NowPlayingBody() {
               tone="danger"
               text={err}
               actionLabel="重试"
-              onAction={() => togglePlayback()}
+              onAction={() => togglePlaybackOrRestart()}
             />
           ) : null}
 
           {live ? <LiveStatusRow t={t} /> : <SeekBar t={t} />}
 
           <TransportRow t={t} />
+          <ModeRow />
 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
             <Chip label={`倍速 ${speedLabel(playbackRate())}`} testID="android-player-speed-chip" onPress={() => sheet.set("speed")} />
@@ -731,6 +798,8 @@ function MoreSheet() {
     const r = resolvedTheme();
     const p = r.palette;
     const t = track();
+    const epRef = episodeRefFor(t);
+    const fav = t ? isTrackFavorite(t) : false;
     return (
       <Sheet open={sheet() === "more"} title="更多" onClose={closeSheet}>
         <Scroll style={{ maxHeight: 470 }} contentStyle={{ paddingHorizontal: 8, paddingBottom: 8, gap: 2 }}>
@@ -741,11 +810,28 @@ function MoreSheet() {
             testID="android-player-more-queue"
             onPress={() => leaveTo("android-queue")}
           />
+          {epRef ? (
+            <SheetAction
+              leading={<Icon name="info" size={19} color={p.muted} />}
+              label="单集详情"
+              testID="android-player-more-episode"
+              onPress={() => {
+                sheet.set(null);
+                openEpisode(epRef.sub.id, epRef.item.guid);
+              }}
+            />
+          ) : null}
           <SheetAction
             leading={<Glyph name="caps" size={19} color={p.muted} />}
             label="文字稿"
             testID="android-player-more-transcript"
             onPress={() => leaveTo("android-reader")}
+          />
+          <SheetAction
+            leading={<Icon name="search" size={19} color={p.muted} />}
+            label="AI 助手"
+            testID="android-player-more-ai"
+            onPress={() => leaveTo("ai")}
           />
           <SheetAction
             leading={<Glyph name="mic" size={19} color={p.muted} />}
@@ -773,12 +859,20 @@ function MoreSheet() {
             testID="android-player-more-sleep"
             onPress={() => sheet.set("sleep")}
           />
-          {t?.stationId ? (
+          {t && (t.stationId || epRef) ? (
             <SheetAction
-              leading={<Icon name={favorites().includes(t.stationId) ? "heart-filled" : "heart"} size={19} color={p.muted} />}
-              label={favorites().includes(t.stationId) ? "取消收藏" : "收藏电台"}
+              leading={<Icon name={fav ? "heart-filled" : "heart"} size={19} color={p.muted} />}
+              label={
+                t.stationId
+                  ? fav
+                    ? "取消收藏电台"
+                    : "收藏电台"
+                  : fav
+                    ? "取消收藏单集"
+                    : "收藏单集"
+              }
               testID="android-player-more-favorite"
-              onPress={() => toggleFavorite(t.stationId!)}
+              onPress={() => toggleTrackFavorite(t)}
             />
           ) : null}
           <SheetAction
@@ -805,7 +899,7 @@ function MoreSheet() {
   };
 }
 
-const SPEED_PRESETS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const SPEED_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 function SpeedSheet() {
   return () => {
@@ -947,7 +1041,12 @@ export function AndroidPlayerPage() {
     const id = track()?.id ?? null;
     if (id === lastTrackId) return;
     lastTrackId = id;
-    queueMicrotask(() => tabOverride.set(null));
+    queueMicrotask(() => {
+      tabOverride.set(null);
+      // The per-line sheet points at a line from the previous track; close it when playback moves on.
+      lineTarget.set(null);
+      if (sheet() === "line") sheet.set(null);
+    });
   });
   effect(() => {
     queueMicrotask(() => {

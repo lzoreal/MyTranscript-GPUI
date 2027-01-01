@@ -17,6 +17,7 @@ import {
   history,
   navigateTab,
   openScreen,
+  playback,
   playbackActive,
   playStation,
   radioCategory,
@@ -38,7 +39,7 @@ import {
   track,
 } from "../../store";
 import { Chip, Cover, HorizontalChips, Icon, IconButton, StationRow, Txt, pressMotion } from "../../ui";
-import { countLabel, MeEntry, Notice, SectionLabel, Sheet } from "./parts";
+import { countLabel, MeEntry, Notice, SectionLabel, Sheet, currentPlaybackError } from "./parts";
 import { RadioNowPlayingPanel } from "./radio/RadioNowPlayingPanel";
 import { runRadioNowPlayingSession } from "./radio/session";
 
@@ -288,7 +289,10 @@ function OnAirCard(props: { station: RadioStation }) {
     const p = r.palette;
     const s = props.station;
     const playing = playbackActive();
-    const sub = [s.country || s.countryCode, s.tags].filter(Boolean).join(" · ");
+    const err = currentPlaybackError();
+    const loading = !err && playback().status === "loading";
+    const stateLabel = err ? "播放失败" : loading ? "连接中…" : playing ? "正在播放" : "已暂停";
+    const sub = err ?? [s.country || s.countryCode, s.tags].filter(Boolean).join(" · ");
     return (
       <View
         testID="android-radio-onair"
@@ -314,20 +318,20 @@ function OnAirCard(props: { station: RadioStation }) {
           >
             <Cover title={s.name} artwork={s.favicon || undefined} size={54} radius={14} glyphSize={20} />
             <View style={{ flex: 1, gap: 3 }}>
-              <Txt size={11.5} weight={700} color={p.accent} numberOfLines={1}>
-                {playing ? "正在播放" : "已暂停"}
+              <Txt size={11.5} weight={700} color={err ? "#d64541" : p.accent} numberOfLines={1}>
+                {stateLabel}
               </Txt>
               <Txt size={15.5} weight={700} numberOfLines={1}>
                 {s.name}
               </Txt>
-              <Txt size={12} tone="muted" numberOfLines={1}>
+              <Txt size={12} tone={err ? "danger" : "muted"} numberOfLines={1}>
                 {sub}
               </Txt>
             </View>
           </View>
           <View
             role="button"
-            accessibilityLabel={playing ? "暂停" : "继续播放"}
+            accessibilityLabel={err ? "重试播放" : playing || loading ? "暂停" : "继续播放"}
             testID="android-radio-onair-toggle"
             onPress={togglePlayback}
             style={{
@@ -341,7 +345,7 @@ function OnAirCard(props: { station: RadioStation }) {
             } as any}
             activeStyle={{ opacity: 0.8, transform: [{ scale: 0.95 }] } as any}
           >
-            <Icon name={playing ? "pause" : "play"} size={19} color={p.on_accent} />
+            <Icon name={playing || loading ? "pause" : "play"} size={19} color={p.on_accent} />
           </View>
         </View>
         <RadioNowPlayingPanel station={s} />
@@ -572,6 +576,16 @@ function RadioResults() {
 }
 
 export function AndroidRadioPage() {
+  effect(() => {
+    queueMicrotask(() => {
+      if (radioFiltersOpen()) radioFiltersOpen.set(false);
+    });
+    return () => {
+      // Filters persist as preferences, but the modal sheet itself must not survive navigation.
+      if (radioFiltersOpen()) radioFiltersOpen.set(false);
+    };
+  });
+
   effect(() => {
     const t = track();
     const radioId = t?.kind === "radio" ? t.stationId ?? null : null;

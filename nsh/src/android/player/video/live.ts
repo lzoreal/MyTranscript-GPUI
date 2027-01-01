@@ -25,6 +25,9 @@ let probeSeq = 0;
 /** Drop any in-flight probe result (called when the live page unmounts). */
 export function invalidateAsrProbe(): void {
   probeSeq++;
+  // An invalidated in-flight probe never settles the signal; reset the transient "checking" phase
+  // so the next visit restarts detection instead of staying stuck on "检测中…".
+  if (asrProbe().phase === "checking") asrProbe.set({ phase: "idle" });
 }
 
 export async function refreshAsrProbe(): Promise<AsrEngineStatus> {
@@ -143,7 +146,11 @@ let sessionSeq = 0;
 export function effectiveLiveSession(t: Track | null): LiveSessionState {
   const s = liveSession();
   if (s.phase === "off") return s;
-  if (s.targetId && t?.id !== s.targetId) return { phase: "off" };
+  if (s.targetId === undefined) {
+    // Error raised with nothing playing ("还没有播放内容") belongs only to the no-track state.
+    return t ? { phase: "off" } : s;
+  }
+  if (t?.id !== s.targetId) return { phase: "off" };
   return s;
 }
 
@@ -153,7 +160,7 @@ export function stopLiveSession(): void {
 }
 
 export async function startLiveSession(): Promise<void> {
-  const cur = liveSession();
+  const cur = effectiveLiveSession(track());
   if (cur.phase === "starting" || cur.phase === "follow") return;
   const seq = ++sessionSeq;
   const t0 = track();
