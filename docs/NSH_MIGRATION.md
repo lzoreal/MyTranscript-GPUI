@@ -217,30 +217,30 @@ $env:RUSTC='D:\rusttc\1.100.1-x86_64-pc-windows-msvc\bin\rustc.exe'   # 本机�
 4. 用户名含中文导致 `ld.lld` 无法打开 `C:\Users\游梦\.rustup\...` 下的 std rlib；把工具链复制到纯 ASCII 路径 `D:\rusttc\...` 并用 `RUSTC` 指向该 `rustc.exe`。
 5. 首次构建会编译 nsh Android runner 与 mt-core（含 quickjs），耗时较长；`dist/` 已 gitignore。
 
-产物位置（集成构建；本轮工作流 6 重新实测 Windows，其余为上一轮集成结果）：
+产物位置（本地构建与 GitHub Actions `nsh-package` run `53155718225` 最终产物；CI 产物需从该 run 的 artifact 下载）：
 
-| 平台 | 路径 | 说明 |
+| 平台 | 路径 / Artifact | 说明 |
 | --- | --- | --- |
-| Windows | `nsh/dist/windows/MyTranscript-setup.exe`（11.47 MB，2027-01-01 重实测）、`MyTranscript.zip`（14.08 MB）、`MyTranscript/MyTranscript.exe`（31.62 MB）、`MyTranscript.iss`、`package-info.json`、`SHA256SUMS.txt` | Inno Setup 安装器 + 免安装便携版；本机无证书 secrets → 未签名（`signing=unsigned`），nsh 0.12.0 自动编译安装器 |
-| Android | `nsh/dist/android/MyTranscript.apk`（约 42.0 MB） | arm64-v8a + armeabi-v7a + x86_64；无 keystore secrets 时 debug key 签名（`signing=debug-key`） |
-| Web | `nsh/dist/web/MyTranscript/`（约 6.8 MB）与 `MyTranscript-web.zip`（约 8.6 MB） | 已构建；静态服务器/CDN 部署。含 Rust 扩展时 wasm 侧 C 代码需 PATH 中有 clang 与 `wasm-ld`，并设 `CC_wasm32_unknown_unknown`/`AR_wasm32_unknown_unknown`；CSP 需允许 `script-src 'self' 'wasm-unsafe-eval'`、`img-src 'self' blob: data:` |
-| Linux | `nsh/dist/linux/MyTranscript/` + `MyTranscript-linux-x86_64.tar.gz` | **本机未产出**：需 Linux runner（GTK 4.14+），由 `nsh-package.yml` 的 `linux` job 构建 |
-| macOS | `nsh/dist/macos/MyTranscript.app`（+ 更新归档） | **本机未产出**：需 macOS runner；无 Developer ID secrets 时 `--sign -` ad-hoc 且不公证 |
-| iOS | `nsh/dist/ios/MyTranscript.ipa`（签名）或 unsigned `.app`；`nsh/dist/ios-simulator/*.app` | **本机未产出**：需 macOS runner；真机签名需 Apple 证书 + `com.myt.cover.nsh` 的 Provisioning Profile，缺少时只产出 unsigned `.app` 并记录 skip |
+| Windows | 本地 `nsh/dist/windows/`；CI artifact `MyTranscript-windows`（70,164,166 B）；Release `v0.1.3` 的 `MyTranscript-0.1.3-windows-x86_64-setup.exe`（14,663,677 B）与 `-windows-x86_64.zip`（18,311,551 B） | Inno Setup 安装器 + 免安装便携版/更新归档；无证书 secrets → 未签名（`signing=unsigned`），nsh 0.12.0 自动编译安装器 |
+| Android | CI artifact `MyTranscript-android`（180,517,237 B，含多 ABI APK） | arm64-v8a + armeabi-v7a + x86_64；无 keystore secrets 时 debug key 签名（`signing=debug-key`）；真机验收待设备就绪后用 `scripts/verify-android-emulator.ps1` |
+| Web | 本地 `nsh/dist/web/MyTranscript/`（CI artifact 已覆盖 `dist/web`）；CI artifact `MyTranscript-web`（11,852,572 B，`totalBytes=17,279,816`） | CI 与本地 NDK clang 均可构建；已用 Chromium 完成首页/插件页烟测。部署需 CSP `script-src 'self' 'wasm-unsafe-eval'`、`img-src 'self' blob: data:` |
+| Linux | CI artifact `MyTranscript-linux`（51,374,679 B，含 `MyTranscript/` 与 `*.tar.gz`） | Ubuntu runner（GTK 4.14）构建成功；本机 Windows 无 GTK 宿主不重复构建 |
+| macOS | CI artifact `MyTranscript-macos`（90,541,153 B，含 `MyTranscript.app` 与更新归档） | `macos-latest` 构建成功；无 Developer ID secrets → `--sign -` ad-hoc，不公证 |
+| iOS | CI artifact `MyTranscript-ios`（13,747,039 B，unsigned `.app`）与 `MyTranscript-ios-simulator`（13,796,170 B，模拟器 `.app`） | 均已成功；真机签名需 Apple 证书 + `com.myt.cover.nsh` 的 Provisioning Profile，缺少时只产出 unsigned `.app` 并记录 skip；设备包图标使用 `nsh/assets/icon-ios.svg`（不透明） |
 | Android 宿主库 | `nsh/android-host/prebuilt/nsh-android-host.aar`、`kotlin-stdlib.jar` | 改动 Kotlin 后用 `pwsh -File nsh/android-host/build.ps1 -Tests` 重新导出 |
 
 平台适配层（工作流 6）：`nsh/src/platform/adaptation.ts` 集中各 OS 能力矩阵（菜单/托盘/文件对话框/媒体会话/后台播放/通知/深链/安全区）、OS 字体栈与通知权限计划；`runtime.ts` 排版按 OS 选 CJK 回退栈；`App.tsx` 在所有平台（不再只限 Android 宿主）经 `useAppLinkBridge()` 路由 `myt://`，并按平台请求通知权限；`nsh.json` 声明 `schemes:["myt"]` 与 `ios.infoPlist.UIBackgroundModes:["audio"]`。API 缺口与未验证项见 `docs/nsh-rewrite/packaging.md` 第 8 节（Linux 应用菜单栏不可见、移动端/Web 无保存对话框、iOS 后台播放与 AVAudioSession 需真机验收等）。
 
 ## 8. 已知限制与后续路线
 
-1. **QuickJS 脚本执行**：桌面端（Windows / macOS / Linux）、Android、iOS 与 Web（wasm32）均已由 `myt-core` 原生 QuickJS + `src/plugins/quickjs.ts` 真正执行 QuickJS 清单插件，支持本地导入 zip / 洛雪 `.js`、启用、`media.home` 与 `sources.getStream` 调用、权限撤销与重启恢复；Web 站点已在本机用 NDK clang 实测构建（16.48MB），iOS 模拟器/设备目标已由 macOS CI runner 编译。真实第三方洛雪脚本的网络请求与宿主桥（`fetch` / 账号登录）仍待按需补齐。
+1. **QuickJS 脚本执行**：桌面端（Windows / macOS / Linux）、Android、iOS 与 Web（wasm32）均已由 `myt-core` 原生 QuickJS + `src/plugins/quickjs.ts` 真正执行 QuickJS 清单插件，支持本地导入 zip / 洛雪 `.js`、启用、`media.home` 与 `sources.getStream` 调用、权限撤销与重启恢复；Web 站点已用 NDK clang 构建并通过 Chromium 首页/插件管理烟测（`已启用 2 · 声明式 2 · QuickJS 1`），iOS 模拟器与设备包均已由 macOS CI runner 构建成功。真实第三方洛雪脚本的网络请求与宿主桥（`fetch` / 账号登录）仍待按需补齐。
 2. **AI/网络外部依赖**：LLM/翻译/词典/问答需要运行时网络与用户 Key，测试只注入假传输；真实网络在 nsh 各平台的可用性需真机验证。
 3. **ASR 与音视频解码**：Windows 端已迁入 `src/media`（见 3.8）：symphonia 音频分析与 16k 采样、容器探测、ffmpeg 抽帧、faster-whisper 后台转写与 SRT 字幕，并已对真实语音 WAV 跑通转写；Android 端由 `nsh/android-host` 的 `HostMedia.kt`（MediaExtractor/MediaMetadataRetriever/MediaCodec，支持 probe/frame/analyze/wav16k）与 `HostAsr.kt`（优先 Vosk 反射模型 `files/vosk/model`，否则 API 33+ 系统/离线 SpeechRecognizer；缺少引擎时如实返回 `engine_unavailable`）提供原生桥，经 `src/media/android.ts` 的 `myt.android.media.*` / `myt.android.asr.*` 命令接入。剩余：Web 已能打包 wasm 运行时（含 QuickJS），但浏览器无子进程/本地解码器，播放器页尚未接 PCM tap 波形与视频预览 UI；base64/文件输入上限 320 MB，ASR 同时仅 1 个作业。
-4. **桌面高级特性**：悬浮字幕窗已用 `nsh/desktop` 的 overlay 窗口真实实现；Ctrl+Alt+M/E/H 已补齐并接到摘录/字幕/窗口逻辑；SMTC 的 title/artist 与 play/pause/stop 经 nsh MediaSession 生效，时间轴/封面/上下首仍缺 nsh API；桌面壁纸 WorkerW 因 nsh 0.12 无窗口句柄/嵌入接口只建立 `src/desktopNative.ts` 契约适配器（无桥明确 no-op，不声称已实现），缺口与后续接入点见 3.1.1。自动更新已接入 nsh updater 并在「关于 → 软件更新」、帮助与托盘提供入口，但 `.github/workflows/release.yml` 尚未产出 Windows 归档与 `latest.json`/签名，正式启用前需按 `docs/auto-update.md` 补齐，否则已安装端检查更新会如实报「检查失败」。
+4. **桌面高级特性**：悬浮字幕窗已用 `nsh/desktop` 的 overlay 窗口真实实现；Ctrl+Alt+M/E/H 已补齐并接到摘录/字幕/窗口逻辑；SMTC 的 title/artist 与 play/pause/stop 经 nsh MediaSession 生效，时间轴/封面/上下首仍缺 nsh API；桌面壁纸 WorkerW 因 nsh 0.12 无窗口句柄/嵌入接口只建立 `src/desktopNative.ts` 契约适配器（无桥明确 no-op，不声称已实现），缺口与后续接入点见 3.1.1。自动更新已接入 nsh updater 并在「关于 → 软件更新」、帮助与托盘提供入口；`release.yml` 已成功发布 `v0.1.3` 的 Windows 更新归档与 unsigned `latest.json`（`notes.md` 随 Release 发布；因未配置 `NSH_UPDATE_SIGN_KEY_BASE64` 且 `nsh.json` 无 `updater.publicKey`，清单未签名，正式启用签名更新前需按 `docs/auto-update.md` 补 key）。
 5. **分享卡片与回顾**：分享卡片已支持 1080 SVG/文本导出与 PNG 入口（PNG 仍依赖平台画布/导出边界提示）；年度回顾已接入真实收听历史聚合，无真实记录时才显示明确标注的示例。
 6. **AI 学习能力**：跨集问答资料库、智能规则、说话人重命名、知识库导出与字幕导入已接入 UI 与持久化；外部 LLM/翻译/词典/问答仍需运行时网络与用户 Key，真实网络与各平台权限需真机验证。
-7. **宿主验证**：Android 真机（HyperOS 焦点通知/AOD 歌词、后台保活、小组件、返回手势、边到边）、Windows 安装器安装后运行、Web 真实浏览器 wasm 音频、iOS 真机 `myt://` 深链/后台音频/通知权限需回归验收；本轮以 headless 测试、桌面短启动与 Windows 打包成功为准。各平台适配能力与 nsh 0.12 API 缺口见 `docs/nsh-rewrite/packaging.md` 第 8 节。
-8. **Linux/macOS/iOS**：nsh CLI 支持对应 target，`scripts/nsh-package.ps1` 与 `.github/workflows/nsh-package.yml` 已提供各 target 的构建/签名/校验路径；本机为 Windows，尚未在这些平台实际产出安装包，需对应 GitHub runner 执行并验收。已知缺口：Linux GTK 不显示 nsh 应用菜单栏、移动端/Web 无保存对话框、iOS 后台播放依赖 `UIBackgroundModes=audio` 并需真机验证。
+7. **宿主验证**：Android 真机（HyperOS 焦点通知/AOD 歌词、后台保活、小组件、返回手势、边到边）、Windows 安装器安装后运行、Web 真实音频播放、iOS 真机 `myt://` 深链/后台音频/通知权限需回归验收；本轮已完成 headless 测试、Web 桌面 Chromium 首页/「我的」/插件页烟测、任务栏/Windows 打包与 v0.1.3 Release 发布；Android 因本机无在线设备/AVD，已提供 `scripts/verify-android-emulator.ps1` 待设备就绪后执行。各平台适配能力与 nsh 0.12 API 缺口见 `docs/nsh-rewrite/packaging.md` 第 8 节。
+8. **Linux/macOS/iOS**：`scripts/nsh-package.ps1` 与 `.github/workflows/nsh-package.yml` 已由 CI 实际执行成功（run `53155718225`，六端全部 success，含 Linux、macOS、iOS 模拟器与 unsigned iOS 设备 `.app`）；本机为 Windows，未在本地重复这些目标构建。已知缺口：Linux GTK 不显示 nsh 应用菜单栏、移动端/Web 无保存对话框、iOS 后台播放依赖 `UIBackgroundModes=audio` 并需真机签名验收。
 9. **性能/警告（第二轮 QA 已处理）**：`syncRuntimeTheme` 不再由 App effect 调用，改由状态变更入口/启动恢复后事件写入；`MusicHome.providerSlot` 改为 `computed`，`loadHome` 通过 `queueMicrotask` 在 effect 之外调度并带取消保护；`AiSettings` 不再在渲染中写草稿信号；`LyricsView` 只派生当前行索引并下沉到 `LyricRow` 逐行订阅，`TranscriptView` 同理；`PlayerScreen`/`Controls`/`MiniPlayer`/`ContinueCard`/`StationRow`/`LiveStatus`/`ErrorBlock` 改读 `playbackActive/playbackStatus/playbackBuffering/playbackError` 窄选择器，不再随进度 tick 整页/整列表重建。全量测试 0 告警。仍保留的每 tick 订阅：`SeekBar`（需要进度）、桌面 `DesktopHost` 任务栏进度 effect、`ShareCard` 页面渲染读取当前时间、原生 Android 宿主桥的位置同步（均属预期）。headless 假播放器不产生周期 progress 事件，`workCounts` 回归只能用同句/跨句 seek 模拟 tick，真机高刷下的帧率/耗电仍需真机冒烟复核。
 
 ## 9. 迁移经验

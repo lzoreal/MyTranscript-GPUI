@@ -4,17 +4,17 @@
 
 ## 0. 结论速览
 
-| Target | `nsh package` 参数 | 本机（Windows）实测 | CI runner | 无签名 secrets 时的行为 |
+| Target | `nsh package` 参数 | Windows 本机 / CI 实测 | CI runner | 无签名 secrets 时的行为 |
 | --- | --- | --- | --- | --- |
-| Windows | `--target windows` | **已实测产出**（目录 + zip + `.iss` + Inno 安装器） | `windows-latest` | 未签名；安装器照常编译，脚本记录 skip |
-| Android | `--target android --abi arm64-v8a,armeabi-v7a,x86_64` | **已实测产出**（第十一轮集成本机重跑，三 ABI；26m 交叉编译；`nsh check`/全量测试通过） | `ubuntu-latest` | nsh 默认 debug key 签名（**不是发布包**），脚本记录 skip |
-| Web | `--target web --icon assets/icon.svg` | **已实测产出**（第十一轮集成本机重跑，使用 NDK `clang.exe`/`clang++.exe`/`llvm-ar.exe` 作为 `CC/CXX/AR_wasm32_unknown_unknown`） | `ubuntu-latest` | 无需签名 |
-| Linux | `--target linux`（可加 `--format deb/rpm/appimage/flatpak`） | **未产出**：需 Linux 宿主（GTK 4.14+） | `ubuntu-latest`（24.04，GTK 4.14） | 无需签名 |
-| macOS | `--target macos --arch universal` | **未产出**：需 macOS + Xcode | `macos-14` | `--sign -` ad-hoc 签名（未公证、不可分发）；脚本记录 skip |
-| iOS 真机 | `--target ios [--sign ... --profile ...]` | **未产出**：需 macOS + Xcode + 证书/描述文件 | `macos-14` | 产出 **unsigned `.app`**（不可安装到真机）；脚本记录 skip |
-| iOS 模拟器 | `--target ios-simulator` | **未产出**：需 macOS + Xcode | `macos-14` | 模拟器 ad-hoc 签名，无需 secrets |
+| Windows | `--target windows` | 本机已产出目录+zip+`.iss`+Inno 安装器；CI `nsh-package` 已成功（artifact `MyTranscript-windows` 70,164,166 B），`release` v0.1.3 已发布安装器与更新 zip | `windows-latest` | 未签名；安装器照常编译，脚本记录 skip |
+| Android | `--target android --abi arm64-v8a,armeabi-v7a,x86_64` | 第十一轮本机三 ABI 产出（26m）；CI `nsh-package` 已成功（artifact `MyTranscript-android` 180,517,237 B，zip 内含多 ABI APK） | `ubuntu-latest` | nsh 默认 debug key 签名（**不是发布包**），脚本记录 skip |
+| Web | `--target web --icon assets/icon.svg` | 本机用 NDK clang 产出并完成真实浏览器烟测；CI `nsh-package` 已成功（artifact `MyTranscript-web` 11,852,572 B；`package-info.json.totalBytes=17,279,816`） | `ubuntu-latest` | 无需签名 |
+| Linux | `--target linux`（可加 `--format deb/rpm/appimage/flatpak`） | 本机未构建（需 Linux 宿主 GTK 4.14+）；CI `nsh-package` 已成功（artifact `MyTranscript-linux` 51,374,679 B） | `ubuntu-latest`（24.04，GTK 4.14） | 无需签名 |
+| macOS | `--target macos --arch universal` | 本机未构建（需 macOS + Xcode）；CI `nsh-package` 已成功（artifact `MyTranscript-macos` 90,541,153 B） | `macos-latest` | `--sign -` ad-hoc 签名（未公证、不可分发）；脚本记录 skip |
+| iOS 真机 | `--target ios [--sign ... --profile ...]` | 本机未构建；CI 已成功（unsigned `.app`，artifact `MyTranscript-ios` 13,747,039 B；透明图标校验通过） | `macos-latest` | 产出 **unsigned `.app`**（不可安装到真机）；脚本记录 skip |
+| iOS 模拟器 | `--target ios-simulator` | 本机未构建；CI 已成功（模拟器 `.app`，artifact `MyTranscript-ios-simulator` 13,796,170 B，ad-hoc 签名） | `macos-latest` | 模拟器 ad-hoc 签名，无需 secrets |
 
-> 本机为 Windows：本轮只实际构建并校验了 Windows 包。macOS/iOS/Linux 安装器（`.app` / `.ipa` / `.tar.gz`）必须由 `nsh-package.yml` 中对应 runner 执行，本文不会把未执行的产物写成已完成。发布流水线 `release.yml` 的 `windows-release` job 也在 `windows-latest` 上构建 Windows 包并生成桌面更新清单 `latest.json`（见第 9 节）。
+> 本机为 Windows，本地实际构建了 Windows 与 Web 包；Linux / macOS / iOS 产物由 `nsh-package.yml` 对应 runner 产出，本机不再重复构建。发布流水线 `release.yml` 的 `windows-release` job 也在 `windows-latest` 上构建 Windows 包并生成桌面更新清单 `latest.json`（见第 9 节）；v0.1.3 已成功发布（run `53158860348`）：Windows 安装器/更新 zip + `latest.json` + `notes.md` + `SHA256SUMS.txt` 与 Android 旧 Kotlin 签名 APK。`nsh-package` 全端 artifact 对应代码 `22e6db2`（run `53155718225`）。
 
 工具版本：nsh CLI **0.12.0**（`nsh --version` 实测 `nsh 0.12.0 (7b4d3a7)`）；Rust 工具链 **1.100.1**（`rust-toolchain.toml`）；仓库内 `nsh.json` 版本 0.1.1 (build 2)；`.github/workflows/release.yml` 在 CI 检出目录内按 tag/手动输入注入发布版本与 `build`（不提交回仓库）。
 
@@ -129,7 +129,7 @@ nsh package --target android --abi arm64-v8a,armeabi-v7a,x86_64 \
 nsh package --target web --icon assets/icon.svg --out dist\web
 ```
 
-**产物**：`nsh/dist/web/MyTranscript/index.html` 与带内容哈希的 `*.js/*.wasm/*.css`（含 `.br`/`.gz`）、`MyTranscript-web.zip`、`SHA256SUMS.txt`、`package-info.json`。校验：`index.html` 存在且含 `<script>`，zip 内含 `*/index.html`。部署时 CSP 需允许 `script-src 'self' 'wasm-unsafe-eval'`、`img-src 'self' blob: data:`。本机未执行（无 clang），由 CI `web` job 在 ubuntu 执行。
+**产物**：`nsh/dist/web/MyTranscript/index.html` 与带内容哈希的 `*.js/*.wasm/*.css`（含 `.br`/`.gz`）、`MyTranscript-web.zip`、`SHA256SUMS.txt`、`package-info.json`。校验：`index.html` 存在且含 `<script>`，zip 内含 `*/index.html`。部署时 CSP 需允许 `script-src 'self' 'wasm-unsafe-eval'`、`img-src 'self' blob: data:`。本机使用 NDK clang 工具链可构建并已用 Chromium 完成首页/插件页烟测；CI `web` job 已成功产出最终 artifact（11,852,572 B）。
 
 ## 5. Linux（GTK 4）
 
@@ -143,11 +143,11 @@ pwsh -NoProfile -File scripts/nsh-package.ps1 -Target linux
 # 额外格式（可选）：-LinuxFormat deb / nsh package ... --format deb|rpm|appimage|flatpak
 ```
 
-**产物**：`dist/linux/MyTranscript/`（runner、bundle、`*.desktop`、AppStream metainfo）与 `MyTranscript-linux-x86_64.tar.gz`（名字由 nsh 决定，脚本按 `*.tar.gz` 探测）、`SHA256SUMS.txt`、`package-info.json`。校验：脚本确认 tarball 与 `.desktop` 存在，CI 额外打印 `pkg-config --modversion gtk4`。**本机 Windows 无 GTK 宿主，未产出 Linux 包，需 Linux runner。**
+**产物**：`dist/linux/MyTranscript/`（runner、bundle、`*.desktop`、AppStream metainfo）与 `MyTranscript-linux-x86_64.tar.gz`（名字由 nsh 决定，脚本按 `*.tar.gz` 探测）、`SHA256SUMS.txt`、`package-info.json`。校验：脚本确认 tarball 与 `.desktop` 存在，CI 额外打印 `pkg-config --modversion gtk4`。**本机 Windows 无 GTK 宿主，本机未产出 Linux 包；CI `nsh-package` 已在 Ubuntu runner 成功产出（artifact `MyTranscript-linux` 51,374,679 B）。**
 
 ## 6. macOS
 
-**前置**：macOS 14+（`macos-14` arm64 runner 或 Intel）；Xcode Command Line Tools；Rust 1.100.1；nsh 0.12.0。
+**前置**：macOS 14+（CI 使用 `macos-latest`，需显式安装 Apple Rust 目标）；Xcode Command Line Tools；Rust 1.100.1；nsh 0.12.0。
 
 **命令与归档**：
 
@@ -168,11 +168,11 @@ nsh package --target macos --arch universal --sign "Developer ID Application: <T
 | `APPLE_MACOS_PROFILE_BASE64`（或本机 `APPLE_MACOS_PROFILE_PATH`） | 可选 `.provisionprofile`（Mac App Store / 受限 entitlement 时） |
 | `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID` | 公证凭据；三者齐全且已 Developer ID 签名时，脚本用 `ditto` 打包 → `xcrun notarytool submit --wait` → `xcrun stapler staple`；缺任一则记录 skip，`signing=developer-id` 但不声称已公证 |
 
-**产物**：`MyTranscript.app`（`dist/macos/` 下搜索 `*.app`）与签名时的更新归档（nsh 生成）、`SHA256SUMS.txt`、`package-info.json`。**校验**：`codesign -dv --verbose=4 MyTranscript.app`、`codesign --verify --deep --strict`、`spctl --assess --type execute`（仅 Developer ID 签名）、`xcrun stapler validate`（公证后）。**本机 Windows 未产出，需 macOS runner。**
+**产物**：`MyTranscript.app`（`dist/macos/` 下搜索 `*.app`）与签名时的更新归档（nsh 生成）、`SHA256SUMS.txt`、`package-info.json`。**校验**：`codesign -dv --verbose=4 MyTranscript.app`、`codesign --verify --deep --strict`、`spctl --assess --type execute`（仅 Developer ID 签名）、`xcrun stapler validate`（公证后）。**本机 Windows 未产出；CI `nsh-package` 已成功产出（artifact `MyTranscript-macos` 90,541,153 B，ad-hoc 未公证）。**
 
 ## 7. iOS（真机 / 模拟器）
 
-**前置**：macOS + Xcode（`macos-14` runner）；`nsh package --target ios` 需要签名证书与 Provisioning Profile（`.mobileprovision`，bundle id `com.myt.cover.nsh` 匹配，Team ID 与证书一致）；模拟器目标无需任何证书。
+**前置**：macOS + Xcode（CI 使用 `macos-latest`，需显式安装 `aarch64-apple-ios`、`aarch64-apple-ios-sim`、`x86_64-apple-ios` Rust 目标）；`nsh package --target ios` 需要签名证书与 Provisioning Profile（`.mobileprovision`，bundle id `com.myt.cover.nsh` 匹配，Team ID 与证书一致）；模拟器目标无需任何证书。iOS 设备包图标必须不透明，`scripts/nsh-package.ps1` 默认使用 `nsh/assets/icon-ios.svg`。
 
 **签名 Secrets（可选）**：
 
@@ -250,4 +250,4 @@ pwsh -NoProfile -File scripts/nsh-package.ps1 -Target windows
 # [ok] windows -> ...\nsh\dist\windows (11 files, 59.82 MB, signing=unsigned)
 ```
 
-未在本机执行：Android/Web/Linux/macOS/iOS 的打包与签名/公证（原因与所需 runner 见第 0 节），由 CI 对应 job 执行；不得将未执行的产物视为已交付。
+本轮实际执行情况：本机 Windows 构建并烟测 Web、本机先前已构建 Windows/Android；Linux/macOS/iOS 由 CI `nsh-package` 对应 job 实际构建（run `53155718225`）；本机无 Android 设备/模拟器，Android 运行时验收仍需设备就绪后执行 `scripts/verify-android-emulator.ps1`。签名/公证在缺少 Apple/Windows secrets 时仍按第 0 节明确 skip，不得把 unsigned/adhoc/debug-key 产物当作正式商店签名包。
