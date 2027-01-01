@@ -60,6 +60,8 @@ import { ShareCardPage } from "./src/pages/ShareCard";
 import { AiSettingsPage } from "./src/pages/AiSettings";
 import { bootstrapAiState } from "./src/ai/state";
 import { AndroidShell, androidToastOffset } from "./src/android/AndroidShell";
+import { ensureLibraryBoot } from "./src/android/library/state";
+import { bootstrapAndroidTranscript } from "./src/android/transcript/transcriptState";
 
 const TABS: Array<{ id: TabId; label: string; icon: IconName }> = [
   { id: "home", label: "首页", icon: "home" },
@@ -439,6 +441,10 @@ function App() {
   void bootstrap();
   void bootstrapAiState();
   void bootstrapWebShell();
+  // Boot the Android-first local library/transcript stores once for every shell (mobile, desktop, web).
+  // Both calls are idempotent and load asynchronously; any later page-level calls keep the same promises.
+  void ensureLibraryBoot().catch(() => {});
+  void bootstrapAndroidTranscript().catch(() => {});
   useAppLinkBridge();
   useAndroidHostBridge();
 

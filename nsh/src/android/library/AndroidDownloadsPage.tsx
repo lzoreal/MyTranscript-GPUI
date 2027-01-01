@@ -29,6 +29,7 @@ import {
 } from "./state";
 
 const confirmClearDownloads = signal(false);
+const confirmDeleteDownload = signal<string | null>(null);
 
 function CurrentEpisodeDownload() {
   return () => {
@@ -108,6 +109,7 @@ function DownloadRow(props: { rec: DownloadRecord }) {
     const p = r.palette;
     const rec = props.rec;
     const ref = findEpisodeRef(rec.subId, rec.guid);
+    const confirming = confirmDeleteDownload() === rec.key;
     const pct = rec.total > 0 ? rec.received / rec.total : 0;
     const meta =
       rec.status === "downloading"
@@ -150,8 +152,33 @@ function DownloadRow(props: { rec: DownloadRecord }) {
           ) : rec.status === "error" ? (
             <ActionPill label="重试" small primary testID={`download-retry-${rec.key}`} onPress={() => retryDownload(rec.key)} />
           ) : null}
-          <IconAction icon="close" label={`删除下载 ${rec.title}`} testID={`download-delete-${rec.key}`} onPress={() => deleteDownload(rec.key)} />
+          {confirming ? null : (
+            <IconAction
+              icon="close"
+              label={`删除下载 ${rec.title}`}
+              testID={`download-delete-${rec.key}`}
+              onPress={() => {
+                confirmClearDownloads.set(false);
+                confirmDeleteDownload.set(rec.key);
+              }}
+            />
+          )}
         </View>
+        {confirming ? (
+          <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 8 }}>
+            <ActionPill label="取消" small testID={`download-delete-cancel-${rec.key}`} onPress={() => confirmDeleteDownload.set(null)} />
+            <ActionPill
+              label="确认删除"
+              small
+              primary
+              testID={`download-delete-confirm-${rec.key}`}
+              onPress={() => {
+                deleteDownload(rec.key);
+                confirmDeleteDownload.set(null);
+              }}
+            />
+          </View>
+        ) : null}
         {rec.status === "downloading" || rec.status === "paused" ? <ProgressLine value={pct} /> : null}
         {rec.status === "error" && rec.error ? (
           <Txt size={12} tone="danger" testID={`download-error-${rec.key}`}>
@@ -166,6 +193,8 @@ function DownloadRow(props: { rec: DownloadRecord }) {
 export function AndroidDownloadsPage() {
   effect(() => {
     queueMicrotask(() => {
+      confirmClearDownloads.set(false);
+      confirmDeleteDownload.set(null);
       void refreshDownloadNetwork();
     });
   });
@@ -203,11 +232,20 @@ export function AndroidDownloadsPage() {
                   onPress={() => {
                     clearDownloads();
                     confirmClearDownloads.set(false);
+                    confirmDeleteDownload.set(null);
                   }}
                 />
               </View>
             ) : (
-              <ActionPill label="全部删除" small testID="downloads-clear" onPress={() => confirmClearDownloads.set(true)} />
+              <ActionPill
+                label="全部删除"
+                small
+                testID="downloads-clear"
+                onPress={() => {
+                  confirmDeleteDownload.set(null);
+                  confirmClearDownloads.set(true);
+                }}
+              />
             )
           ) : null}
         </View>
