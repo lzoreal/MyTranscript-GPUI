@@ -73,6 +73,14 @@ import {
   type HomeModuleKey,
 } from "./modules";
 import { HomeModulesEntryButton, HomeModulesSheet } from "./HomeModulesSheet";
+import {
+  AchievementsModule,
+  CategoriesModule,
+  HeatmapModule,
+  MilestoneModule,
+  RandomPickModule,
+  YearMonthsModule,
+} from "./dataModules";
 
 type HomeFilter = "all" | "episodes" | "radio" | "favorites";
 const homeFilter = signal<HomeFilter>("all");
@@ -1349,6 +1357,18 @@ function renderHomeModule(key: HomeModuleKey, styleKey: string) {
       return <MusicEntry />;
     case "Radio":
       return <RecentRadio />;
+    case "Heatmap":
+      return <HeatmapModule />;
+    case "Milestone":
+      return <MilestoneModule />;
+    case "Categories":
+      return <CategoriesModule />;
+    case "Achievements":
+      return <AchievementsModule />;
+    case "YearMonths":
+      return <YearMonthsModule />;
+    case "RandomPick":
+      return <RandomPickModule />;
   }
 }
 

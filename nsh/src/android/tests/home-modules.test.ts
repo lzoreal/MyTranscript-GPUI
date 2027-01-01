@@ -38,7 +38,7 @@ import {
 test("home module registry defines unique keys, variants and default visibility", () => {
   const keys = HOME_MODULES.map((m) => m.key);
   expect(new Set(keys).size).toBe(keys.length);
-  expect(keys.length).toBe(14);
+  expect(keys.length).toBe(20);
   expect(DEFAULT_ORDER.join(",")).toBe(keys.join(","));
   expect(FIXED_MODULES.join(",")).toBe("Hero");
   expect(DEFAULT_HIDDEN.has("Calendar")).toBe(true);
@@ -202,9 +202,13 @@ test("layout persistence round-trips, migrates old data and falls back on corrup
   expect(migrated.hidden.includes("Calendar")).toBe(true);
   expect(migrated.hidden.includes("Vocab")).toBe(true);
 
-  // Version 1 explicitly unhiding a default-hidden module stays unhidden.
+  // Version 1 explicitly unhiding a default-hidden module stays unhidden; only the six
+  // modules introduced in layout v2 are merged hidden on upgrade.
   const v1 = decodeLayout(JSON.stringify({ v: 1, order: "Hero,Resume", hidden: [], styles: "" }));
-  expect(v1.hidden.length).toBe(0);
+  expect(v1.hidden.includes("Calendar")).toBe(false);
+  expect(v1.hidden.includes("Vocab")).toBe(false);
+  expect(v1.hidden.length).toBe(6);
+  expect(v1.hidden).toEqual(["Heatmap", "Milestone", "Categories", "Achievements", "YearMonths", "RandomPick"]);
 
   const merged = migrateHidden(new Set(["Resume"]), 0);
   expect(merged.has("Resume")).toBe(true);
