@@ -247,8 +247,8 @@ test("unknown host network and bridge failure keep the conservative cancel and s
 
 test("downloads page shows current network and Wi-Fi-only hint from real state", async () => {
   const app = await open("../../../App.tsx", { platform: "android" });
-  await app.waitFor("id:android-dock-me");
-  await app.press("id:android-dock-me");
+  await app.waitFor("id:android-topbar-me");
+  await app.press("id:android-topbar-me");
   await app.waitFor("id:android-me-stats");
   await app.press("id:android-me-downloads");
   await app.waitFor("id:android-downloads-page");

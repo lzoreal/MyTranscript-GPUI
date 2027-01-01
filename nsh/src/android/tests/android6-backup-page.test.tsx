@@ -260,7 +260,7 @@ const IMPORT_SEED: Record<string, string> = {
 };
 
 async function openSettings(app: any): Promise<void> {
-  await app.press("id:android-dock-me");
+  await app.press("id:android-topbar-me");
   await app.waitFor("id:android-me-stats");
   await app.press("id:android-me-settings");
   await app.waitFor("id:android-settings-backup-section");
@@ -290,7 +290,7 @@ test("backup export: real counts, host save result, secrets skipped, cancel and 
       },
     },
   });
-  await app.waitFor("id:android-dock-me");
+  await app.waitFor("id:android-topbar-me");
   await openSettings(app);
   await app.waitUntil(() => app.texts("id:android-settings-backup-subscriptions")[0] === "1 个");
   expect(app.texts("id:android-settings-backup-favorites")[0]).toBe("1 / 1");
@@ -363,7 +363,7 @@ test("backup import: restores snapshot, merges without clearing local data, pres
       },
     },
   });
-  await source.waitFor("id:android-dock-me");
+  await source.waitFor("id:android-topbar-me");
   await openSettings(source);
   await source.press("id:android-settings-backup-export");
   await source.waitFor("id:android-settings-backup-notice");
@@ -383,7 +383,7 @@ test("backup import: restores snapshot, merges without clearing local data, pres
       },
     },
   });
-  await app.waitFor("id:android-dock-me");
+  await app.waitFor("id:android-topbar-me");
   await openSettings(app);
   await app.waitUntil(() => app.texts("id:android-settings-backup-subscriptions")[0] === "1 个");
   expect(app.texts("id:android-settings-backup-favorites")[0]).toBe("1 / 1");
