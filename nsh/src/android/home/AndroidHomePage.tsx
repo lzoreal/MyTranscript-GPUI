@@ -25,7 +25,7 @@ import {
 import { listeningLog } from "../../study/listening_store";
 import { studyStore } from "../../ai/state";
 import { STATUS_LEARNING } from "../../study/srs";
-import { ensureLibraryBoot, inboxItems, progressFor } from "../library/state";
+import { ensureLibraryBoot, episodeFavorites, findEpisodeRef, inboxItems, progressFor } from "../library/state";
 import type { IconName } from "../../ui";
 import { Chip, Cover, Icon, StationRow, Txt, pressMotion } from "../../ui";
 import {
@@ -1280,23 +1280,55 @@ function FilterResult() {
     }
     if (filter === "favorites") {
       const favs = favorites().map(stationById).filter((s): s is RadioStation => Boolean(s));
+      const savedRefs = episodeFavorites()
+        .map((f) => findEpisodeRef(f.subId, f.guid))
+        .filter((ref): ref is NonNullable<typeof ref> => Boolean(ref))
+        .map((ref) => ({ sub: ref.sub, item: ref.item }));
+      const total = favs.length + savedRefs.length;
       return (
         <View style={{ gap: 4 }}>
-          <SectionHeader title={`收藏 ${favs.length}`} />
-          {favs.length === 0 ? (
+          <SectionHeader title={`收藏 ${total}`} />
+          {total === 0 ? (
             <EmptyState
-              title="还没有收藏电台"
-              actionLabel="去电台"
-              onAction={() => navigateTab("radio")}
+              title="还没有收藏"
+              actionLabel="查看收藏"
+              onAction={() => openScreen("android-favorites")}
               testID="android-home-favorites-empty"
             />
           ) : (
-            favs.map((station) => (
-              <StationRow
-                station={station}
-                onPlay={(st) => playStation(st, favs, { openPlayer: true })}
-              />
-            ))
+            <>
+              {savedRefs.length > 0 ? (
+                <>
+                  <Txt size={12} weight={600} tone="dim" style={{ paddingTop: 2 }}>
+                    {`单集 ${savedRefs.length}`}
+                  </Txt>
+                  {savedRefs.map((ref) => (
+                    <EpisodeRow
+                      episode={ref}
+                      showSubtitle
+                      testID={`android-home-favorite-${ref.sub.id}-${encodeURIComponent(ref.item.guid)}`}
+                      onPress={() => playPodcastEpisode(ref.sub, ref.item, { openPlayer: true })}
+                    />
+                  ))}
+                </>
+              ) : null}
+              {favs.length > 0 ? (
+                <>
+                  {savedRefs.length > 0 ? (
+                    <Txt size={12} weight={600} tone="dim" style={{ paddingTop: 6 }}>
+                      {`电台 ${favs.length}`}
+                    </Txt>
+                  ) : null}
+                  {favs.map((station) => (
+                    <StationRow
+                      station={station}
+                      testID={`android-home-favorite-station-${station.id}`}
+                      onPlay={(st) => playStation(st, favs, { openPlayer: true })}
+                    />
+                  ))}
+                </>
+              ) : null}
+            </>
           )}
         </View>
       );
@@ -1379,7 +1411,13 @@ function HomeBody() {
     const filter = homeFilter();
     const episodeCount = subs.reduce((sum, sub) => sum + sub.items.length, 0);
     const hasPodcasts = subs.length > 0 && episodeCount > 0;
-    const hasAnything = subs.length > 0 || catalog.length > 0 || Boolean(track()) || history().length > 0 || favorites().length > 0;
+    const hasAnything =
+      subs.length > 0 ||
+      catalog.length > 0 ||
+      Boolean(track()) ||
+      history().length > 0 ||
+      favorites().length > 0 ||
+      episodeFavorites().length > 0;
     const layout = homeLayoutState();
     const hidden = parseHidden(layout.hidden);
     const blocked = new Set<HomeModuleKey>();
@@ -1389,7 +1427,7 @@ function HomeBody() {
       { id: "all", label: "全部" },
       { id: "episodes", label: `单集 ${episodeCount}` },
       { id: "radio", label: "电台" },
-      { id: "favorites", label: `收藏 ${favorites().length}` },
+      { id: "favorites", label: `收藏 ${favorites().length + episodeFavorites().length}` },
     ];
 
     return (

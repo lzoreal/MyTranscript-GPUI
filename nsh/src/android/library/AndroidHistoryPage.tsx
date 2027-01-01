@@ -1,6 +1,6 @@
 // Android-first listening history: episode resume timeline + radio station history.
 
-import { View, signal } from "nsh";
+import { View, effect, signal } from "nsh";
 import { goBack, history as radioStationHistory, playStation, resolvedTheme, showToast, stationById, stations } from "../../store";
 import { Chip, Txt } from "../../ui";
 import { ActionPill, AndroidPage, EmptyState, EpisodeCover, IconAction, ProgressLine, SectionTitle } from "./ui";
@@ -19,6 +19,13 @@ import {
 
 const historyTab = signal<"episodes" | "radio">("episodes");
 const confirmClear = signal(false);
+const confirmClearRadio = signal(false);
+
+function selectHistoryTab(tab: "episodes" | "radio"): void {
+  historyTab.set(tab);
+  confirmClear.set(false);
+  confirmClearRadio.set(false);
+}
 
 function EpisodeHistory() {
   return () => {
@@ -131,6 +138,7 @@ function RadioHistory() {
     const p = r.palette;
     const ids = radioStationHistory();
     const list = ids.map((id) => stationById(id)).filter(Boolean) as ReturnType<typeof stations>;
+    const confirmingRadio = confirmClearRadio();
     if (list.length === 0) {
       return <EmptyState testID="history-radio-empty" title="还没有电台收听历史" />;
     }
@@ -138,7 +146,25 @@ function RadioHistory() {
       <View style={{ gap: 2 }}>
         <SectionTitle
           title={`${list.length} 个电台`}
-          trailing={<ActionPill label="清空" small testID="history-radio-clear" onPress={() => clearRadioHistory()} />}
+          trailing={
+            confirmingRadio ? (
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <ActionPill label="取消" small testID="history-radio-clear-cancel" onPress={() => confirmClearRadio.set(false)} />
+                <ActionPill
+                  label="确认清空"
+                  small
+                  primary
+                  testID="history-radio-clear-confirm"
+                  onPress={() => {
+                    clearRadioHistory();
+                    confirmClearRadio.set(false);
+                  }}
+                />
+              </View>
+            ) : (
+              <ActionPill label="清空" small testID="history-radio-clear" onPress={() => confirmClearRadio.set(true)} />
+            )
+          }
         />
         {list.map((s) => (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 }}>
@@ -167,13 +193,20 @@ function RadioHistory() {
 }
 
 export function AndroidHistoryPage() {
+  effect(() => {
+    queueMicrotask(() => {
+      historyTab.set("episodes");
+      confirmClear.set(false);
+      confirmClearRadio.set(false);
+    });
+  });
   return () => {
     const tab = historyTab();
     return (
       <AndroidPage title="收听历史" testID="android-history-page">
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <Chip label="单集" selected={tab === "episodes"} testID="history-tab-episodes" onPress={() => historyTab.set("episodes")} />
-          <Chip label="电台" selected={tab === "radio"} testID="history-tab-radio" onPress={() => historyTab.set("radio")} />
+          <Chip label="单集" selected={tab === "episodes"} testID="history-tab-episodes" onPress={() => selectHistoryTab("episodes")} />
+          <Chip label="电台" selected={tab === "radio"} testID="history-tab-radio" onPress={() => selectHistoryTab("radio")} />
         </View>
         {tab === "episodes" ? <EpisodeHistory /> : <RadioHistory />}
       </AndroidPage>

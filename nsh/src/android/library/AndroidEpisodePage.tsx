@@ -13,6 +13,7 @@ import {
 import { Txt } from "../../ui";
 import { ActionPill, AndroidPage, EmptyState, EpisodeCover, ProgressLine, SectionTitle } from "./ui";
 import { EpisodePanels } from "./EpisodePanels";
+import { bootstrapAndroidTranscript } from "../transcript/transcriptState";
 import {
   addEpisodeNote,
   downloadFor,
@@ -93,6 +94,7 @@ function EpisodeNoteSection(props: { ref: EpisodeRef }) {
 }
 
 export function AndroidEpisodePage() {
+  void bootstrapAndroidTranscript();
   let lastSelectionKey: string | null = null;
   effect(() => {
     const sel = selectedEpisode();
@@ -186,7 +188,7 @@ export function AndroidEpisodePage() {
               else playEpisodeRef(ref, { openPlayer: false });
             }}
           />
-          {isCurrent && savedPos > 2 && !playing ? (
+          {savedPos > 2 && !playing ? (
             <ActionPill label="从头播放" testID="episode-replay" onPress={() => playEpisodeRef(ref, { openPlayer: false, fromStart: true })} />
           ) : null}
           <ActionPill label={fav ? "已收藏" : "收藏"} active={fav} testID="episode-favorite" onPress={() => toggleEpisodeFavorite(ref)} />

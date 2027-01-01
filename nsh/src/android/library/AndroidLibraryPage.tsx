@@ -1,6 +1,6 @@
 // Android-first Library hub: search, shortcuts, continue listening, subscription list & controls.
 
-import { View, signal } from "nsh";
+import { View, effect, signal } from "nsh";
 import { Input } from "nsh/base";
 import {
   addPodcastFeedByUrl,
@@ -21,6 +21,7 @@ import {
   downloads,
   ensureLibraryBoot,
   episodeFavorites,
+  episodeNotes,
   formatDate,
   formatDuration,
   historyTimeline,
@@ -31,6 +32,7 @@ import {
   openShow,
   playEpisodeRef,
 } from "./state";
+import { bookmarks as trBookmarks, bootstrapAndroidTranscript, localNotes } from "../transcript/transcriptState";
 
 const libQuery = signal("");
 const libFilter = signal<"all" | "updated" | "unread">("all");
@@ -77,7 +79,13 @@ function Shortcuts() {
     const doneCount = downloads().filter((d) => d.status === "done").length;
     const unreadCount = inboxItems().filter((x) => x.unread).length;
     const localCount = localFiles().length;
-    const noteCount = bookmarks().length + excerptStore().items.length;
+    const noteCount =
+      bookmarks().length +
+      trBookmarks().length +
+      excerptStore().items.length +
+      episodeNotes().length +
+      excerptStore().items.filter((ex) => Boolean(ex.note.trim())).length +
+      localNotes().length;
     const items: Array<{ label: string; value: string; onPress: () => void; testID: string }> = [
       { label: "收藏", value: String(favCount), onPress: () => openScreen("android-favorites"), testID: "lib-shortcut-favorites" },
       { label: "历史", value: String(histCount), onPress: () => openScreen("android-history"), testID: "lib-shortcut-history" },
@@ -321,6 +329,16 @@ function CountPillInline(props: { text: string }) {
 
 export function AndroidLibraryPage() {
   void ensureLibraryBoot();
+  void bootstrapAndroidTranscript();
+  effect(() => {
+    queueMicrotask(() => {
+      libQuery.set("");
+      libFilter.set("all");
+      libSort.set("recent");
+      addOpen.set(false);
+      addUrl.set("");
+    });
+  });
   return () => {
     const activeFilter = libFilter();
     const activeSort = libSort();

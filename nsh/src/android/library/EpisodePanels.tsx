@@ -2,18 +2,12 @@
 
 import { View } from "nsh";
 import { openScreen, resolvedTheme, showToast } from "../../store";
-import { captureLineExcerpt, transcriptDoc, transcriptMeta } from "../../ai/state";
+import { captureLineExcerpt, currentEpisodeId, transcriptDoc, transcriptMeta } from "../../ai/state";
 import { analyzeAds, tagName, type AdRange } from "../../ai/adscan";
 import { HeaderTextButton, SectionTitle, ActionPill } from "./ui";
 import { Txt } from "../../ui";
-import {
-  formatDuration,
-  isBookmarked,
-  playEpisodeRef,
-  plainDescription,
-  toggleBookmark,
-  type EpisodeRef,
-} from "./state";
+import { formatDuration, playEpisodeRef, plainDescription, type EpisodeRef } from "./state";
+import { isBookmarked, toggleBookmark } from "../transcript/transcriptState";
 
 let adCacheDoc: any = null;
 let adCacheRanges: AdRange[] = [];
@@ -33,13 +27,14 @@ export function EpisodePanels(props: { ref: EpisodeRef }) {
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
-    const { sub, item, key } = props.ref;
+    const { sub, item } = props.ref;
     const desc = plainDescription(item.description || "");
     const chapters = [...(item.chapters || [])].sort((a, b) => a.startSec - b.startSec);
     const persons = item.persons || [];
     const meta = transcriptMeta();
     const doc = transcriptDoc();
-    const belongs = Boolean(doc.cues.length) && meta.title === item.title;
+    const epId = currentEpisodeId();
+    const belongs = Boolean(doc.cues.length) && meta.title === item.title && (!meta.show || !sub.title || meta.show === sub.title);
 
     return (
       <View style={{ gap: 18 }}>
@@ -96,7 +91,7 @@ export function EpisodePanels(props: { ref: EpisodeRef }) {
           <View style={{ gap: 8 }}>
             <SectionTitle title="文字稿" trailing={<HeaderTextButton label="全文" testID="episode-transcript-open" onPress={() => openScreen("transcript")} />} />
             {doc.cues.slice(0, 4).map((cue, i) => {
-              const marked = isBookmarked(key, cue.t, cue.en);
+              const marked = isBookmarked(epId, cue.t);
               return (
                 <View testID={`episode-cue-${i}`} style={{ gap: 4, paddingVertical: 6 }}>
                   <Txt size={12} tone="dim" font="mono">
@@ -118,15 +113,11 @@ export function EpisodePanels(props: { ref: EpisodeRef }) {
                       testID={`episode-cue-bookmark-${i}`}
                       onPress={() => {
                         const added = toggleBookmark({
-                          episodeId: key,
-                          episodeTitle: item.title,
-                          show: sub.title,
-                          subId: sub.id,
-                          guid: item.guid,
+                          episodeId: epId,
                           startSec: cue.t,
-                          endSec: cue.end,
-                          text: cue.en,
+                          quote: cue.en || cue.zh || "",
                           zh: cue.zh || "",
+                          source: `${meta.show || sub.title} · ${item.title}`,
                         });
                         showToast(added ? "已加书签" : "已移除书签");
                       }}
