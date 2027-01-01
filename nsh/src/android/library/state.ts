@@ -29,6 +29,19 @@ import {
 } from "../../platform/android";
 import { listeningLog } from "../../study/listening_store";
 import { currentEpisodeId } from "../../ai/state";
+import {
+  addUnifiedNote,
+  allBookmarks as allUnifiedBookmarks,
+  allNotes as allUnifiedNotes,
+  ensureNotesBoot,
+  episodeNoteView,
+  libraryBookmarkView,
+  registerNotesChangeListener,
+  removeUnifiedBookmark,
+  removeUnifiedNote,
+  updateUnifiedNoteBody,
+  upsertUnifiedBookmark,
+} from "../transcript/transcriptState";
 
 export const LIBRARY_STATE_KEY = "mt.nsh.android.library.v1";
 export const DOWNLOAD_DIR = "library-downloads";
@@ -628,29 +641,47 @@ export interface BookmarkRecord {
   createdAt: number;
 }
 
-export const bookmarks = signal<BookmarkRecord[]>([]);
+export const bookmarks = libraryBookmarkView;
 
 export function isBookmarked(episodeId: string, startSec: number, text: string): boolean {
-  return bookmarks().some((b) => b.episodeId === episodeId && Math.abs(b.startSec - startSec) < 0.05 && b.text === text);
+  return allUnifiedBookmarks().some(
+    (b) => b.episodeId === episodeId && Math.abs(b.startSec - startSec) < 0.05 && b.quote === text,
+  );
 }
 
 export function toggleBookmark(input: Omit<BookmarkRecord, "id" | "createdAt">): boolean {
-  const existing = bookmarks().find(
-    (b) => b.episodeId === input.episodeId && Math.abs(b.startSec - input.startSec) < 0.05 && b.text === input.text,
+  const existing = allUnifiedBookmarks().find(
+    (b) => b.episodeId === input.episodeId && Math.abs(b.startSec - input.startSec) < 0.05 && b.quote === input.text,
   );
   if (existing) {
-    bookmarks.set(bookmarks().filter((b) => b.id !== existing.id));
+    removeUnifiedBookmark(existing.id);
     persistSoon();
     return false;
   }
-  const id = `bm-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
-  bookmarks.set([{ ...input, id, createdAt: Date.now() }, ...bookmarks()]);
+  const now = Date.now();
+  const id = `bm-${now.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+  upsertUnifiedBookmark({
+    id,
+    episodeId: input.episodeId,
+    subId: input.subId,
+    guid: input.guid,
+    episodeTitle: input.episodeTitle,
+    show: input.show,
+    startSec: input.startSec,
+    endSec: input.endSec,
+    quote: input.text,
+    zh: input.zh,
+    source: "",
+    title: "",
+    createdAt: now,
+    origin: "library",
+  });
   persistSoon();
   return true;
 }
 
 export function removeBookmark(id: string): void {
-  bookmarks.set(bookmarks().filter((b) => b.id !== id));
+  removeUnifiedBookmark(id);
   persistSoon();
 }
 
@@ -665,34 +696,67 @@ export interface EpisodeNote {
   createdAt: number;
 }
 
-export const episodeNotes = signal<EpisodeNote[]>([]);
+export const episodeNotes: import("../transcript/transcriptState").CompatSignal<EpisodeNote[]> = episodeNoteView;
 
 export function addEpisodeNote(input: Omit<EpisodeNote, "id" | "createdAt">): EpisodeNote | null {
   const body = input.body.trim();
   if (!body) return null;
+  const now = Date.now();
+  const id = `note-${now.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
   const note: EpisodeNote = {
-    ...input,
+    id,
+    episodeId: input.episodeId,
+    subId: input.subId,
+    guid: input.guid,
+    episodeTitle: input.episodeTitle,
+    show: input.show,
     body,
-    id: `note-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
-    createdAt: Date.now(),
+    createdAt: now,
   };
-  episodeNotes.set([note, ...episodeNotes()]);
+  addUnifiedNote({
+    id,
+    episodeId: note.episodeId,
+    subId: note.subId,
+    guid: note.guid,
+    episodeTitle: note.episodeTitle,
+    show: note.show,
+    kind: "episode",
+    title: "",
+    body,
+    quote: "",
+    source: "",
+    startSec: 0,
+    createdAt: now,
+    updatedAt: now,
+    origin: "library",
+  });
   persistSoon();
   return note;
 }
 
 export function updateEpisodeNote(id: string, body: string): void {
-  episodeNotes.set(episodeNotes().map((n) => (n.id === id ? { ...n, body } : n)));
+  updateUnifiedNoteBody(id, body);
   persistSoon();
 }
 
 export function removeEpisodeNote(id: string): void {
-  episodeNotes.set(episodeNotes().filter((n) => n.id !== id));
+  removeUnifiedNote(id);
   persistSoon();
 }
 
 export function notesForEpisode(episodeId: string): EpisodeNote[] {
-  return episodeNotes().filter((n) => n.episodeId === episodeId);
+  return allUnifiedNotes()
+    .filter((n) => n.episodeId === episodeId)
+    .map((n) => ({
+      id: n.id,
+      episodeId: n.episodeId,
+      subId: n.subId,
+      guid: n.guid,
+      episodeTitle: n.episodeTitle,
+      show: n.show,
+      body: n.body,
+      createdAt: n.createdAt,
+    }));
 }
 
 // ---------- Downloads ----------
@@ -1335,6 +1399,7 @@ interface LibraryPayload {
 }
 
 let booted = false;
+let libraryLoaded = false;
 let bootPromise: Promise<void> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -1367,6 +1432,11 @@ export function persistSoon(delay = 250): void {
     void persistNow();
   }, delay);
 }
+
+// Canonical notes/bookmarks mutation (including transcript-side writes) refreshes the library payload mirror once booted.
+registerNotesChangeListener(() => {
+  if (libraryLoaded) persistSoon();
+});
 
 function sanitizePayload(raw: any): LibraryPayload {
   if (!raw || typeof raw !== "object") return {};
@@ -1429,8 +1499,6 @@ async function loadLibraryState(): Promise<void> {
     if (raw) {
       const p = sanitizePayload(JSON.parse(raw));
       if (p.favorites) episodeFavorites.set(p.favorites);
-      if (p.bookmarks) bookmarks.set(p.bookmarks);
-      if (p.notes) episodeNotes.set(p.notes);
       if (p.dismissed) dismissedHistory.set(p.dismissed);
       if (p.inbox) inboxState.set(p.inbox);
       if (p.downloadPrefs) downloadPrefs.set(p.downloadPrefs);
@@ -1451,6 +1519,11 @@ async function loadLibraryState(): Promise<void> {
   } catch {
     /* corrupt storage keeps empty state */
   }
+  // Legacy library bookmarks/notes are imported into the unified notes vault by ensureNotesBoot().
+  try {
+    await ensureNotesBoot();
+  } catch {}
+  libraryLoaded = true;
   historyVersion.update((v) => v + 1);
 }
 
