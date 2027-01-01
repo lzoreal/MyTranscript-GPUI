@@ -67,7 +67,7 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Robolectric 4.18.1 的 SDK 36（android-all-instrumented 16）要求运行 Java 21；JDK 17 会在沙箱创建时抛错。
       - uses: actions/setup-java@v4
@@ -156,7 +156,7 @@ jobs:
       WINDOWS_SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGN_CERT_BASE64 }}
       WINDOWS_SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGN_CERT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # 需要完整的 v* tag 历史生成桌面更新说明（CHANGES.md）。
           fetch-depth: 0
