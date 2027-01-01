@@ -1,7 +1,7 @@
 // Android transcript page: real line follower, seek, lookup, search, intensive listening and sheets.
 
 import { Scroll, View, effect, safeArea, signal } from "nsh";
-import { Input } from "nsh/base";
+import { Input, Slider } from "nsh/base";
 import { goBack, openScreen, playback, playDemo, podcastSubscriptions, resolvedTheme, showToast, track } from "../../store";
 import { Icon, IconButton, Txt, pressMotion } from "../../ui";
 import { alpha, luminance } from "../../theme/color";
@@ -30,9 +30,10 @@ import {
   trSheet,
   type TrTab,
 } from "./transcriptState";
-import { importSubtitleFromClipboard, pickAndImportSubtitle, transferError } from "./transcriptTransfer";
+import { importSubtitleFromClipboard, pickAndImportSubtitle, reloadSavedTranscript, transferError, trLoadError, trLoading } from "./transcriptTransfer";
 import { openAsrPanel } from "./TranscriptPanels";
 import { activeCueIndex, pauseOrResume, repeatLoop, seekToTranscriptTime, stopRepeat, tickRepeatLoop, toggleRepeatAt } from "./transcriptPlayback";
+import { effectiveLiveSession, liveStatusView, startLiveSession } from "../player/video/live";
 import { TranscriptRow } from "./TranscriptRow";
 import { WordSheet } from "./WordSheet";
 import { BlindHint, IntensivePanel, RepeatStatusRow, blindActiveFor } from "./IntensivePanel";
@@ -43,6 +44,8 @@ const trFocus = signal(false);
 const tabsOpen = signal(false);
 const searchHitIdx = signal(0);
 const searchQueryVersion = signal(0);
+/** While dragging the time bar: preview time; null when not scrubbing. */
+const trScrub = signal<number | null>(null);
 
 let focusHeldIndex = -1;
 
@@ -66,6 +69,7 @@ export function AndroidTranscriptPage() {
   let lastIntensiveReveal = intensiveRevealTick();
 
   effect(() => {
+    let cancelled = false;
     queueMicrotask(() => {
       closeTrSheet();
       trFocus.set(false);
@@ -73,7 +77,13 @@ export function AndroidTranscriptPage() {
       trSearchQuery.set("");
       trLookup.set(false);
       trTab.set("text");
+      trScrub.set(null);
+      // Empty page: restore the saved transcript pack once, showing loading / error / retry.
+      if (!cancelled && transcriptDoc().cues.length === 0) void reloadSavedTranscript({ silent: true });
     });
+    return () => {
+      cancelled = true;
+    };
   });
 
   effect(() => {
@@ -172,10 +182,15 @@ export function AndroidTranscriptPage() {
         ? playback().duration
         : t.durationSec || doc.audio_secs || doc.cues[doc.cues.length - 1]?.end || 0
       : doc.audio_secs || doc.cues[doc.cues.length - 1]?.end || 0;
-    const pct = duration > 0 ? Math.min(100, Math.max(0, (curSec / duration) * 100)) : 0;
     const playing = playback().status === "playing" || playback().status === "loading";
     const title = meta.title || "字幕与文字稿";
     const subtitle = meta.show ? `${meta.show}${meta.date ? ` · ${meta.date}` : ""}` : "";
+    const liveSess = effectiveLiveSession(t);
+    const liveActive = liveSess.phase !== "off";
+    const liveStatus = liveStatusView(t);
+    const liveToneColor = liveStatus.tone === "danger" ? "#D0574B" : liveStatus.tone === "accent" ? p.accent : p.muted;
+    const shownSec = trScrub() ?? curSec;
+    const sliderMax = Math.max(1, duration);
 
     const back = () => {
       if (track()) openScreen("player");
@@ -231,22 +246,42 @@ export function AndroidTranscriptPage() {
 
     const renderTimeBar = () => (
       <View
+        testID="tr-timebar"
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 10,
-          paddingHorizontal: 20,
-          paddingTop: 8,
-          paddingBottom: Math.max(insets.bottom, 10) + 4,
+          gap: 8,
+          paddingHorizontal: 16,
+          paddingTop: 4,
+          paddingBottom: Math.max(insets.bottom, 10) + 2,
         }}
       >
-        <Txt size={11.5} font="mono" weight={600} color={p.muted}>
-          {clockLabel(curSec)}
+        <Txt size={11.5} font="mono" weight={600} color={p.muted} style={{ width: 42 }} testID="tr-time-current">
+          {clockLabel(shownSec)}
         </Txt>
-        <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: alpha(p.ink, dark ? 0.16 : 0.1), overflow: "hidden" }}>
-          <View style={{ width: `${pct}%`, height: 5, borderRadius: 3, backgroundColor: p.accent }} />
+        <View style={{ flex: 1, height: 30, justifyContent: "center" }}>
+          <Slider
+            testID="tr-timebar-slider"
+            accessibilityLabel="播放进度"
+            value={Math.min(sliderMax, Math.max(0, shownSec))}
+            min={0}
+            max={sliderMax}
+            step={0.5}
+            disabled={duration <= 0 || live}
+            onChange={(e: any) => trScrub.set(Number(e.value))}
+            onChangeEnd={(e: any) => {
+              const v = Number(e.value);
+              trScrub.set(null);
+              if (Number.isFinite(v)) seekToTranscriptTime(v);
+            }}
+            trackClass="h-6 justify-center"
+            trackStyle={{ height: 30, justifyContent: "center" }}
+            indicatorStyle={{ height: 5, borderRadius: 3, backgroundColor: alpha(p.ink, dark ? 0.16 : 0.1) }}
+            rangeStyle={{ height: 5, borderRadius: 3, backgroundColor: p.accent }}
+            thumbStyle={{ width: 14, height: 14, borderRadius: 7, backgroundColor: p.accent }}
+          />
         </View>
-        <Txt size={11.5} font="mono" weight={600} color={p.muted}>
+        <Txt size={11.5} font="mono" weight={600} color={p.muted} style={{ width: 42, textAlign: "right" }}>
           {clockLabel(duration)}
         </Txt>
         <IconButton
@@ -363,39 +398,103 @@ export function AndroidTranscriptPage() {
       </View>
     );
 
-    const renderEmptyText = () => (
-      <View testID="tr-empty" style={{ alignItems: "center", paddingHorizontal: 24, paddingTop: 48, gap: 16 }}>
-        <Txt size={16} weight={600} tone="soft" align="center">
-          还没有文字稿
-        </Txt>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
-          <ActionChip
-            testID="tr-empty-import-file"
-            label="导入字幕文件"
-            tone="accent"
-            onPress={() => void pickAndImportSubtitle()}
-          />
-          <ActionChip
-            testID="tr-empty-import-clipboard"
-            label="从剪贴板导入"
-            onPress={() => void importSubtitleFromClipboard()}
-          />
-          <ActionChip testID="tr-empty-asr" label="离线转写" onPress={openAsrPanel} />
+    const renderEmptyText = () => {
+      if (liveActive) {
+        const label =
+          liveSess.phase === "error"
+            ? "实时识别不可用"
+            : liveStatus.text === "已暂停"
+              ? "已暂停"
+              : "实时识别中…";
+        return (
+          <View testID="tr-empty" style={{ alignItems: "center", paddingHorizontal: 24, paddingTop: 48, gap: 14 }}>
+            <Txt size={16} weight={600} color={liveToneColor} align="center" testID="tr-live-empty">
+              {label}
+            </Txt>
+            {liveSess.phase === "error" && liveSess.error ? (
+              <Txt size={13} weight={500} color={p.muted} align="center" leading={20} style={{ maxWidth: 320 }}>
+                {liveSess.error}
+              </Txt>
+            ) : null}
+            {liveSess.phase === "error" ? (
+              <ActionChip testID="tr-live-retry" label="重试实时识别" tone="accent" onPress={() => void startLiveSession()} />
+            ) : null}
+          </View>
+        );
+      }
+      if (trLoading()) {
+        return (
+          <View testID="tr-loading" style={{ alignItems: "center", paddingHorizontal: 24, paddingTop: 48, gap: 12 }}>
+            <Txt size={15} weight={600} color={p.muted} align="center">
+              正在加载文字稿…
+            </Txt>
+          </View>
+        );
+      }
+      if (trLoadError()) {
+        return (
+          <View testID="tr-load-error" style={{ alignItems: "center", paddingHorizontal: 24, paddingTop: 48, gap: 14 }}>
+            <Txt size={15} weight={600} color="#D0574B" align="center">
+              {`文字稿加载失败：${trLoadError()}`}
+            </Txt>
+            <ActionChip
+              testID="tr-empty-retry"
+              label="重试加载文字稿"
+              tone="accent"
+              onPress={() => void reloadSavedTranscript()}
+            />
+          </View>
+        );
+      }
+      return (
+        <View testID="tr-empty" style={{ alignItems: "center", paddingHorizontal: 24, paddingTop: 48, gap: 16 }}>
+          <Txt size={16} weight={600} tone="soft" align="center">
+            还没有文字稿
+          </Txt>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 }}>
+            <ActionChip
+              testID="tr-empty-import-file"
+              label="导入字幕文件"
+              tone="accent"
+              onPress={() => void pickAndImportSubtitle()}
+            />
+            <ActionChip
+              testID="tr-empty-import-clipboard"
+              label="从剪贴板导入"
+              onPress={() => void importSubtitleFromClipboard()}
+            />
+            <ActionChip testID="tr-empty-asr" label="离线转写" onPress={openAsrPanel} />
+          </View>
+          <InlineError text={transferError()} testID="tr-empty-error" />
         </View>
-        <InlineError text={transferError()} testID="tr-empty-error" />
-      </View>
-    );
+      );
+    };
 
     const renderTextTab = () => (
       <>
-        {trSearchOpen() ? renderSearchBar() : null}
-        {!trSearchOpen() && trLookup() ? (
+        {liveActive ? (
+          <View testID="tr-live-row" style={{ paddingHorizontal: 20, paddingBottom: 8, gap: 3 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: liveToneColor }} />
+              <Txt size={13.5} weight={700} color={liveToneColor} testID="tr-live-status">
+                {liveStatus.text}
+              </Txt>
+            </View>
+            {liveSess.notice ? (
+              <Txt size={11.5} weight={500} color={p.muted} leading={17} testID="tr-live-notice">
+                {liveSess.notice}
+              </Txt>
+            ) : null}
+          </View>
+        ) : null}
+        {!liveActive && trSearchOpen() ? renderSearchBar() : null}
+        {!liveActive && !trSearchOpen() && trLookup() ? (
           <View style={{ paddingHorizontal: 20, paddingBottom: 8, flexDirection: "row" }}>
             <ActionChip testID="tr-exit-lookup" label="退出查词" selected onPress={() => trLookup.set(false)} height={32} />
           </View>
         ) : null}
-        {intensiveOpen() ? <IntensivePanel /> : null}
-        {blind ? <BlindHint /> : null}
+        {!liveActive && intensiveOpen() ? <IntensivePanel /> : null}
+        {!liveActive && blind ? <BlindHint /> : null}
         <RepeatStatusRow />
         <Scroll testID="tr-lines-scroll" style={{ flex: 1 }} contentStyle={{ paddingTop: 4, paddingBottom: 22 }}>
           {doc.cues.length === 0 ? (
@@ -415,7 +514,7 @@ export function AndroidTranscriptPage() {
                     searchQuery={query}
                     meta={{ episodeId: epId, episodeTitle: meta.title, show: meta.show }}
                     speakerLabel={speakerLabel}
-                    lookupEnabled={trLookup()}
+                    lookupEnabled={!liveActive && trLookup()}
                     metrics={metrics}
                     onPress={() => seekToTranscriptTime(cue.t)}
                     onLongPress={() => openLineSheet(i)}
@@ -722,7 +821,11 @@ export function AndroidTranscriptPage() {
               <Txt size={16} weight={800} color={p.ink} tracking={-0.1} numberOfLines={1} testID="tr-title">
                 字幕与文字稿
               </Txt>
-              {subtitle || live ? (
+              {liveActive ? (
+                <Txt size={11.5} weight={600} color={liveToneColor} numberOfLines={1} testID="tr-subtitle">
+                  {liveStatus.text}
+                </Txt>
+              ) : subtitle || live ? (
                 <Txt size={11.5} weight={500} color={live ? p.accent : p.muted} numberOfLines={1} testID="tr-subtitle">
                   {live ? "直播 · 实时" : subtitle}
                 </Txt>

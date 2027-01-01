@@ -641,6 +641,28 @@ export async function requestNotificationPermission(): Promise<AndroidPermission
   return normalizePermission(res.status);
 }
 
+// ---------- system dictionary ----------
+
+export type AndroidDictionarySource = "SYSTEM" | "WEB" | "NONE";
+export interface AndroidDictionaryResult {
+  source: AndroidDictionarySource;
+  opened: boolean;
+}
+
+/**
+ * Opens the system dictionary / text-action handler for a word (legacy SystemDictionary
+ * contract). Native resolves DEFINE first, then a dictionary PROCESS_TEXT handler, then falls
+ * back to the Bing web dictionary. Returns `null` when no native host is available.
+ */
+export async function lookupSystemDictionary(word: string): Promise<AndroidDictionaryResult | null> {
+  const w = word.trim();
+  if (!w || !hostAvailable()) return null;
+  const res = await callAndroidHost<{ source?: string; opened?: boolean }>("myt.android.dictionary.lookup", { word: w }, 4000);
+  if (!res) return null;
+  const source: AndroidDictionarySource = res.source === "SYSTEM" || res.source === "WEB" ? res.source : "NONE";
+  return { source, opened: res.opened === true };
+}
+
 // ---------- files & sharing ----------
 
 const MIME_EXTENSIONS: Record<string, string[]> = {

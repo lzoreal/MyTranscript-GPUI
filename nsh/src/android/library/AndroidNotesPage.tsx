@@ -28,7 +28,16 @@ import {
   type UnifiedNote,
 } from "../transcript/transcriptState";
 
-const notesTab = signal<"bookmarks" | "excerpts" | "notes">("bookmarks");
+export type NotesTab = "bookmarks" | "excerpts" | "notes";
+
+const notesTab = signal<NotesTab>("bookmarks");
+let pendingNotesTab: NotesTab | null = null;
+
+/** Opens the Notes page on a specific tab (legacy Me rows: excerpts / bookmarks / notes). */
+export function openNotesTab(tab: NotesTab): void {
+  pendingNotesTab = tab;
+  openScreen("android-notes");
+}
 const notesQuery = signal("");
 const excerptDrafts = signal<Record<string, string>>({});
 const confirmClearExcerpts = signal(false);
@@ -394,7 +403,9 @@ export function AndroidNotesPage() {
   void bootstrapAndroidTranscript();
   effect(() => {
     queueMicrotask(() => {
-      notesTab.set("bookmarks");
+      const initial = pendingNotesTab ?? "bookmarks";
+      pendingNotesTab = null;
+      notesTab.set(initial);
       notesQuery.set("");
       confirmClearExcerpts.set(false);
       excerptDrafts.set({});

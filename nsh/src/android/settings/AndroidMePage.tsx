@@ -24,6 +24,8 @@ import {
   inboxItems,
 } from "../library/state";
 import { allBookmarks, allNotes, bootstrapAndroidTranscript } from "../transcript/transcriptState";
+import { openNotesTab } from "../library/AndroidNotesPage";
+import { bootStudyCardsPref, studyCardsEnabled } from "../study/cards";
 import { discoverModuleEnabled, musicSourceAvailable } from "../shell/dockAvailability";
 import { openDockConfig } from "../shell/dockStore";
 import { computeListeningStats } from "./stats";
@@ -107,6 +109,7 @@ export function AndroidMePage() {
         void ensureLibraryBoot();
         void bootstrapAndroidTranscript();
         void bootstrapAiState();
+        void bootStudyCardsPref();
       });
     });
   });
@@ -127,10 +130,12 @@ export function AndroidMePage() {
     const unreadCount = inbox.filter((it) => it.unread).length;
     const upcoming = queueIndex() >= 0 ? Math.max(0, queue().length - queueIndex() - 1) : queue().length;
     const aiModel = aiSettings().llm.model;
+    const r = resolvedTheme();
+    const p = r.palette;
 
     return (
       <Scroll style={{ flex: 1 }} contentStyle={{ alignItems: "stretch" }}>
-        <View style={{ width: "100%", alignSelf: "center", paddingHorizontal: 18, paddingBottom: 160, gap: 22 }}>
+        <View style={{ width: "100%", alignSelf: "center", paddingHorizontal: 18, paddingBottom: 160, gap: 12 }}>
           <ProfileHeader />
           <ListeningSummary />
 
@@ -152,9 +157,31 @@ export function AndroidMePage() {
             <NavRow icon="heart" label="收藏" value={`${favoriteCount} 个`} testID="android-me-favorites" onPress={() => openScreen("android-favorites")} />
             <NavRow icon="queue" label="历史" value={`${historyCount} 条`} testID="android-me-history" onPress={() => openScreen("android-history")} />
             <NavRow icon="download" label="下载" value={`${downloadCount} 个`} testID="android-me-downloads" onPress={() => openScreen("android-downloads")} />
-            <NavRow icon="library" label="笔记" value={`书签 ${bookmarkCount} · 笔记 ${noteCount} · 摘录 ${excerptCount}`} testID="android-me-notes" onPress={() => openScreen("android-notes")} />
+            <NavRow icon="library" label="笔记" value={`书签 ${bookmarkCount} · 笔记 ${noteCount} · 摘录 ${excerptCount}`} testID="android-me-notes" onPress={() => openNotesTab("bookmarks")} />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 46, paddingBottom: 2 }}>
+              {[
+                { id: "excerpts" as const, label: `摘录 ${excerptCount}`, testID: "android-me-excerpts" },
+                { id: "bookmarks" as const, label: `书签 ${bookmarkCount}`, testID: "android-me-bookmarks" },
+                { id: "notes" as const, label: `笔记 ${noteCount}`, testID: "android-me-notes-tab" },
+              ].map((entry) => (
+                <View
+                  role="button"
+                  accessibilityLabel={`打开${entry.label}`}
+                  testID={entry.testID}
+                  onPress={() => openNotesTab(entry.id)}
+                  style={{ height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center", ...pressMotion(r) } as any}
+                >
+                  <Txt size={12.5} weight={600} color={p.muted} numberOfLines={1}>
+                    {entry.label}
+                  </Txt>
+                </View>
+              ))}
+            </View>
             <NavRow icon="disc" label="本地文件" testID="android-me-localfiles" onPress={() => openScreen("android-localfiles")} />
             <NavRow icon="theme" label="学习与摘录" value={`${study.vocab.length} 词 · ${excerpts.items.length} 摘录`} testID="android-me-study" onPress={() => openScreen("study")} />
+            {studyCardsEnabled() ? (
+              <NavRow icon="library" label="学习卡片" testID="android-me-cards" onPress={() => openScreen("android-cards")} />
+            ) : null}
             <NavRow icon="settings" label="转写与字幕" testID="android-me-transcript" onPress={() => openScreen("transcript")} />
             <NavRow icon="info" label="年度回顾" testID="android-me-year-end" onPress={() => openScreen("year-end")} />
             <NavRow icon="download" label="收件箱" value={unreadCount > 0 ? `${unreadCount} 未读` : `${inbox.length} 条`} testID="android-me-inbox" onPress={() => openScreen("android-inbox")} />
@@ -174,6 +201,7 @@ export function AndroidMePage() {
             <NavRow icon="plugin" label="插件管理" value={`${enabledCount} / ${list.length} 启用`} testID="android-me-plugins" onPress={() => openScreen("android-plugin-management")} />
             <NavRow icon="disc" label="音源" value={audioSourceCount > 0 ? `${audioSourceCount} 个来源` : "由插件提供"} testID="android-me-audio-sources" onPress={() => openScreen("android-audio-sources")} />
             <NavRow icon="home" label="底栏自定义" testID="android-me-dock-config" onPress={openDockConfig} />
+            <NavRow icon="queue" label="全部功能" testID="android-me-features" onPress={() => openScreen("android-features")} />
           </View>
         </View>
       </Scroll>

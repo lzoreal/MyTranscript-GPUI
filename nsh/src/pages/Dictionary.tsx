@@ -6,7 +6,7 @@ import { Txt, pressMotion } from "../ui";
 import { cleanWord } from "../study/srs";
 import { addVocab } from "../study/store";
 import { createHttpChatClient } from "../ai/llm";
-import { meaningOf, smartLookup, splitWordTokens, type Entry } from "../transcript/word";
+import { fallbackMeaning, meaningOf, smartLookup, splitWordTokens, type Entry } from "../transcript/word";
 import { commitStudy, currentEpisodeId, settings, studyStore, transcriptMeta } from "../ai/state";
 
 const lookupWord = signal<string | null>(null);
@@ -15,6 +15,7 @@ const lookupEntry = signal<Entry | null>(null);
 const lookupError = signal<string | null>(null);
 const lookupBusy = signal(false);
 let lookupSeq = 0;
+let lookupAbort: AbortController | null = null;
 
 function chatClientOrNull() {
   const s = settings().llm;
@@ -31,28 +32,34 @@ export function openWordLookup(rawWord: string, context = ""): void {
     return;
   }
   const token = ++lookupSeq;
+  lookupAbort?.abort();
+  const abort = new AbortController();
+  lookupAbort = abort;
   lookupWord.set(word);
   lookupContext.set(context);
   lookupEntry.set(null);
   lookupError.set(null);
   lookupBusy.set(true);
   const cfg = settings();
-  void smartLookup(word, context, chatClientOrNull(), cfg.studyTarget)
+  void smartLookup(word, context, chatClientOrNull(), cfg.studyTarget, undefined, abort.signal)
     .then((entry) => {
       if (token !== lookupSeq) return;
       lookupEntry.set(entry);
     })
     .catch((e: any) => {
-      if (token !== lookupSeq) return;
+      if (token !== lookupSeq || abort.signal.aborted) return;
       lookupError.set(e?.message ?? String(e));
     })
     .finally(() => {
+      if (lookupAbort === abort) lookupAbort = null;
       if (token === lookupSeq) lookupBusy.set(false);
     });
 }
 
 export function closeWordLookup(): void {
   lookupSeq++;
+  lookupAbort?.abort();
+  lookupAbort = null;
   lookupWord.set(null);
   lookupContext.set("");
   lookupEntry.set(null);
@@ -119,6 +126,10 @@ export function WordLookupPanel() {
             <Txt size={12} weight={600} tone="muted">关闭</Txt>
           </View>
         </View>
+        {(() => {
+          const hint = entry?.hint || fallbackMeaning(word);
+          return hint ? <Txt size={12.5} tone="muted" testID="word-form-hint">{`词形提示：${hint}`}</Txt> : null;
+        })()}
         {lookupBusy() ? <Txt size={13} tone="muted" testID="word-loading">查询中</Txt> : null}
         {err ? <Txt size={13} tone="danger" testID="word-error">{err}</Txt> : null}
         {entry ? (

@@ -1,6 +1,6 @@
 // Word lookup: dictionary parse + AI context lookup with injectable transport (ported from src/word.rs + ai_extra.rs).
 
-import { fetchTransport, type HttpTransport } from "../ai/http";
+import { fetchTransport, requestWithAbort, type HttpTransport } from "../ai/http";
 import { extractJson, type ChatClient } from "../ai/llm";
 import { cleanWord } from "../study/srs";
 
@@ -12,6 +12,19 @@ export interface Entry {
   ai: boolean;
   example: string;
   example_zh: string;
+  /** Form hint shown even before/without a dictionary definition (aligns legacy VocabStore.fallbackMeaning). */
+  hint?: string;
+}
+
+/** Legacy VocabStore.fallbackMeaning: suffix-based form hint, never a fabricated definition. */
+export function fallbackMeaning(word: string): string {
+  const w = word.trim().toLowerCase();
+  if (!w) return "";
+  if (w.endsWith("ing") && w.length > 4) return "疑似 -ing 形式，可结合原句判断词义";
+  if (w.endsWith("ed") && w.length > 3) return "疑似 -ed 过去式/过去分词形式";
+  if (w.endsWith("s") && !w.endsWith("ss") && w.length > 4) return "疑似复数或第三人称单数形式";
+  if (w.endsWith("ly") && w.length > 4) return "疑似 -ly 副词形式";
+  return "";
 }
 
 export function meaningOf(entry: Entry): string {
@@ -49,13 +62,17 @@ export function parseDictionary(word: string, body: string): Entry {
     }
     if (defs.length) senses.push({ pos, defs });
   }
-  return { word, phonetic, senses, ai: false, example: "", example_zh: "" };
+  return { word, phonetic, senses, ai: false, example: "", example_zh: "", hint: fallbackMeaning(word) };
 }
 
-export async function lookupDictionary(word: string, transport: HttpTransport = fetchTransport()): Promise<Entry> {
+export async function lookupDictionary(word: string, transport: HttpTransport = fetchTransport(), signal?: AbortSignal): Promise<Entry> {
   const w = cleanWord(word);
   if (!w) throw new Error("不是英文单词");
-  const res = await transport.request({ method: "GET", url: `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}` });
+  const res = await requestWithAbort(
+    transport,
+    { method: "GET", url: `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}` },
+    signal,
+  );
   if (res.status === 404) throw new Error("查不到这个词（离线词典源不可用）。");
   if (res.status >= 400) throw new Error(`查词请求失败（${res.status}）`);
   return parseDictionary(w, res.body);
@@ -112,8 +129,8 @@ export function parseAiWord(text: string): { phonetic: string; senses: Sense[]; 
   };
 }
 
-export async function aiLookup(word: string, context: string, client: ChatClient, lang: string): Promise<Entry> {
-  const raw = await client.chat(wordSystem(lang), wordUser(word, context));
+export async function aiLookup(word: string, context: string, client: ChatClient, lang: string, signal?: AbortSignal): Promise<Entry> {
+  const raw = await client.chat(wordSystem(lang), wordUser(word, context), signal ? { signal } : undefined);
   const w = parseAiWord(raw);
   if (!w) throw new Error("AI 查词没有返回可用的释义。");
   return {
@@ -123,6 +140,7 @@ export async function aiLookup(word: string, context: string, client: ChatClient
     ai: true,
     example: w.example,
     example_zh: w.example_zh,
+    hint: fallbackMeaning(word),
   };
 }
 
@@ -133,19 +151,21 @@ export async function smartLookup(
   client: ChatClient | null,
   lang: string,
   transport: HttpTransport = fetchTransport(),
+  signal?: AbortSignal,
 ): Promise<Entry> {
   if (client) {
     try {
-      return await aiLookup(word, context, client, lang);
+      return await aiLookup(word, context, client, lang, signal);
     } catch (aiErr: any) {
+      if (signal?.aborted) throw aiErr;
       try {
-        return await lookupDictionary(word, transport);
+        return await lookupDictionary(word, transport, signal);
       } catch (dictErr: any) {
         throw new Error(`AI：${aiErr?.message ?? aiErr}；词典：${dictErr?.message ?? dictErr}`);
       }
     }
   }
-  return lookupDictionary(word, transport);
+  return lookupDictionary(word, transport, signal);
 }
 
 export interface WordToken {

@@ -402,6 +402,12 @@ object HostRuntime {
         reg(view, "myt.android.share.file") { data, reply ->
             reply.resolve(shareFile(appContext ?: throw IllegalStateException("host_not_initialized"), HostJson.toMap(data)))
         }
+        reg(view, "myt.android.dictionary.lookup") { data, reply ->
+            val map = HostJson.toMap(data)
+            val word = HostJson.string(map, "word")
+            val ctx = appContext ?: throw IllegalStateException("host_not_initialized")
+            reply.resolve(HostDictionary.open(ctx, word))
+        }
         reg(view, "myt.android.deeplink.current") { _, reply ->
             reply.resolve(mapOf("url" to (store()?.lastDeepLink() ?: "")))
         }

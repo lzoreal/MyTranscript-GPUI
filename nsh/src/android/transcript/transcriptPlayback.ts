@@ -3,6 +3,7 @@
 import { signal } from "nsh";
 import { pausePlayback, playDemo, playback, resumePlayback, seekTo, showToast, track } from "../../store";
 import type { Doc } from "../../transcript/document";
+import { clockLabel } from "../../transcript/document";
 
 export interface RepeatState {
   startSec: number;
@@ -35,6 +36,14 @@ export function seekToTranscriptTime(sec: number): boolean {
   seekTo(sec);
   const st = playback().status;
   if (st !== "playing" && st !== "loading") resumePlayback();
+  return true;
+}
+
+/** Legacy AppViewModel.askJump: seek to 0.4s before the hit and toast `跳到 <clockLabel>`. */
+export function askJump(at: number): boolean {
+  const start = Math.max(0, at - 0.4);
+  if (!seekToTranscriptTime(start)) return false;
+  showToast(`跳到 ${clockLabel(at)}`);
   return true;
 }
 

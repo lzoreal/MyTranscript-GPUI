@@ -33,6 +33,7 @@ import {
 import { ActionChip } from "../transcript/AndroidUi";
 import { PillButton } from "../settings/parts";
 import type { Doc } from "../../transcript/document";
+import { askJump } from "../transcript/transcriptPlayback";
 import { ANDROID_DANGER, PillInput, errorText, llmModelReady } from "./parts";
 
 const activeTab = signal<"overview" | "mindmap" | "ask" | "library">("overview");
@@ -280,7 +281,13 @@ function AskTab() {
           <View style={{ gap: 10 }} testID="ai-ask-hits">
             <Txt size={12.5} tone="muted">{`命中 ${hits.length} 条`}</Txt>
             {hits.map((h, i) => (
-              <View style={{ gap: 3 }} testID={`ai-ask-hit-${i}`}>
+              <View
+                role="button"
+                accessibilityLabel={`跳到 ${clockLabel(h.start)}`}
+                testID={`ai-ask-hit-${i}`}
+                onPress={() => askJump(h.start)}
+                style={{ gap: 3, paddingVertical: 3 }}
+              >
                 <Txt size={12} font="mono" weight={600} tone="accent">{clockLabel(h.start)}</Txt>
                 <Txt size={14} leading={21} tone="soft">{h.text}</Txt>
                 {h.zh && h.zh !== h.text ? <Txt size={12.5} leading={19} tone="muted">{h.zh}</Txt> : null}

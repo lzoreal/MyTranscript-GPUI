@@ -138,6 +138,8 @@ export type ScreenId =
   | "android-inbox"
   | "android-localfiles"
   | "android-notes"
+  | "android-cards"
+  | "android-features"
   | "android-show"
   | "android-episode"
   | "android-settings"

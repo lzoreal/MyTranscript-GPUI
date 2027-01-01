@@ -72,7 +72,7 @@ nsh/
 ### 3.2 Rust 核心（`ext/myt-core`）
 
 - 真实调用原 `mt-core`，不是 TS 重写占位；当前暴露 Hash/Text/Format/Lyrics、Color/Radio/RadioEdit/Theme/Plugin、`QuickJs` 以及 MediaAudio/MediaVideo/MediaAsr 模块。
-- `QuickJs` 在桌面目标（Windows / macOS / Linux）编入真实 QuickJS 引擎（复用 nsh 自身的 `quickjs-jit` 0.15.5，别名 `rquickjs`），其余目标编译为 stub（`available()` 返回 false 并给出明确不可用错误）。
+- `QuickJs` 在桌面目标（Windows / macOS / Linux）与 Android 目标编入真实 QuickJS 引擎（复用 nsh 自身的 `quickjs-jit` 0.15.5，别名 `rquickjs`；Android 经 `aarch64-linux-android` 等 Rust 目标编译进 `nsh-android-host.aar`/原生库），Web / iOS 目标编译为 stub（`available()` 返回 false 并给出明确不可用错误）。
 - `nsh check` 检查并构建 Rust crate，生成 TS 类型声明；`nsh test src/core-native.test.ts` 验证基础调用，`src/plugins/quickjs-native.test.ts` 验证真实 QuickJS 执行、权限撤销、超时与错误隔离，`src/media/media.test.ts` 验证媒体能力。
 - 媒体模块（`media_*.rs`）会读取本地媒体、在系统临时目录落盘，并调用本机 ffmpeg/Python 的本地子进程，但仍不联网、不碰 UI；纯计算模块保持零 IO。原 Android JNI/GPUI 的下载与在线音源仍未迁入。
 
@@ -99,7 +99,7 @@ nsh/
 - 本地导入：`.zip`（纯 TS raw DEFLATE/ZIP 解析，限额对齐 Rust）、manifest JSON、洛雪 `.js/.mjs` 头元数据包装；**没有也不建设在线插件市场/商店**。
 - 包签名：Ed25519 校验（`signature.json`，路径排序摘要），受信公钥策略；强制签名开启后未签名本地导入被拒绝。
 - 注册表：独立 `myt.nsh.plugins.v1` 持久化，旧 `myt.nsh.state.v1` 插件数组迁移；安装/更新/启停/权限撤销/移除生命周期与运行时错误展示。
-- 运行时：声明式插件由宿主直接执行（首页插槽 + 声明式音源抓取）。桌面端原生 QuickJS 已接入：`nsh/src/plugins/quickjs.ts` 调用 `myt-core` 的 `QuickJs` 模块，加载 `files[entry]` ES Module，注入 `mytranscript` 虚拟模块（`providers.register` / `sources.register` / `authorize`），经 `createPluginHostApi(pluginId)` 挂载宿主转发实现，支持 activate / deactivate / invoke、默认导出生命周期钩子、授权实时同步、超时中断与可读错误回传；`store.ts` 启动时调用 `registerNativeQuickJsRuntime()`，hydrate 后调用 `activateEnabledPlugins()` 恢复已启用的持久化脚本插件。Web / Android / iOS 无引擎目标由 `QuickJs` stub 明确降级为 `available=false`，`registerNativeQuickJsRuntime()` 回到 `QuickJsFallbackRuntime`（页面状态“需 QuickJS 运行时 · quickjs”，启用返回 `RUNTIME_UNAVAILABLE`）。宿主桥已注册实现的 provider/source 仍可按契约调用（`media.home`、`sources.getStream`，仅 HTTPS）。
+- 运行时：声明式插件由宿主直接执行（首页插槽 + 声明式音源抓取）。原生 QuickJS 已接入桌面端（Windows / macOS / Linux）与 Android 端：`nsh/src/plugins/quickjs.ts` 调用 `myt-core` 的 `QuickJs` 模块，加载 `files[entry]` ES Module，注入 `mytranscript` 虚拟模块（`providers.register` / `sources.register` / `authorize`），经 `createPluginHostApi(pluginId)` 挂载宿主转发实现，支持 activate / deactivate / invoke、默认导出生命周期钩子、授权实时同步、超时中断与可读错误回传；`store.ts` 启动时调用 `registerNativeQuickJsRuntime()`，hydrate 后调用 `activateEnabledPlugins()` 恢复已启用的持久化脚本插件。Web / iOS 无引擎目标由 `QuickJs` stub 明确降级为 `available=false`，`registerNativeQuickJsRuntime()` 回到 `QuickJsFallbackRuntime`（页面状态“需 QuickJS 运行时 · quickjs”，启用返回 `RUNTIME_UNAVAILABLE`）。宿主桥已注册实现的 provider/source 仍可按契约调用（`media.home`、`sources.getStream`，仅 HTTPS）。
 - 页面：插件列表、状态/权限标签/签名状态/错误、导入、权限确认面板（`plugin-auth-dialog-*`）、移除确认面板（`plugin-remove-dialog-*`）、空态；测试覆盖迁移与交互、QuickJS zip 插件导入启用及重启恢复运行。
 
 ### 3.6 AI / 转写 / 学习（`src/ai`、`src/transcript`、`src/study` 与 6 个页面）
@@ -233,9 +233,9 @@ $env:RUSTC='D:\rusttc\1.100.1-x86_64-pc-windows-msvc\bin\rustc.exe'   # 本机�
 
 ## 8. 已知限制与后续路线
 
-1. **QuickJS 脚本执行**：桌面端（Windows / macOS / Linux）已由 `myt-core` 原生 QuickJS + `src/plugins/quickjs.ts` 真正执行 QuickJS 清单插件，支持本地导入 zip / 洛雪 `.js`、启用、`media.home` 与 `sources.getStream` 调用、权限撤销与重启恢复；Web / Android / iOS 目标仍为 stub 降级（`available=false`，页面显示“需 QuickJS 运行时 · quickjs”），后续若需在 Android/Web 执行脚本需为对应目标引入 QuickJS 编译产物或宿主侧 JS 引擎桥。真实第三方洛雪脚本的网络请求与宿主桥（`fetch` / 账号登录）仍待按需补齐。
+1. **QuickJS 脚本执行**：桌面端（Windows / macOS / Linux）与 Android 端均已由 `myt-core` 原生 QuickJS + `src/plugins/quickjs.ts` 真正执行 QuickJS 清单插件，支持本地导入 zip / 洛雪 `.js`、启用、`media.home` 与 `sources.getStream` 调用、权限撤销与重启恢复；Web / iOS 目标仍为 stub 降级（`available=false`，页面显示“需 QuickJS 运行时 · quickjs”），后续若需在 Web/iOS 执行脚本需为对应目标引入 QuickJS 编译产物或宿主侧 JS 引擎桥。真实第三方洛雪脚本的网络请求与宿主桥（`fetch` / 账号登录）仍待按需补齐。
 2. **AI/网络外部依赖**：LLM/翻译/词典/问答需要运行时网络与用户 Key，测试只注入假传输；真实网络在 nsh 各平台的可用性需真机验证。
-3. **ASR 与音视频解码**：Windows 端已迁入 `src/media`（见 3.8）：symphonia 音频分析与 16k 采样、容器探测、ffmpeg 抽帧、faster-whisper 后台转写与 SRT 字幕，并已对真实语音 WAV 跑通转写。剩余：Android 宿主尚未实现 ffmpeg/MediaCodec 抽帧与本地 ASR 桥（当前降级为 `ffmpeg_unavailable`/`engine_unavailable`）；Web 未做含 symphonia 的打包/wasm 验证且无子进程；播放器页尚未接 PCM tap 波形与视频预览 UI；base64/文件输入上限 320 MB，ASR 同时仅 1 个作业。
+3. **ASR 与音视频解码**：Windows 端已迁入 `src/media`（见 3.8）：symphonia 音频分析与 16k 采样、容器探测、ffmpeg 抽帧、faster-whisper 后台转写与 SRT 字幕，并已对真实语音 WAV 跑通转写；Android 端由 `nsh/android-host` 的 `HostMedia.kt`（MediaExtractor/MediaMetadataRetriever/MediaCodec，支持 probe/frame/analyze/wav16k）与 `HostAsr.kt`（优先 Vosk 反射模型 `files/vosk/model`，否则 API 33+ 系统/离线 SpeechRecognizer；缺少引擎时如实返回 `engine_unavailable`）提供原生桥，经 `src/media/android.ts` 的 `myt.android.media.*` / `myt.android.asr.*` 命令接入。剩余：Web 未做含 symphonia 的打包/wasm 验证且无子进程；播放器页尚未接 PCM tap 波形与视频预览 UI；base64/文件输入上限 320 MB，ASR 同时仅 1 个作业。
 4. **桌面高级特性**：悬浮字幕窗已用 `nsh/desktop` 的 overlay 窗口真实实现；Ctrl+Alt+M/E/H 已补齐并接到摘录/字幕/窗口逻辑；SMTC 的 title/artist 与 play/pause/stop 经 nsh MediaSession 生效，时间轴/封面/上下首仍缺 nsh API；桌面壁纸 WorkerW 因 nsh 0.12 无窗口句柄/嵌入接口只建立 `src/desktopNative.ts` 契约适配器（无桥明确 no-op，不声称已实现），缺口与后续接入点见 3.1.1。自动更新已接入 nsh updater 并在「关于 → 软件更新」、帮助与托盘提供入口，但 `.github/workflows/release.yml` 尚未产出 Windows 归档与 `latest.json`/签名，正式启用前需按 `docs/auto-update.md` 补齐，否则已安装端检查更新会如实报「检查失败」。
 5. **分享卡片与回顾**：分享卡片已支持 1080 SVG/文本导出与 PNG 入口（PNG 仍依赖平台画布/导出边界提示）；年度回顾已接入真实收听历史聚合，无真实记录时才显示明确标注的示例。
 6. **AI 学习能力**：跨集问答资料库、智能规则、说话人重命名、知识库导出与字幕导入已接入 UI 与持久化；外部 LLM/翻译/词典/问答仍需运行时网络与用户 Key，真实网络与各平台权限需真机验证。

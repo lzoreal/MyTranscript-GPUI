@@ -52,6 +52,7 @@ import {
 } from "./transcriptState";
 import { activeCueIndex, repeatLoop, seekToTranscriptTime, stopRepeat, toggleRepeatAt } from "./transcriptPlayback";
 import { AskPanel, AdPanel, AsrPanel, openAdPanel, openAskPanel, openAsrPanel } from "./TranscriptPanels";
+import { effectiveLiveSession } from "../player/video/live";
 import {
   copyTranscriptText,
   exportExt,
@@ -109,6 +110,7 @@ export function MoreSheet() {
     const exCount = excerptStore().items.filter((x) => x.episodeId === epId).length;
     const busyExport = transferBusy();
     const zhCount = doc.cues.filter((c) => (c.zh ?? "").trim()).length;
+    const liveActive = effectiveLiveSession(track()).phase !== "off";
     return (
       <SheetFrame title="更多" closeLabel="关闭更多" onClose={closeTrSheet}>
         <SheetScroll testID="more-sheet-scroll">
@@ -135,16 +137,18 @@ export function MoreSheet() {
             selected={pref.wordMode}
             onPress={() => updateReaderPrefs({ wordMode: !pref.wordMode })}
           />
-          <SheetRow
-            testID="more-search"
-            label="本集内查找"
-            onPress={() => {
-              trSearchQuery.set("");
-              trSearchOpen.set(true);
-              trLookup.set(false);
-              closeTrSheet();
-            }}
-          />
+          {!liveActive ? (
+            <SheetRow
+              testID="more-search"
+              label="本集内查找"
+              onPress={() => {
+                trSearchQuery.set("");
+                trSearchOpen.set(true);
+                trLookup.set(false);
+                closeTrSheet();
+              }}
+            />
+          ) : null}
           <SheetRow
             testID="more-reader-style"
             label="阅读设置"
@@ -195,31 +199,35 @@ export function MoreSheet() {
           <SheetRow testID="more-reload" label="重新加载文字稿" onPress={() => void reloadSavedTranscript()} />
           <InlineError text={transferError()} testID="more-transfer-error" />
           <SheetLabel text="学习工具" />
-          <SheetRow
-            testID="more-intensive"
-            label={intensiveOpen() ? "收起精听模式" : "精听模式"}
-            value={intensiveOpen() ? "进行中" : ""}
-            selected={intensiveOpen()}
-            onPress={() => {
-              if (!intensiveOpen() && !hasLines) {
-                showToast(INTENSIVE_EMPTY_TOAST);
-                return;
-              }
-              intensiveOpen.set(!intensiveOpen());
-              closeTrSheet();
-            }}
-          />
-          <SheetRow
-            testID="more-lookup"
-            label={trLookup() ? "退出查词" : "查词模式"}
-            value={trLookup() ? "已开启" : ""}
-            selected={trLookup()}
-            onPress={() => {
-              trLookup.set(!trLookup());
-              if (trLookup()) trSearchOpen.set(false);
-              closeTrSheet();
-            }}
-          />
+          {!liveActive ? (
+            <SheetRow
+              testID="more-intensive"
+              label={intensiveOpen() ? "收起精听模式" : "精听模式"}
+              value={intensiveOpen() ? "进行中" : ""}
+              selected={intensiveOpen()}
+              onPress={() => {
+                if (!intensiveOpen() && !hasLines) {
+                  showToast(INTENSIVE_EMPTY_TOAST);
+                  return;
+                }
+                intensiveOpen.set(!intensiveOpen());
+                closeTrSheet();
+              }}
+            />
+          ) : null}
+          {!liveActive ? (
+            <SheetRow
+              testID="more-lookup"
+              label={trLookup() ? "退出查词" : "查词模式"}
+              value={trLookup() ? "已开启" : ""}
+              selected={trLookup()}
+              onPress={() => {
+                trLookup.set(!trLookup());
+                if (trLookup()) trSearchOpen.set(false);
+                closeTrSheet();
+              }}
+            />
+          ) : null}
           <SheetRow
             testID="more-repeat"
             label={repeat ? "停止复读" : "复读当前句"}

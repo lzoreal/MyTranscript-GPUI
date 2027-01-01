@@ -30,11 +30,13 @@ import { AndroidAudioSourcesPage } from "../settings/AndroidAudioSourcesPage";
 import { AndroidMePage } from "../settings/AndroidMePage";
 import { AndroidPluginManagementPage } from "../settings/AndroidPluginManagementPage";
 import { AndroidSettingsPage } from "../settings/AndroidSettingsPage";
+import { AndroidFeaturesPage } from "../settings/AndroidFeaturesPage";
 import { AndroidSharePage } from "../settings/AndroidSharePage";
 import { AndroidStatsPage } from "../settings/AndroidStatsPage";
 import { AndroidThemeEditorPage } from "../settings/AndroidThemeEditorPage";
 import { AndroidYearEndPage } from "../settings/AndroidYearEndPage";
 import { AndroidStudyPage } from "../transcript/AndroidStudyPage";
+import { AndroidStudyCardsPage } from "../study/AndroidStudyCardsPage";
 import { AndroidTranscriptPage } from "../transcript/AndroidTranscriptPage";
 
 export function renderAndroidRoute(route: RouteKey) {
@@ -70,6 +72,8 @@ export function renderAndroidRoute(route: RouteKey) {
       return <AndroidTranscriptPage />;
     case "study":
       return <AndroidStudyPage />;
+    case "android-cards":
+      return <AndroidStudyCardsPage />;
 
     // Home stream routes
     case "music":
@@ -104,6 +108,8 @@ export function renderAndroidRoute(route: RouteKey) {
     // Settings stream routes
     case "android-settings":
       return <AndroidSettingsPage />;
+    case "android-features":
+      return <AndroidFeaturesPage />;
     case "plugins":
     case "android-plugin-management":
       return <AndroidPluginManagementPage />;

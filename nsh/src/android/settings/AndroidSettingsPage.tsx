@@ -37,6 +37,7 @@ import { SystemSection } from "./systemSection";
 import { invalidateSystemStatus, refreshSystemStatus } from "./systemState";
 import { ensureLibraryBoot } from "../library/state";
 import { bootstrapAndroidTranscript } from "../transcript/transcriptState";
+import { bootStudyCardsPref, setStudyCardsEnabled, studyCardsEnabled } from "../study/cards";
 import { backupOverview } from "./backupRuntime";
 import { backupBusy, backupNotice, clearBackupNotice, runBackupExport, runBackupImport } from "./backupActions";
 import { clearWebDavNotice, loadWebDavConfig } from "./webdavActions";
@@ -234,6 +235,37 @@ function AiSection() {
   };
 }
 
+function StudySection() {
+  return () => {
+    const enabled = studyCardsEnabled();
+    return (
+      <View style={{ gap: 2 }}>
+        <SectionTitle label="学习" />
+        <ToggleRow
+          label="学习卡片"
+          hint="从当前单集文字稿里均匀挑 4 句做卡片"
+          checked={enabled}
+          testID="android-settings-cards"
+          onChange={(v) => {
+            setStudyCardsEnabled(v);
+            showToast(v ? "已启用学习卡片" : "已停用学习卡片");
+          }}
+        />
+        <NavRow
+          icon="library"
+          label="打开学习卡片"
+          value={enabled ? "可用" : "已停用"}
+          testID="android-settings-cards-open"
+          onPress={() => {
+            if (enabled) openScreen("android-cards");
+            else showToast("学习卡片已停用");
+          }}
+        />
+      </View>
+    );
+  };
+}
+
 function DataSection() {
   return () => {
     const log = listeningLog();
@@ -324,6 +356,7 @@ export function AndroidSettingsPage() {
         void loadWebDavConfig();
         void ensureLibraryBoot();
         void bootstrapAndroidTranscript();
+        void bootStudyCardsPref();
         void bootstrapAiState();
         void refreshSystemStatus();
       });
@@ -363,6 +396,7 @@ export function AndroidSettingsPage() {
               <SectionTitle label="下载与离线" />
               <NavRow icon="download" label="下载管理" testID="android-settings-downloads" onPress={() => openScreen("android-downloads")} />
             </View>
+            <StudySection />
             <AiSection />
             <DataSection />
             <AboutSection />

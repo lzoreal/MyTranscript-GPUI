@@ -1,17 +1,42 @@
-import { Scroll, View, signal } from "nsh";
+import { Scroll, View, effect, signal } from "nsh";
 import { Input } from "nsh/base";
 import { goBack, openScreen, resolvedTheme, track } from "../store";
 import { Chip, ScreenHeader, Txt, pressMotion } from "../ui";
 import { createHttpChatClient } from "../ai/llm";
+import { isAbortError } from "../ai/http";
 import { buildMindMap, mindmapMarkdown, mindmapSvg } from "../ai/mindmap";
 import { extractMentions, overviewSystem, overviewUser, parseOverview } from "../ai/overview";
-import { askEpisode, askLibrary, clockLabel, splitCitations, splitLibraryCitations, type AskCue, type LibHit } from "../ai/ask";
+import {
+  AskSearchDebounce,
+  askHitsPreview,
+  askLibrary,
+  clockLabel,
+  planEpisodeAsk,
+  requestEpisodeAnswer,
+  splitCitations,
+  splitLibraryCitations,
+  type AskCue,
+  type Hit,
+  type LibHit,
+} from "../ai/ask";
 import { hitSourceLine, libraryCorpus, uniqueLibraryHits } from "../ai/library";
-import { archivedTranscripts, copyText, localOverview, settings, transcriptDoc, transcriptMeta } from "../ai/state";
+import type { Doc } from "../transcript/document";
+import {
+  archivedTranscripts,
+  copyText,
+  currentEpisodeId,
+  localOverview,
+  settings,
+  transcriptDoc,
+  transcriptMeta,
+} from "../ai/state";
 
 const tab = signal<"overview" | "mindmap" | "ask" | "library">("overview");
 const question = signal("");
-const answer = signal<{ text: string; error?: string } | null>(null);
+const askHits = signal<Hit[]>([]);
+const askSearched = signal(false);
+const answer = signal<{ text: string; error?: string; notice?: string } | null>(null);
+const askBusy = signal(false);
 const libQuestion = signal("");
 const libAnswer = signal<{ text: string; error?: string } | null>(null);
 const libHits = signal<LibHit[]>([]);
@@ -20,6 +45,67 @@ const libBusy = signal(false);
 const overviewText = signal<{ one_line: string; points: Array<{ at: number; text: string }>; mentions: Array<{ kind: string; name: string }> } | null>(null);
 const overviewError = signal<string | null>(null);
 const busy = signal(false);
+
+// Request epochs mirror the Android page: page entry/exit or episode switches bump the epoch
+// and abort the real AbortController, so stale replies cannot write into new state.
+let askSeq = 0;
+let askActive = 0;
+let askAbort: AbortController | null = null;
+let libSeq = 0;
+let libActive = 0;
+let libAbort: AbortController | null = null;
+let overviewSeq = 0;
+let overviewActive = 0;
+let overviewAbort: AbortController | null = null;
+const askSearchDebounce = new AskSearchDebounce();
+
+function abortCtrl(ctrl: AbortController | null): void {
+  if (!ctrl) return;
+  try {
+    ctrl.abort();
+  } catch {}
+}
+
+function invalidateRequests(): void {
+  askSeq += 1;
+  askActive = 0;
+  abortCtrl(askAbort);
+  askAbort = null;
+  askSearchDebounce.cancel();
+  libSeq += 1;
+  libActive = 0;
+  abortCtrl(libAbort);
+  libAbort = null;
+  overviewSeq += 1;
+  overviewActive = 0;
+  abortCtrl(overviewAbort);
+  overviewAbort = null;
+}
+
+function clearEpisodeState(): void {
+  question.set("");
+  askHits.set([]);
+  askSearched.set(false);
+  answer.set(null);
+  askBusy.set(false);
+  libQuestion.set("");
+  libAnswer.set(null);
+  libHits.set([]);
+  libSearched.set(false);
+  libBusy.set(false);
+  overviewText.set(null);
+  overviewError.set(null);
+  busy.set(false);
+}
+
+function clearPageState(): void {
+  tab.set("overview");
+  clearEpisodeState();
+}
+
+function askCuesFrom(cues: Doc["cues"]): AskCue[] {
+  return cues.map((c) => [c.t, c.end, c.en || c.zh || "", c.zh ?? ""] as AskCue);
+}
 
 function modelReady(): boolean {
   const s = settings().llm;
@@ -42,6 +128,9 @@ function AskTab() {
     const ready = modelReady();
     const doc = transcriptDoc();
     const ans = answer();
+    const hits = askHits();
+    const searched = askSearched();
+    const hasCues = doc.cues.length > 0;
     if (!ready) {
       return (
         <View style={{ gap: 12 }}>
@@ -61,22 +150,87 @@ function AskTab() {
       );
     }
     const suggestions = ["这集的核心观点是什么？", "有哪些值得记下来的方法或例子？"];
+    const onQuestionChange = (v: string) => {
+      question.set(v);
+      if (askActive !== 0) {
+        askSeq += 1;
+        askActive = 0;
+        abortCtrl(askAbort);
+        askAbort = null;
+        askBusy.set(false);
+      }
+      answer.set(null);
+      askHits.set([]);
+      askSearched.set(false);
+      const docAtStart = transcriptDoc();
+      const epAtStart = currentEpisodeId();
+      askSearchDebounce.schedule(v, (q) => {
+        if (docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
+        askHits.set(askHitsPreview(askCuesFrom(docAtStart.cues), q));
+        askSearched.set(true);
+      });
+    };
+    const searchNow = () => {
+      const docAtStart = transcriptDoc();
+      const epAtStart = currentEpisodeId();
+      askSearchDebounce.now(question(), (q) => {
+        if (docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
+        askHits.set(askHitsPreview(askCuesFrom(docAtStart.cues), q));
+        askSearched.set(true);
+      });
+      if (!question().trim()) {
+        askHits.set([]);
+        askSearched.set(false);
+      }
+    };
     const submit = async (q: string) => {
       const text = q.trim();
-      if (!text || busy()) return;
+      if (!text || askActive !== 0) return;
+      askSearchDebounce.cancel();
       question.set(text);
-      busy.set(true);
+      const docAtStart = transcriptDoc();
+      const epAtStart = currentEpisodeId();
+      const cues = askCuesFrom(docAtStart.cues);
+      askHits.set(askHitsPreview(cues, text));
+      askSearched.set(true);
+      if (docAtStart.cues.length === 0) {
+        answer.set({ text: "", error: "这一集还没有可用文字稿，无法让 AI 回答" });
+        return;
+      }
+      const plan = planEpisodeAsk(cues, text);
+      if (!plan.ok) {
+        // No matching transcript lines -> local notice, never call the model.
+        answer.set({ text: "", notice: plan.message });
+        return;
+      }
+      const gen = ++askSeq;
+      askActive = gen;
+      const ctrl = new AbortController();
+      askAbort = ctrl;
+      askBusy.set(true);
       answer.set(null);
       try {
-        const cues: AskCue[] = doc.cues.map((c) => [c.t, c.end, c.en || c.zh || "", c.zh ?? ""] as AskCue);
-        const prompt = askEpisode(cues, text);
         const http = createHttpChatClient(settings().llm);
-        const raw = await http.chat(prompt.system, prompt.user);
+        const raw = await requestEpisodeAnswer(http, plan, ctrl.signal);
+        if (askActive !== gen || ctrl.signal.aborted || docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
         answer.set({ text: raw.trim() });
       } catch (e: any) {
+        if (
+          askActive !== gen ||
+          ctrl.signal.aborted ||
+          isAbortError(e) ||
+          docAtStart !== transcriptDoc() ||
+          epAtStart !== currentEpisodeId()
+        ) {
+          return;
+        }
         answer.set({ text: "", error: e?.message ?? String(e) });
       } finally {
-        busy.set(false);
+        if (askAbort === ctrl) askAbort = null;
+        if (askActive === gen) {
+          askActive = 0;
+          askBusy.set(false);
+        }
       }
     };
     return (
@@ -85,7 +239,8 @@ function AskTab() {
           testID="ai-ask-input"
           value={question()}
           placeholder="问这一集"
-          onChange={(e: { value: string }) => question.set(e.value)}
+          onChange={(e: { value: string }) => onQuestionChange(e.value)}
+          onSubmit={() => void submit(question())}
           style={{ height: 44, paddingHorizontal: 16, borderRadius: 999, backgroundColor: p.panel2, color: p.ink, placeholderColor: p.dim, caretColor: p.accent, fontSize: 15, fontFamily: r.typography.ui }}
         />
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
@@ -93,19 +248,33 @@ function AskTab() {
             <Chip label={sg} testID={`ai-ask-suggestion-${i}`} onPress={() => void submit(sg)} />
           ))}
         </View>
-        <View
-          role="button"
-          accessibilityLabel="提问"
-          testID="ai-ask-send"
-          onPress={() => void submit(question())}
-          style={{ alignSelf: "flex-start", height: 36, paddingHorizontal: 16, borderRadius: 999, backgroundColor: p.accent, alignItems: "center", justifyContent: "center", ...pressMotion(r) } as any}
-        >
-          <Txt size={13.5} weight={600} color={p.on_accent}>{busy() ? "思考中" : "提问"}</Txt>
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <View
+            role="button"
+            accessibilityLabel={askBusy() ? "思考中" : "提问"}
+            testID="ai-ask-send"
+            onPress={() => void submit(question())}
+            style={{ alignSelf: "flex-start", height: 36, paddingHorizontal: 16, borderRadius: 999, backgroundColor: p.accent, alignItems: "center", justifyContent: "center", opacity: askBusy() ? 0.6 : 1, ...pressMotion(r) } as any}
+          >
+            <Txt size={13.5} weight={600} color={p.on_accent}>{askBusy() ? "思考中" : "提问"}</Txt>
+          </View>
+          <View
+            role="button"
+            accessibilityLabel="检索原话"
+            testID="ai-ask-search"
+            onPress={searchNow}
+            style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, backgroundColor: p.panel2, alignItems: "center", justifyContent: "center", ...pressMotion(r) } as any}
+          >
+            <Txt size={12.5} weight={600} tone="soft">检索原话</Txt>
+          </View>
         </View>
+        {!hasCues ? <Txt size={13} tone="dim" testID="ai-ask-empty">文字稿加载后可用</Txt> : null}
+        {askBusy() ? <Txt size={13} tone="muted" testID="ai-ask-busy">正在组织回答…</Txt> : null}
+        {ans?.notice ? <Txt size={13.5} tone="muted" testID="ai-ask-nohits">{ans.notice}</Txt> : null}
         {ans?.error ? (
           <Txt size={13.5} tone="danger" testID="ai-ask-error">{ans.error}</Txt>
         ) : null}
-        {ans && !ans.error ? (
+        {ans && !ans.error && !ans.notice && ans.text ? (
           <View testID="ai-ask-answer" style={{ gap: 8 }}>
             {splitCitations(ans.text).map((part, i) =>
               part[1] === null ? (
@@ -114,6 +283,19 @@ function AskTab() {
                 <Txt size={12.5} font="mono" tone="accent">{`[${part[0]}]`}</Txt>
               ),
             )}
+          </View>
+        ) : null}
+        {searched && hits.length === 0 && !ans?.notice ? <Txt size={13} tone="dim" testID="ai-ask-nomatch">没有找到相关原话</Txt> : null}
+        {hits.length > 0 ? (
+          <View style={{ gap: 10 }} testID="ai-ask-hits">
+            <Txt size={12.5} tone="muted">{`命中 ${hits.length} 条`}</Txt>
+            {hits.map((h, i) => (
+              <View style={{ gap: 3 }} testID={`ai-ask-hit-${i}`}>
+                <Txt size={12} font="mono" weight={600} tone="accent">{clockLabel(h.start)}</Txt>
+                <Txt size={14} leading={21} tone="soft">{h.text}</Txt>
+                {h.zh && h.zh !== h.text ? <Txt size={12.5} leading={19} tone="muted">{h.zh}</Txt> : null}
+              </View>
+            ))}
           </View>
         ) : null}
       </View>
@@ -145,26 +327,72 @@ function LibraryTab() {
     }
     const hits = libHits();
     const ans = libAnswer();
+    const onLibQuestionChange = (v: string) => {
+      libQuestion.set(v);
+      if (libActive !== 0) {
+        libSeq += 1;
+        libActive = 0;
+        abortCtrl(libAbort);
+        libAbort = null;
+        libBusy.set(false);
+      }
+      libAnswer.set(null);
+      libHits.set([]);
+      libSearched.set(false);
+    };
     const submit = async (q: string) => {
       const text = q.trim();
-      if (!text || libBusy()) return;
+      if (!text || libActive !== 0) return;
+      const docAtStart = transcriptDoc();
+      const epAtStart = currentEpisodeId();
+      const archivedAtStart = archivedTranscripts();
+      const corpusAtStart = libraryCorpus(transcriptMeta(), docAtStart, archivedAtStart);
       libQuestion.set(text);
-      libBusy.set(true);
       libAnswer.set(null);
+      libHits.set([]);
+      libSearched.set(false);
+      const prompt = askLibrary(corpusAtStart, text);
+      const found = uniqueLibraryHits(prompt.hits);
+      libHits.set(found);
+      libSearched.set(true);
+      if (found.length === 0) return;
+      if (!ready) return;
+      const gen = ++libSeq;
+      libActive = gen;
+      const ctrl = new AbortController();
+      libAbort = ctrl;
+      libBusy.set(true);
       try {
-        const prompt = askLibrary(corpus, text);
-        const found = uniqueLibraryHits(prompt.hits);
-        libHits.set(found);
-        libSearched.set(true);
-        if (found.length === 0) return;
-        if (!ready) return;
         const http = createHttpChatClient(settings().llm);
-        const raw = await http.chat(prompt.system, prompt.user);
+        const raw = await http.chat(prompt.system, prompt.user, { signal: ctrl.signal });
+        if (
+          libActive !== gen ||
+          ctrl.signal.aborted ||
+          docAtStart !== transcriptDoc() ||
+          epAtStart !== currentEpisodeId() ||
+          archivedAtStart !== archivedTranscripts()
+        ) {
+          return;
+        }
         libAnswer.set({ text: raw.trim() });
       } catch (e: any) {
+        if (
+          libActive !== gen ||
+          ctrl.signal.aborted ||
+          isAbortError(e) ||
+          docAtStart !== transcriptDoc() ||
+          epAtStart !== currentEpisodeId() ||
+          archivedAtStart !== archivedTranscripts()
+        ) {
+          return;
+        }
         libAnswer.set({ text: "", error: e?.message ?? String(e) });
       } finally {
-        libBusy.set(false);
+        if (libAbort === ctrl) libAbort = null;
+        if (libActive === gen) {
+          libActive = 0;
+          libBusy.set(false);
+        }
       }
     };
     return (
@@ -182,7 +410,7 @@ function LibraryTab() {
           testID="ai-lib-input"
           value={libQuestion()}
           placeholder="问资料库"
-          onChange={(e: { value: string }) => libQuestion.set(e.value)}
+          onChange={(e: { value: string }) => onLibQuestionChange(e.value)}
           style={{ height: 44, paddingHorizontal: 16, borderRadius: 999, backgroundColor: p.panel2, color: p.ink, placeholderColor: p.dim, caretColor: p.accent, fontSize: 15, fontFamily: r.typography.ui }}
         />
         <View
@@ -225,6 +453,26 @@ function LibraryTab() {
 }
 
 export function AiPage() {
+  let lastEpisode = currentEpisodeId();
+  let lastDoc = transcriptDoc();
+  // Page entry: reset tab/state and abort stale requests; leaving the page aborts whatever runs.
+  effect(() => {
+    invalidateRequests();
+    queueMicrotask(() => clearPageState());
+    return () => {
+      invalidateRequests();
+    };
+  });
+  // Episode or transcript document changed while the page stays open: reset per-episode state.
+  effect(() => {
+    const ep = currentEpisodeId();
+    const doc = transcriptDoc();
+    if (ep === lastEpisode && doc === lastDoc) return;
+    lastEpisode = ep;
+    lastDoc = doc;
+    invalidateRequests();
+    queueMicrotask(() => clearEpisodeState());
+  });
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
@@ -240,18 +488,55 @@ export function AiPage() {
     const mentions = shown.mentions.length ? shown.mentions : extractMentions(doc.cues.map((c) => c.en).join(" "));
 
     const generateOverview = async () => {
-      if (!ready || busy()) return;
+      if (!ready || overviewActive !== 0) return;
+      const docAtStart = transcriptDoc();
+      const epAtStart = currentEpisodeId();
+      if (docAtStart.cues.length === 0) {
+        overviewError.set("这一集还没有可用文字稿，无法生成概览");
+        return;
+      }
+      const metaAtStart = transcriptMeta();
+      const titleAtStart = track()?.title ?? metaAtStart.title;
+      const gen = ++overviewSeq;
+      overviewActive = gen;
+      const ctrl = new AbortController();
+      overviewAbort = ctrl;
       busy.set(true);
       overviewError.set(null);
       try {
         const client = createHttpChatClient(settings().llm);
-        const lines: Array<[number, string]> = doc.cues.map((c) => [c.t, c.en || c.zh || ""]);
-        const raw = await client.chat(overviewSystem(settings().lang), overviewUser(meta.show, title, "", lines, doc.audio_secs));
+        const lines: Array<[number, string]> = docAtStart.cues.map((c) => [c.t, c.en || c.zh || ""]);
+        const raw = await client.chat(
+          overviewSystem(settings().lang),
+          overviewUser(metaAtStart.show, titleAtStart, "", lines, docAtStart.audio_secs),
+          { signal: ctrl.signal },
+        );
+        if (
+          overviewActive !== gen ||
+          ctrl.signal.aborted ||
+          docAtStart !== transcriptDoc() ||
+          epAtStart !== currentEpisodeId()
+        ) {
+          return;
+        }
         overviewText.set(parseOverview(raw));
       } catch (e: any) {
+        if (
+          overviewActive !== gen ||
+          ctrl.signal.aborted ||
+          isAbortError(e) ||
+          docAtStart !== transcriptDoc() ||
+          epAtStart !== currentEpisodeId()
+        ) {
+          return;
+        }
         overviewError.set(e?.message ?? String(e));
       } finally {
-        busy.set(false);
+        if (overviewAbort === ctrl) overviewAbort = null;
+        if (overviewActive === gen) {
+          overviewActive = 0;
+          busy.set(false);
+        }
       }
     };
 

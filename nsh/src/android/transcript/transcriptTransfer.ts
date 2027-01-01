@@ -15,6 +15,9 @@ const translateCache = new TranslateCache();
 
 export const transferBusy = signal<string | null>(null);
 export const transferError = signal<string | null>(null);
+/** Transcript page load/retry state (legacy ExpressiveTranscript loading skeleton + retry notice). */
+export const trLoading = signal(false);
+export const trLoadError = signal<string | null>(null);
 
 function bilingual(): boolean {
   return readerPrefs().bilingual;
@@ -106,7 +109,10 @@ export async function importSubtitleFromClipboard(): Promise<boolean> {
   }
 }
 
-export async function reloadSavedTranscript(): Promise<boolean> {
+export async function reloadSavedTranscript(opts: { silent?: boolean } = {}): Promise<boolean> {
+  if (trLoading()) return false;
+  trLoading.set(true);
+  trLoadError.set(null);
   transferError.set(null);
   try {
     const kv = {
@@ -116,15 +122,19 @@ export async function reloadSavedTranscript(): Promise<boolean> {
     };
     const pack = await loadTranscriptPack(kv);
     if (!pack) {
-      showToast("还没有保存的文字稿");
+      if (!opts.silent) showToast("还没有保存的文字稿");
       return false;
     }
     commitTranscript(pack.doc, pack.meta);
-    showToast("已重新加载文字稿");
+    if (!opts.silent) showToast("已重新加载文字稿");
     return true;
   } catch (e: any) {
-    transferError.set(e?.message ?? String(e));
+    const message = e?.message ?? String(e);
+    trLoadError.set(message);
+    transferError.set(message);
     return false;
+  } finally {
+    trLoading.set(false);
   }
 }
 

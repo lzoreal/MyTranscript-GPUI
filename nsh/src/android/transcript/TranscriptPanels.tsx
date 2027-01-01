@@ -1,12 +1,21 @@
 // Android transcript sub-panels rendered inside the More sheet: episode Q&A, ad ranges, offline ASR.
 
-import { View, signal } from "nsh";
+import { View, effect, signal } from "nsh";
 import { Input } from "nsh/base";
 import { playback, resolvedTheme, showToast, track } from "../../store";
 import { Txt } from "../../ui";
 import { alpha, luminance } from "../../theme/color";
 import { chatText, createHttpChatClient, provider } from "../../ai/llm";
-import { askEpisode, searchCues, splitCitations, type AskCue, type Hit } from "../../ai/ask";
+import { isAbortError } from "../../ai/http";
+import {
+  AskSearchDebounce,
+  askHitsPreview,
+  planEpisodeAsk,
+  requestEpisodeAnswer,
+  splitCitations,
+  type AskCue,
+  type Hit,
+} from "../../ai/ask";
 import { adLevelLabel, adRangesForTrack, adTagLabel, nextAdLevel } from "../../ai/adplayer";
 import { adPlayerSettings, updateAdPlayerSettings } from "../../ai/adplayer_state";
 import { adsSystem, adsUser, analyzeAds, mergeAdRanges, parseAiAds, type AdRange } from "../../ai/adscan";
@@ -14,11 +23,11 @@ import { DEFAULT_LANGUAGE, DEFAULT_MODEL, detectAsrEngine, segmentsToDoc, transc
 import { pickFiles } from "../../platform/android";
 import { base64ToBytes } from "../../plugins/base64";
 import { clockLabel } from "../../transcript/document";
-import { commitTranscript, settings, transcriptDoc } from "../../ai/state";
+import { commitTranscript, currentEpisodeId, settings, transcriptDoc } from "../../ai/state";
 import { ActionChip, InlineError, SheetLabel } from "./AndroidUi";
 import { closeTrSheet, openTrSheet } from "./transcriptState";
 import { importSubtitleFromClipboard, pickAndImportSubtitle, transferError } from "./transcriptTransfer";
-import { seekToTranscriptTime } from "./transcriptPlayback";
+import { askJump, seekToTranscriptTime } from "./transcriptPlayback";
 
 function llmClient() {
   const cfg = settings().llm;
@@ -39,63 +48,49 @@ const askSearched = signal(false);
 const askAiBusy = signal(false);
 const askAiQuestion = signal("");
 const askAiAnswer = signal("");
+const askAiNotice = signal("");
 const askAiError = signal<string | null>(null);
+const askSearchDebounce = new AskSearchDebounce();
+let askSeq = 0;
+let askActive = 0;
+let askAbort: AbortController | null = null;
+
+function abortAsk(): void {
+  const ctrl = askAbort;
+  askAbort = null;
+  if (!ctrl) return;
+  try {
+    ctrl.abort();
+  } catch {}
+}
+
+function invalidateAsk(): void {
+  askSeq += 1;
+  askActive = 0;
+  abortAsk();
+  askSearchDebounce.cancel();
+}
 
 export function openAskPanel(): void {
+  invalidateAsk();
   askQuery.set("");
   askHits.set([]);
   askSearched.set(false);
   askAiBusy.set(false);
   askAiQuestion.set("");
   askAiAnswer.set("");
+  askAiNotice.set("");
   askAiError.set(null);
   openTrSheet("ask");
 }
 
-function searchQuestion(): void {
-  const q = askQuery().trim();
-  if (!q) {
-    askSearched.set(false);
-    askHits.set([]);
-    return;
-  }
-  askSearched.set(true);
-  askHits.set(searchCues(askCues(), q).slice(0, 12));
-}
-
-function askWithAi(): void {
-  const q = askQuery().trim();
-  if (!q) {
-    showToast("先输入问题");
-    return;
-  }
-  if (askAiBusy()) return;
-  const cues = askCues();
-  if (cues.length === 0) {
-    askAiError.set("文字稿加载后可用");
-    return;
-  }
-  const client = llmClient();
-  if (!client) {
-    askAiError.set("需先配置在线模型");
-    return;
-  }
-  const { system, user } = askEpisode(cues, q);
-  askAiBusy.set(true);
-  askAiQuestion.set(q);
-  askAiAnswer.set("");
-  askAiError.set(null);
-  void chatText(client, system, user)
-    .then((text) => {
-      askAiAnswer.set(text.trim());
-    })
-    .catch((e: any) => {
-      askAiError.set(e?.message ?? String(e));
-    })
-    .finally(() => askAiBusy.set(false));
-}
-
 export function AskPanel() {
+  // Leaving the sheet aborts any in-flight AI request and pending debounce.
+  effect(() => {
+    return () => {
+      invalidateAsk();
+    };
+  });
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
@@ -105,8 +100,107 @@ export function AskPanel() {
     const hits = askHits();
     const searched = askSearched();
     const answer = askAiAnswer();
+    const notice = askAiNotice();
     const parts = answer ? splitCitations(answer) : [];
     const cites = parts.filter((x) => x[1] !== null) as Array<[string, number]>;
+    const preview = (q: string) => {
+      const cues = askCues();
+      askHits.set(askHitsPreview(cues, q));
+      askSearched.set(true);
+    };
+    const onAskQueryChange = (v: string) => {
+      askQuery.set(v);
+      if (askActive !== 0) {
+        askSeq += 1;
+        askActive = 0;
+        abortAsk();
+        askAiBusy.set(false);
+      }
+      askAiAnswer.set("");
+      askAiNotice.set("");
+      askAiError.set(null);
+      askHits.set([]);
+      askSearched.set(false);
+      const docAtStart = transcriptDoc();
+      const epAtStart = currentEpisodeId();
+      askSearchDebounce.schedule(v, (q) => {
+        if (docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
+        preview(q);
+      });
+    };
+    const searchQuestion = () => {
+      const docAtStart = transcriptDoc();
+      const epAtStart = currentEpisodeId();
+      askSearchDebounce.now(askQuery(), (q) => {
+        if (docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
+        preview(q);
+      });
+      if (!askQuery().trim()) {
+        askHits.set([]);
+        askSearched.set(false);
+      }
+    };
+    const askWithAi = async () => {
+      const q = askQuery().trim();
+      if (!q) {
+        showToast("先输入问题");
+        return;
+      }
+      if (askActive !== 0) return;
+      askSearchDebounce.cancel();
+      const docAtStart = transcriptDoc();
+      const epAtStart = currentEpisodeId();
+      const cues = askCues();
+      const plan = planEpisodeAsk(cues, q);
+      askHits.set(askHitsPreview(cues, q));
+      askSearched.set(true);
+      askAiQuestion.set(q);
+      askAiAnswer.set("");
+      askAiNotice.set("");
+      askAiError.set(null);
+      if (docAtStart.cues.length === 0) {
+        askAiError.set("文字稿加载后可用");
+        return;
+      }
+      if (!plan.ok) {
+        // Old Android rule: no matching transcript lines -> local notice, no model request.
+        askAiNotice.set(plan.message);
+        return;
+      }
+      const cfg = settings().llm;
+      if (!cfg.key.trim() || (cfg.provider === "custom" && !cfg.endpoint.trim())) {
+        askAiError.set("需先配置在线模型");
+        return;
+      }
+      const gen = ++askSeq;
+      askActive = gen;
+      const ctrl = new AbortController();
+      askAbort = ctrl;
+      askAiBusy.set(true);
+      try {
+        const client = createHttpChatClient(cfg);
+        const raw = await requestEpisodeAnswer(client, plan, ctrl.signal);
+        if (askActive !== gen || ctrl.signal.aborted || docAtStart !== transcriptDoc() || epAtStart !== currentEpisodeId()) return;
+        askAiAnswer.set(raw.trim());
+      } catch (e: any) {
+        if (
+          askActive !== gen ||
+          ctrl.signal.aborted ||
+          isAbortError(e) ||
+          docAtStart !== transcriptDoc() ||
+          epAtStart !== currentEpisodeId()
+        ) {
+          return;
+        }
+        askAiError.set(e?.message ?? String(e));
+      } finally {
+        if (askAbort === ctrl) askAbort = null;
+        if (askActive === gen) {
+          askActive = 0;
+          askAiBusy.set(false);
+        }
+      }
+    };
     return (
       <View style={{ paddingHorizontal: 20, paddingBottom: 10, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -124,7 +218,7 @@ export function AskPanel() {
               testID="ask-input"
               value={askQuery()}
               placeholder="问这一集"
-              onChange={(e: { value: string }) => askQuery.set(e.value)}
+              onChange={(e: { value: string }) => onAskQueryChange(e.value)}
               onSubmit={() => searchQuestion()}
               style={{
                 height: 44,
@@ -141,7 +235,7 @@ export function AskPanel() {
           <ActionChip testID="ask-search" label="检索原话" tone="accent" onPress={searchQuestion} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
-          <ActionChip testID="ask-ai" label={askAiBusy() ? "AI 回答中…" : "AI 回答"} onPress={askWithAi} />
+          <ActionChip testID="ask-ai" label={askAiBusy() ? "AI 回答中…" : "AI 回答"} onPress={() => void askWithAi()} />
           {!settings().llm.key.trim() ? (
             <Txt size={11.5} weight={500} color={p.dim}>
               需先配置在线模型
@@ -152,6 +246,11 @@ export function AskPanel() {
             </Txt>
           ) : null}
         </View>
+        {notice ? (
+          <Txt size={13} weight={500} color={p.muted} style={{ marginTop: 10 }} testID="ask-ai-notice">
+            {notice}
+          </Txt>
+        ) : null}
         {askAiBusy() || answer || askAiError() ? (
           <View style={{ marginTop: 10, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: alpha(p.accent, dark ? 0.16 : 0.08) }}>
             <Txt size={11.5} weight={700} color={p.accent} numberOfLines={1}>
@@ -180,8 +279,7 @@ export function AskPanel() {
                         label={`跳到 ${c[0]}`}
                         height={30}
                         onPress={() => {
-                          seekToTranscriptTime(c[1]);
-                          closeTrSheet();
+                          askJump(c[1]);
                         }}
                       />
                     ))}
@@ -211,8 +309,7 @@ export function AskPanel() {
                   accessibilityLabel={`跳到 ${clockLabel(hit.start)}`}
                   testID={`ask-hit-${i}`}
                   onPress={() => {
-                    seekToTranscriptTime(hit.start);
-                    closeTrSheet();
+                    askJump(hit.start);
                   }}
                   style={{ marginTop: 8, borderRadius: 14, paddingHorizontal: 13, paddingVertical: 10, backgroundColor: alpha(p.ink, dark ? 0.07 : 0.04) }}
                 >

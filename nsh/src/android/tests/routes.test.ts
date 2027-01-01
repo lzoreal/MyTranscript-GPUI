@@ -33,6 +33,8 @@ const ALL_SCREENS: Record<ScreenId, true> = {
   "android-inbox": true,
   "android-localfiles": true,
   "android-notes": true,
+  "android-cards": true,
+  "android-features": true,
   "android-show": true,
   "android-episode": true,
   "android-settings": true,
@@ -71,7 +73,7 @@ function routeShape(route: RouteKey): string {
 test("every ScreenId and TabId maps to exactly one renderable RouteKey", () => {
   const screens = Object.keys(ALL_SCREENS) as ScreenId[];
   const tabs = Object.keys(ALL_TABS) as TabId[];
-  expect(screens.length).toBe(35);
+  expect(screens.length).toBe(37);
   expect(tabs.length).toBe(6);
   expect(DOCK_TABS.map((item) => item.id)).toEqual(["home", "radio", "discover", "music"]);
   for (const id of DOCK_TABS.map((item) => item.id)) expect(tabs).toContain(id);

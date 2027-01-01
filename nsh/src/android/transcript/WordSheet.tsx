@@ -13,6 +13,7 @@ import { aiLookup, meaningOf, smartLookup, splitWordTokens, type Entry } from ".
 import { commitStudy, currentEpisodeId, settings, studyStore, transcriptMeta } from "../../ai/state";
 import { ActionChip, InlineError, SheetFrame, SheetScroll } from "./AndroidUi";
 import { dictionaryUrl, wordFormHint } from "./transcriptState";
+import { lookupSystemDictionary } from "../../platform/android";
 
 export interface WordTarget {
   word: string;
@@ -33,9 +34,15 @@ const lookupError = signal<string | null>(null);
 const aiError = signal<string | null>(null);
 const lookedUp = signal<Entry | null>(null);
 let lookupSeq = 0;
+let lookupAbort: AbortController | null = null;
+let aiAbort: AbortController | null = null;
 
 export function closeWordSheet(): void {
   lookupSeq++;
+  lookupAbort?.abort();
+  aiAbort?.abort();
+  lookupAbort = null;
+  aiAbort = null;
   target.set(null);
   draft.set("");
   lookupBusy.set(false);
@@ -68,6 +75,9 @@ export function openWordSheet(
     return;
   }
   const token = ++lookupSeq;
+  lookupAbort?.abort();
+  aiAbort?.abort();
+  aiAbort = null;
   const meta = transcriptMeta();
   const nextTarget: WordTarget = {
     word,
@@ -90,17 +100,20 @@ export function openWordSheet(
   if (existing && existing.meaning.trim()) return;
   // Auto lookup: AI when configured, public dictionary otherwise.
   lookupBusy.set(true);
-  void smartLookup(word, nextTarget.contextEn, chatClientOrError(), settings().studyTarget)
+  const abort = new AbortController();
+  lookupAbort = abort;
+  void smartLookup(word, nextTarget.contextEn, chatClientOrError(), settings().studyTarget, undefined, abort.signal)
     .then((entry) => {
       if (token !== lookupSeq) return;
       lookedUp.set(entry);
       if (!draft().trim()) draft.set(meaningOf(entry));
     })
     .catch((e: any) => {
-      if (token !== lookupSeq) return;
+      if (token !== lookupSeq || abort.signal.aborted) return;
       lookupError.set(`查词失败：${e?.message ?? String(e)}`);
     })
     .finally(() => {
+      if (lookupAbort === abort) lookupAbort = null;
       if (token === lookupSeq) lookupBusy.set(false);
     });
 }
@@ -181,17 +194,21 @@ function lookupWithAi(): void {
   aiBusy.set(true);
   aiError.set(null);
   const token = lookupSeq;
-  void aiLookup(t.word, t.contextEn, client, settings().studyTarget)
+  aiAbort?.abort();
+  const abort = new AbortController();
+  aiAbort = abort;
+  void aiLookup(t.word, t.contextEn, client, settings().studyTarget, abort.signal)
     .then((entry) => {
       if (token !== lookupSeq) return;
       lookedUp.set(entry);
       draft.set(meaningOf(entry));
     })
     .catch((e: any) => {
-      if (token !== lookupSeq) return;
+      if (token !== lookupSeq || abort.signal.aborted) return;
       aiError.set(`AI 释义失败：${e?.message ?? String(e)}`);
     })
     .finally(() => {
+      if (aiAbort === abort) aiAbort = null;
       if (token === lookupSeq) aiBusy.set(false);
     });
 }
@@ -219,11 +236,14 @@ export function WordSheet() {
                 {entry.phonetic}
               </Txt>
             ) : null}
-            {!entry && wordFormHint(t.word) ? (
-              <Txt size={12} weight={500} color={p.muted} style={{ marginTop: 4 }} testID="word-form-hint">
-                {`词形提示：${wordFormHint(t.word)}`}
-              </Txt>
-            ) : null}
+            {(() => {
+              const hint = entry?.hint || wordFormHint(t.word);
+              return hint ? (
+                <Txt size={12} weight={500} color={p.muted} style={{ marginTop: 4 }} testID="word-form-hint">
+                  {`词形提示：${hint}`}
+                </Txt>
+              ) : null;
+            })()}
             {t.contextEn ? (
               <View style={{ marginTop: 12, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 11, backgroundColor: alpha(p.ink, dark ? 0.06 : 0.04), gap: 4 }}>
                 <Txt size={15} weight={600} color={p.ink} leading={21} numberOfLines={4}>
@@ -254,11 +274,16 @@ export function WordSheet() {
                 testID="word-web-dict"
                 label="网页词典"
                 onPress={() => {
-                  void openUrl(dictionaryUrl(t.word))
-                    .then((res) => {
+                  void (async () => {
+                    const native = await lookupSystemDictionary(t.word);
+                    if (native?.opened) return;
+                    try {
+                      const res = await openUrl(dictionaryUrl(t.word));
                       if (!res?.opened) showToast("无法打开浏览器");
-                    })
-                    .catch(() => showToast("无法打开浏览器"));
+                    } catch {
+                      showToast("无法打开浏览器");
+                    }
+                  })();
                 }}
               />
             </View>
