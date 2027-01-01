@@ -1,6 +1,6 @@
 # 全端打包与签名指南（nsh）
 
-本文记录 MyTranscript nsh 版在 Windows、Android、Web、Linux、macOS、iOS 上的打包前置依赖、环境变量、签名/公证、产物清单与校验方式，以及各平台适配层的 nsh 0.12 API 缺口。对应脚本 `scripts/nsh-package.ps1`，CI 见 `.github/workflows/nsh-check.yml` 与 `.github/workflows/nsh-package.yml`。
+本文记录 MyTranscript nsh 版在 Windows、Android、Web、Linux、macOS、iOS 上的打包前置依赖、环境变量、签名/公证、产物清单与校验方式，以及各平台适配层的 nsh 0.12 API 缺口。对应脚本 `scripts/nsh-package.ps1`，CI 见 `.github/workflows/nsh-check.yml`、`.github/workflows/nsh-package.yml` 与发布流水线 `.github/workflows/release.yml`（Windows 发布包与 `latest.json`，见第 9 节）。
 
 ## 0. 结论速览
 
@@ -14,9 +14,9 @@
 | iOS 真机 | `--target ios [--sign ... --profile ...]` | **未产出**：需 macOS + Xcode + 证书/描述文件 | `macos-14` | 产出 **unsigned `.app`**（不可安装到真机）；脚本记录 skip |
 | iOS 模拟器 | `--target ios-simulator` | **未产出**：需 macOS + Xcode | `macos-14` | 模拟器 ad-hoc 签名，无需 secrets |
 
-> 本机为 Windows：本轮只实际构建并校验了 Windows 包。macOS/iOS/Linux 安装器（`.app` / `.ipa` / `.tar.gz`）必须由 `nsh-package.yml` 中对应 runner 执行，本文不会把未执行的产物写成已完成。
+> 本机为 Windows：本轮只实际构建并校验了 Windows 包。macOS/iOS/Linux 安装器（`.app` / `.ipa` / `.tar.gz`）必须由 `nsh-package.yml` 中对应 runner 执行，本文不会把未执行的产物写成已完成。发布流水线 `release.yml` 的 `windows-release` job 也在 `windows-latest` 上构建 Windows 包并生成桌面更新清单 `latest.json`（见第 9 节）。
 
-工具版本：nsh CLI **0.12.0**（`nsh --version` 实测 `nsh 0.12.0 (7b4d3a7)`）；Rust 工具链 **1.100.1**（`rust-toolchain.toml`）；`nsh.json` 版本 0.1.1 (build 2)。
+工具版本：nsh CLI **0.12.0**（`nsh --version` 实测 `nsh 0.12.0 (7b4d3a7)`）；Rust 工具链 **1.100.1**（`rust-toolchain.toml`）；仓库内 `nsh.json` 版本 0.1.1 (build 2)；`.github/workflows/release.yml` 在 CI 检出目录内按 tag/手动输入注入发布版本与 `build`（不提交回仓库）。
 
 安装 nsh CLI（CI 使用同样方式并固定 `NSH_VERSION=v0.12.0`）：
 
@@ -85,6 +85,8 @@ pwsh -NoProfile -File scripts/nsh-package.ps1 -Target windows
 | `MyTranscript-windows.map` | 1.68 MB | 符号映射 |
 | `MyTranscript.iss` | <0.01 MB | 生成的 Inno 脚本 |
 | `SHA256SUMS.txt`、`package-info.json` | — | 校验与元数据 |
+
+> 上表是本 worktree 早先一次未含 `updater` 配置时的本机实测。当前 `nsh.json` 已配置 `updater.github`；按 nsh 0.12 与 `docs/auto-update.md`，`nsh package` 对配置了 `updater` 的应用还会产出更新归档 `MyTranscript-<version>-windows-x86_64.zip`，供 `nsh update-manifest` 生成 `latest.json`。本轮未重新执行 `nsh package`，更新归档与 `latest.json` 尚未在本机复测，需由 CI/后续真实验收；release workflow 若找不到该归档会直接失败，不会伪造。
 
 **校验**：脚本自动验证 zip 内含 exe 与 `bundle.nshc`、`SHA256SUMS.txt` 可 `Get-FileHash` 复核；有签名时用 `signtool verify /pa` 验证 exe 与安装器（也可 `Get-AuthenticodeSignature`）。日志/Step Summary 会明确记录 `signing=unsigned` 或 `signing=authenticode`。
 
@@ -225,6 +227,7 @@ nsh package --target macos --arch universal --sign "Developer ID Application: <T
 
 - `.github/workflows/nsh-check.yml`（push 分支 / PR / 手动）：`ubuntu-latest`，Rust 1.100.1 + GTK4/clang 依赖 + nsh 0.12.0 → `nsh check` → `nsh test`。
 - `.github/workflows/nsh-package.yml`（tag `nsh-v*` / 手动）：`windows`、`android`、`web`、`linux`、`macos`、`ios` 六个 job，全部调用 `scripts/nsh-package.ps1`，每个 job 用 `actions/upload-artifact@v4` 上传 `nsh/dist/<target>/**`（`if-no-files-found: error`）。签名 secrets 在各 job 的 `env` 中可选注入；缺失时脚本在日志与 `$GITHUB_STEP_SUMMARY` 明确列出跳过的签名步骤与降级产物（debug-key / ad-hoc / unsigned），不会失败或伪造签名。
+- `.github/workflows/release.yml`（tag `v*` / 手动输入版本号）：`prepare` 解析 `x.y.z` 并计算 `build/versionCode = major*10000 + minor*100 + patch`；`android-release` 保留现有 Android 单测与签名 APK 逻辑；`windows-release`（`windows-latest`，Rust 1.100.1 + LLVM/libclang + Inno Setup 6 + nsh 0.12.0）在检出目录内把同一版本写入 `nsh/nsh.json`，执行 `scripts/nsh-package.ps1 -Target windows`，要求产出 `MyTranscript-<version>-windows-x86_64.zip` 与 `*-setup.exe`，再用 `nsh update-manifest` 生成 `latest.json` 与 `notes*.md`（配置 `NSH_UPDATE_SIGN_KEY_BASE64` 且 `nsh.json` 有 `updater.publicKey` 时用 `--key` 加签生成 `latest.json.sig`；缺 key 或公私钥配置不一致时明确记录 skip 或直接失败，不伪造）。`publish-release` 汇总 Android APK、Windows 归档、安装器 `MyTranscript-<version>-windows-x86_64-setup.exe`、`latest.json`、可选 `.sig` 与 `notes*.md`，重新生成覆盖全部资产的 `SHA256SUMS.txt` 并上传到同一个 GitHub Release。该 workflow 本轮只做 YAML/脚本级静态校验，**未实际运行 Windows 打包或发布**。
 
 ## 10. 本机验证记录（2027-01-01，Windows）
 

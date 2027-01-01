@@ -5,20 +5,21 @@ Android 端「设置 → 关于 → 更新」会读取 GitHub Release 的 latest
 
 ## 发版方式
 
-两种方式都会运行 `.github/workflows/release.yml` 并创建/更新 GitHub Release：
+两种方式都会运行 `.github/workflows/release.yml`，在同一次 GitHub Release 里发布 Android APK 与 Windows 桌面（nsh）安装包/更新清单：
 
 1. **手动触发（推荐，不需要改代码）**：GitHub 仓库 Actions → `release` → Run workflow，输入版本号（如 `0.1.2`）。
 2. **推送 tag**：`git tag v0.1.2 && git push origin v0.1.2`。
 
 workflow 会：
 
-1. 从 tag / 输入解析 `x.y.z`，按 `major*10000 + minor*100 + patch` 计算 `versionCode`，通过
-   `MYT_VERSION_NAME` / `MYT_VERSION_CODE` 注入 Gradle 构建（无需手动改 `build.gradle.kts`）。
-2. 跑 `:app:testDebugUnitTest`，再用稳定发布 keystore 构建 `arm64-v8a`、`x86_64` 两个 release APK。
-3. 生成 `SHA256SUMS.txt`，把 `MyTranscript-<version>-<abi>.apk` 挂到 GitHub Release（latest）。
+1. 由 `prepare` job 从 tag / 输入解析 `x.y.z`，按 `major*10000 + minor*100 + patch` 计算 `versionCode`（同时作为桌面 nsh 的 `build`）；Android 通过 `MYT_VERSION_NAME` / `MYT_VERSION_CODE` 注入 Gradle 构建，Windows 在 runner 的检出目录内把同一版本号写入 `nsh/nsh.json`（不提交回仓库）。
+2. `android-release`（`ubuntu-latest`）：跑 `:app:testDebugUnitTest`，再用稳定发布 keystore 构建 `arm64-v8a`、`x86_64` 两个 release APK。
+3. `windows-release`（`windows-latest`）：安装固定版本 nsh 0.12.0、Rust 1.100.1、LLVM/libclang 与 Inno Setup 6，执行 `scripts/nsh-package.ps1 -Target windows` 生成便携/更新归档 `MyTranscript-<version>-windows-x86_64.zip` 与安装器 `MyTranscript-setup.exe`；然后生成 `CHANGES.md` 并调用 `nsh update-manifest` 产出 `latest.json`（配置清单签名 key 时加签产出 `latest.json.sig`，同时产出 `notes*.md`）。
+4. `publish-release`（`ubuntu-latest`）：汇总 Android APK、Windows 归档、安装器（发布时重命名为 `MyTranscript-<version>-windows-x86_64-setup.exe`）、`latest.json`、可选 `latest.json.sig` 与 `notes*.md`，重新生成覆盖全部资产的 `SHA256SUMS.txt`，一次创建/更新 GitHub Release（latest）。
 
 App 端选择资产名固定为 `MyTranscript-<version>-arm64-v8a.apk` / `MyTranscript-<version>-x86_64.apk`，
-不要改名。
+不要改名。桌面 nsh updater 固定读取 `releases/latest/download/latest.json`，其中引用的 Windows 归档名保持
+`MyTranscript-<version>-windows-x86_64.zip`，也不要改名。
 
 ## 固定签名（必须）
 
@@ -73,13 +74,35 @@ keyPassword=...
 - 桌面 `installAndRestart` 成功时直接重启进程，Promise 只在失败时 settle；若它意外 resolve，界面按「安装未完成：应用没有重启」处理，不显示成功。失败时保留已下载状态，可重试「重启并安装」或改用「退出时安装」。
 - 暂未提供下载取消：`nsh/updater` 的 `downloadUpdate` 支持 `AbortSignal`，但当前界面只做进度展示；取消需要补上取消按钮与失败后回到可重试状态。
 
-### 发布桌面更新（需要 CI 配合）
+### 发布桌面更新
 
-nsh 的自更新只对已打包的应用生效（安装器装到 `%LOCALAPPDATA%\Programs\MyTranscript`，或用户可写目录的便携包）：
+nsh 的自更新只对已打包的应用生效（安装器装到 `%LOCALAPPDATA%\Programs\MyTranscript`，或用户可写目录的便携包）。
+
+手动/底层命令（CI 已按同样步骤接入，见下一节）：
 
 1. `nsh package App.tsx --target windows --icon assets/icon.svg`：`nsh.json` 含 `updater` 时，除目录/zip/安装器外还会产出 `MyTranscript-<version>-windows-x86_64.zip`。
-2. 生成清单：`nsh update-manifest MyTranscript-<version>-windows-x86_64.zip --notes CHANGES.md --base-url "https://github.com/lzoreal/MyTranscript-GPUI/releases/download/v<version>"`；多语言说明用 `--notes zh-CN=CHANGES.zh-CN.md`；设置 `--key` 时同时生成 `latest.json.sig`。
-3. 把 zip、`latest.json`（及 `.sig`、`notes.*.md`）上传到**同一个 GitHub Release**；草稿或 prerelease 不会被提供。应用固定读取 `releases/latest/download/latest.json`。
+2. 生成清单：`nsh update-manifest MyTranscript-<version>-windows-x86_64.zip --entry nsh --notes CHANGES.md --base-url "https://github.com/lzoreal/MyTranscript-GPUI/releases/download/v<version>"`；多语言说明用 `--notes zh-CN=CHANGES.zh-CN.md`；设置 `--key` 时同时生成 `latest.json.sig`。
+3. 把 zip、`latest.json`（及 `.sig`、`notes*.md`）上传到**同一个 GitHub Release**；草稿或 prerelease 不会被提供。应用固定读取 `releases/latest/download/latest.json`。
 4. 签名要求：仅配置 `github` 源时信任仓库 Release 的清单；要强制校验清单签名，执行 `nsh keygen keys/update`，把 `keys/update.pub` 的内容写入 `nsh.json` 的 `updater.publicKey`，`keys/update.secret` 只放本地/CI Secret，绝不提交到仓库。`nsh.json` 的 `version` 必须是递增的 semver（`build` 同步递增）。
 
-注意：当前 `.github/workflows/release.yml` 只构建并上传 Android APK 与 `SHA256SUMS.txt`，尚未包含 Windows 打包与 `latest.json`；在补齐前，已安装桌面端检查更新会如实显示「检查失败」（Release 缺少清单），不会提示已是最新版本，也不会伪造更新成功。
+#### CI 接入（`.github/workflows/release.yml`）
+
+`release.yml` 的 `windows-release` job 已与 Android release 并行构建并汇入同一个 GitHub Release：
+
+1. **版本注入**：`prepare` job 从 tag `v<version>` 或手动输入的 `x.y.z` 解析版本；`windows-release` 在 runner 检出目录内把 `version` 与 `build = major*10000 + minor*100 + patch` 写入 `nsh/nsh.json`（不提交回仓库），`nsh package`、`scripts/nsh-package.ps1` 的 `package-info.json` 与 `nsh update-manifest` 读取同一份版本。
+2. **Windows 打包**：`pwsh -NoProfile -File scripts/nsh-package.ps1 -Target windows -OutRoot nsh/dist`，要求产出 `nsh/dist/windows/MyTranscript-<version>-windows-x86_64.zip` 与 `*-setup.exe`（缺失直接失败，不伪造）；Windows Authenticode 签名沿用可选 secrets `WINDOWS_SIGN_CERT_BASE64` / `WINDOWS_SIGN_CERT_PASSWORD`，缺失时保持未签名并由脚本在日志与 Step Summary 标明。
+3. **更新说明与清单**：用 `git log` 生成 `CHANGES.md`（自上一个 `v*` tag 以来的非合并提交，最多 50 条；无上一个 tag 时取最近 50 条），随后执行
+   `nsh update-manifest windows-release-out/MyTranscript-<version>-windows-x86_64.zip --entry nsh --notes CHANGES.md --base-url "https://github.com/<owner>/<repo>/releases/download/v<version>" -o windows-release-out [--key <update.secret>]`，
+   并校验产出 `latest.json`、`notes*.md`；有签名 key 时再校验 `latest.json.sig` 存在，且 `latest.json` 引用了该归档名。
+4. **Release 资产**：`publish-release` 汇总 Android APK、`MyTranscript-<version>-windows-x86_64.zip`（便携包/自更新归档）、`MyTranscript-<version>-windows-x86_64-setup.exe`（安装器）、`latest.json`、`notes*.md`、可选 `latest.json.sig`，重新生成覆盖全部资产的 `SHA256SUMS.txt` 后上传到同一个 Release。
+
+桌面更新清单签名 Secret（可选）：
+
+| Secret | 说明 |
+| --- | --- |
+| `NSH_UPDATE_SIGN_KEY_BASE64` | `nsh keygen keys/update` 生成的 `keys/update.secret` 文件内容的 Base64（单行），只放 GitHub Secrets，绝不提交仓库 |
+
+- 未配置 `NSH_UPDATE_SIGN_KEY_BASE64` 且 `nsh/nsh.json` 没有 `updater.publicKey`：不伪造 `.sig`，日志与 Step Summary 明确记录跳过，发布未签名 `latest.json`（当前仓库只配置 `updater.github` 源，信任该仓库 Release 的清单）。
+- 配置了 `NSH_UPDATE_SIGN_KEY_BASE64` 但 `nsh/nsh.json` 缺少 `updater.publicKey`，或配置了 `updater.publicKey` 但缺少 secret：workflow 直接报错，避免发布与应用公钥不匹配的清单。
+
+注意：本轮只对 release workflow 做了 YAML/脚本级静态校验，**未实际执行 Windows 打包、`nsh update-manifest` 或 GitHub Release 发布**；首次真实发版后仍需在 CI 日志与已安装的 Windows 桌面端上验收「检查更新 → 下载 → 重启安装」。若某次 Release 缺少 `latest.json`，已安装桌面端检查更新会如实显示「检查失败」，不会提示已是最新版本，也不会伪造更新成功。
