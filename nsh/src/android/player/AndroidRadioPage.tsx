@@ -1,4 +1,4 @@
-import { List, Scroll, View } from "nsh";
+import { List, Scroll, View, effect, untracked } from "nsh";
 import { Input } from "nsh/base";
 import { CATEGORIES } from "../../data/content";
 import type { RadioStation } from "../../data/radio";
@@ -39,6 +39,8 @@ import {
 } from "../../store";
 import { Chip, Cover, HorizontalChips, Icon, IconButton, StationRow, Txt, pressMotion } from "../../ui";
 import { countLabel, MeEntry, Notice, SectionLabel, Sheet } from "./parts";
+import { RadioNowPlayingPanel } from "./radio/RadioNowPlayingPanel";
+import { runRadioNowPlayingSession } from "./radio/session";
 
 // ---------- Derived rows ----------
 
@@ -297,49 +299,52 @@ function OnAirCard(props: { station: RadioStation }) {
           borderRadius: r.cardRadius,
           backgroundColor: p.panel2,
           padding: 14,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
+          flexDirection: "column",
+          alignItems: "stretch",
+          gap: 10,
         }}
       >
-        <View
-          role="button"
-          accessibilityLabel={`打开正在播放 ${s.name}`}
-          testID="android-radio-onair-open"
-          onPress={() => openScreen("player")}
-          style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1 } as any}
-        >
-          <Cover title={s.name} artwork={s.favicon || undefined} size={54} radius={14} glyphSize={20} />
-          <View style={{ flex: 1, gap: 3 }}>
-            <Txt size={11.5} weight={700} color={p.accent} numberOfLines={1}>
-              {playing ? "正在播放" : "已暂停"}
-            </Txt>
-            <Txt size={15.5} weight={700} numberOfLines={1}>
-              {s.name}
-            </Txt>
-            <Txt size={12} tone="muted" numberOfLines={1}>
-              {sub}
-            </Txt>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View
+            role="button"
+            accessibilityLabel={`打开正在播放 ${s.name}`}
+            testID="android-radio-onair-open"
+            onPress={() => openScreen("player")}
+            style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1 } as any}
+          >
+            <Cover title={s.name} artwork={s.favicon || undefined} size={54} radius={14} glyphSize={20} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Txt size={11.5} weight={700} color={p.accent} numberOfLines={1}>
+                {playing ? "正在播放" : "已暂停"}
+              </Txt>
+              <Txt size={15.5} weight={700} numberOfLines={1}>
+                {s.name}
+              </Txt>
+              <Txt size={12} tone="muted" numberOfLines={1}>
+                {sub}
+              </Txt>
+            </View>
+          </View>
+          <View
+            role="button"
+            accessibilityLabel={playing ? "暂停" : "继续播放"}
+            testID="android-radio-onair-toggle"
+            onPress={togglePlayback}
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 21,
+              backgroundColor: p.accent,
+              alignItems: "center",
+              justifyContent: "center",
+              ...pressMotion(r),
+            } as any}
+            activeStyle={{ opacity: 0.8, transform: [{ scale: 0.95 }] } as any}
+          >
+            <Icon name={playing ? "pause" : "play"} size={19} color={p.on_accent} />
           </View>
         </View>
-        <View
-          role="button"
-          accessibilityLabel={playing ? "暂停" : "继续播放"}
-          testID="android-radio-onair-toggle"
-          onPress={togglePlayback}
-          style={{
-            width: 42,
-            height: 42,
-            borderRadius: 21,
-            backgroundColor: p.accent,
-            alignItems: "center",
-            justifyContent: "center",
-            ...pressMotion(r),
-          } as any}
-          activeStyle={{ opacity: 0.8, transform: [{ scale: 0.95 }] } as any}
-        >
-          <Icon name={playing ? "pause" : "play"} size={19} color={p.on_accent} />
-        </View>
+        <RadioNowPlayingPanel station={s} />
       </View>
     );
   };
@@ -567,6 +572,14 @@ function RadioResults() {
 }
 
 export function AndroidRadioPage() {
+  effect(() => {
+    const t = track();
+    const radioId = t?.kind === "radio" ? t.stationId ?? null : null;
+    const live = playbackActive();
+    const station = radioId ? stationById(radioId) ?? null : null;
+    return untracked(() => runRadioNowPlayingSession(station, live));
+  });
+
   return () => {
     const r = resolvedTheme();
     const p = r.palette;
