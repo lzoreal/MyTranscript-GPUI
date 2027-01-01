@@ -413,6 +413,8 @@ export function AndroidLivePage() {
     });
     return () => {
       invalidateAsrProbe();
+      // Follow/starting sessions belong to this page; leaving cancels any in-flight start and clears stale state.
+      stopLiveSession();
     };
   });
 
