@@ -61,6 +61,16 @@ class HostMediaRulesTest {
     }
 
     @Test
+    fun orientedVideoSizeAppliesContainerRotation() {
+        assertEquals(1080 to 1920, HostMediaRules.orientedVideoSize(1920, 1080, 90))
+        assertEquals(1080 to 1920, HostMediaRules.orientedVideoSize(1920, 1080, 270))
+        assertEquals(1080 to 1920, HostMediaRules.orientedVideoSize(1920, 1080, -90))
+        assertEquals(1920 to 1080, HostMediaRules.orientedVideoSize(1920, 1080, 0))
+        assertEquals(1920 to 1080, HostMediaRules.orientedVideoSize(1920, 1080, 180))
+        assertEquals(0 to 1080, HostMediaRules.orientedVideoSize(0, 1080, 90))
+    }
+
+    @Test
     fun clampsMatchTsDefaults() {
         assertEquals(640, HostMediaRules.clampFrameWidth(0))
         assertEquals(64, HostMediaRules.clampFrameWidth(1))

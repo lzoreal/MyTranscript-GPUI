@@ -112,6 +112,13 @@ internal object HostMediaRules {
 
     fun clampFrameWidth(maxWidth: Int): Int = if (maxWidth <= 0) 640 else maxWidth.coerceIn(64, 4096)
 
+    /** Applies container rotation (90/270 swap width/height); non-positive sizes pass through untouched. */
+    fun orientedVideoSize(width: Int, height: Int, rotationDegrees: Int): Pair<Int, Int> {
+        if (width <= 0 || height <= 0) return width to height
+        val normalized = ((rotationDegrees % 360) + 360) % 360
+        return if (normalized == 90 || normalized == 270) height to width else width to height
+    }
+
     fun clampBucketMs(bucketMs: Int): Int = if (bucketMs <= 0) 50 else bucketMs.coerceIn(10, 2000)
 
     /** Silent intervals (< [SILENT_RMS], at least [SILENT_MIN_SECS]) computed from RMS peaks. */

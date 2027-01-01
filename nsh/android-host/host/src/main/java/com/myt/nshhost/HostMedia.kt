@@ -328,7 +328,8 @@ internal object HostMedia {
         if (streams.isEmpty()) throw MediaHostException("invalid_media", "媒体中没有音频或视频轨道")
 
         val hasVideo = streams.any { it["kind"] == "video" }
-        if (durationSecs <= 0.0 || (hasVideo && streams.first { it["kind"] == "video" }.let { (it["width"] as Int) <= 0 || (it["height"] as Int) <= 0 })) {
+        val video = streams.firstOrNull { it["kind"] == "video" }
+        if (durationSecs <= 0.0 || video != null) {
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(file.absolutePath)
@@ -336,20 +337,17 @@ internal object HostMedia {
                     val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                     if (ms > 0) durationSecs = ms / 1000.0
                 }
-                if (hasVideo) {
-                    val video = streams.first { it["kind"] == "video" }
-                    if ((video["width"] as Int) <= 0 || (video["height"] as Int) <= 0) {
-                        val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-                        val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-                        val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-                        if (rotation == 90 || rotation == 270) {
-                            video["width"] = h
-                            video["height"] = w
-                        } else {
-                            video["width"] = w
-                            video["height"] = h
-                        }
+                if (video != null) {
+                    var width = video["width"] as Int
+                    var height = video["height"] as Int
+                    if (width <= 0 || height <= 0) {
+                        width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                        height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                     }
+                    val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                    val (orientedWidth, orientedHeight) = HostMediaRules.orientedVideoSize(width, height, rotation)
+                    video["width"] = orientedWidth
+                    video["height"] = orientedHeight
                 }
             } catch (_: Throwable) {
                 // Metadata is best-effort here; MediaExtractor already produced the streams.

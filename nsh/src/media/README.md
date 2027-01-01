@@ -54,18 +54,18 @@ import {
 
 | 能力 | Windows 桌面 | Android（nsh APK） | Web（wasm） |
 | --- | --- | --- | --- |
-| 容器探测（MP4/MOV/WebM/MKV/WAV/MP3/FLAC/OGG） | 可用（纯 Rust） | 可用（纯 Rust，随 nshm 编入） | 纯 Rust 理论可编入 wasm；本轮未做 Web 打包验证 |
-| 音频解码/波形/静音/16k WAV（symphonia） | 可用 | 可用（纯 Rust；Opus/WebM 等 symphonia 未覆盖编码走 ffmpeg 回退，Android 无 ffmpeg 时返回解码错误） | 同上；子进程能力不可用 |
-| 视频单帧提取 | 可用（本机 ffmpeg；支持 WinGet/`MYT_FFMPEG`/`C:\ffmpeg`/PATH） | 需平台后端：不内置 ffmpeg，返回 `ffmpeg_unavailable`；后续用 `MediaMetadataRetriever`/MediaCodec 注入 `VideoBackend` | 返回 `ffmpeg_unavailable`；后续用 WebCodecs/Canvas 注入 `VideoBackend` |
-| 16k WAV 转换（ffmpeg 回退） | 可用 | 无 ffmpeg 时仅 symphonia 覆盖的编码可用 | 无子进程 |
-| 本地 ASR（faster-whisper） | 可用（Python310 + faster-whisper + 本地模型缓存；离线） | 不可用：返回 `engine_unavailable`；后续可由 Android 宿主提供 Vosk/系统识别/服务端接口并注入 `AsrBackend` | 不可用：无子进程，返回 `engine_unavailable`；可注入远程/浏览器 WASM 后端 |
+| 容器探测（MP4/MOV/WebM/MKV/WAV/MP3/FLAC/OGG） | 可用（纯 Rust） | 可用（宿主 `HostMedia.probe`：MediaExtractor + MediaMetadataRetriever，返回显示方向宽高） | 纯 Rust 理论可编入 wasm；本轮未做 Web 打包验证 |
+| 音频解码/波形/静音/16k WAV（symphonia） | 可用 | 可用（宿主 `HostMedia.analyze` / `wav16k`：MediaCodec 解码 + 帧 RMS 分桶 + 流式线性重采样，支持 Opus/WebM 等格式；不依赖 ffmpeg） | 同上；子进程能力不可用 |
+| 视频单帧提取 | 可用（本机 ffmpeg；支持 WinGet/`MYT_FFMPEG`/`C:\ffmpeg`/PATH） | 可用（宿主 `HostMedia.frame`：MediaMetadataRetriever.getFrameAtTime + 等比缩放 JPEG q85；`ffmpegStatus()` 如实返回 ffmpeg 不可用但 `nativeExtraction:true`） | 返回 `ffmpeg_unavailable`；后续用 WebCodecs/Canvas 注入 `VideoBackend` |
+| 16k WAV 转换（ffmpeg 回退） | 可用 | 可用（宿主 MediaCodec 解码 + 重采样，不依赖 ffmpeg；≤16 MiB 回 base64，更大回缓存路径） | 无子进程 |
+| 本地 ASR（faster-whisper） | 可用（Python310 + faster-whisper + 本地模型缓存；离线） | 宿主 `HostAsr`：Vosk（反射，APK 未打包 JNI）→ 系统 SpeechRecognizer（Android 13+，设备端识别优先，单段真实文本无逐词时间戳）；都没有时 `engine_unavailable` | 不可用：无子进程，返回 `engine_unavailable`；可注入远程/浏览器 WASM 后端 |
 | 字幕 SRT 解析/导出 | 可用（纯 TS） | 可用 | 可用 |
 | 纯 TS PCM16 波形 | 可用（`waveformFromPcm16`） | 可用 | 可用 |
 
 ### 脱敏与降级说明
 
 - 没有模型/ffmpeg/原生能力时不会返回占位识别文本或空白假帧，只返回上表对应错误码与可读 `message`（例如 `本机没有 ffmpeg，无法提取视频帧`、`本机没有 Python 3.10 + faster-whisper`）。
-- Android/Web 平台后端尚未在 `nsh/android-host` 中实现 Kotlin/浏览器桥，属后续接入点；本轮未修改 `nsh.json` 能力，也不授予 JS 侧 `process` 权限（子进程只存在于 Rust 扩展内部）。
+- Android 端能力全部由 `nsh/android-host` 的 Kotlin 宿主（`HostMedia` / `HostAsr`）提供并经 `src/media/android.ts` 适配；Web 浏览器桥仍未实现，属后续接入点；本轮未修改 `nsh.json` 能力，也不授予 JS 侧 `process` 权限（子进程只存在于 Rust 扩展内部）。
 
 ## 已接入的页面调用点
 
@@ -93,7 +93,7 @@ Android 端不依赖 ffmpeg/python：`video.ts` / `audio.ts` 在未显式注入�
 
 `asr.ts` 在未显式注入后端时，若 `isAndroid() && hostAvailable()` 成立，自动改用 `androidAsrBackend`（`label: "android:host-asr"`）：
 
-- `detect()` → `myt.android.asr.status`：映射宿主 `{ok, backend, version, reason}` 为 `AsrEngineStatus`（`platform:"android"`）。宿主引擎优先级：Vosk（反射加载 `org.vosk.Model/Recognizer` 且 `files/vosk/model` 模型就绪）→ `android-speech-ondevice`（Android 12+ 设备端识别）→ `android-speech`（Android 13+ 系统识别器、`EXTRA_AUDIO_SOURCE` 喂 16k WAV、`EXTRA_PREFER_OFFLINE`）；都不可用时 `ok:false` 并在 `reason` 说明缺失项（当前 APK 未打包 Vosk JNI，故通常走系统识别器或如实报 `engine_unavailable`）。
+- `detect()` → `myt.android.asr.status`：映射宿主 `{ok, backend, version, reason}` 为 `AsrEngineStatus`（`platform:"android"`）。宿主引擎优先级：Vosk（反射加载 `org.vosk.Model/Recognizer` 且 `files/vosk/model` 模型就绪）→ `android-speech-ondevice`（Android 13+ 且 `isOnDeviceRecognitionAvailable`）→ `android-speech`（Android 13+ 系统识别器、`EXTRA_AUDIO_SOURCE` 喂 16k WAV、`EXTRA_PREFER_OFFLINE`）；都不可用时 `ok:false` 并在 `reason` 说明缺失项（当前 APK 未打包 Vosk JNI，故通常走系统识别器或如实报 `engine_unavailable`；Manifest 已声明 `<queries>` `android.speech.RecognitionService` 以满足 targetSdk 30+ 包可见性）。
 - `start(req)` → `myt.android.asr.start`（音频字节 base64 → 宿主先 MediaCodec 解码为 16 kHz 单声道 WAV，按 `maxSecs` 截断）；`poll(jobId)` → `myt.android.asr.poll`（`state/phase/pct/atSecs/durationSecs/segments/error`）；`cancel(jobId)` → `myt.android.asr.cancel`。
 - 分段真实性：Vosk 输出逐句词级时间戳分段；系统 `SpeechRecognizer` 只提供整段文本、没有时间戳，因此返回单个 `[0, durationSecs]` 分段（文本真实、时间粗粒度，绝不伪造逐词时间）。系统错误码映射为 `network_unavailable`/`no_speech`/`engine_busy`/`permission_denied`/`language_unavailable`/`speech_service_error` 等。
 - 降级边界：宿主桥缺失或超时（status 5 s、start 30 s、poll 5 s、cancel 4 s）返回 `capability_unavailable`；宿主 `engine_unavailable`/`engine_busy`/解码错误码原样透传；同一时刻仅一个系统识别任务（宿主返回 `engine_busy`）。非 Android 或单测环境不启用该后端。
