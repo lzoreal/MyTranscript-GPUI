@@ -455,18 +455,33 @@ const asrBusy = signal(false);
 const asrStatus = signal<string | null>(null);
 const asrError = signal<string | null>(null);
 let asrCancelRequested = false;
+let lastAsrInput: { bytes: Uint8Array; fileName: string } | null = null;
 
-export function openAsrPanel(): void {
-  asrError.set(null);
-  asrStatus.set(null);
-  asrBusy.set(false);
-  asrCancelledReset();
-  openTrSheet("asr");
+function refreshAsrEngine(): void {
+  if (asrChecking()) return;
   asrChecking.set(true);
   void detectAsrEngine()
     .then((res) => asrEngine.set(res))
-    .catch((e: any) => asrError.set(e?.message ?? String(e)))
+    .catch((e: any) =>
+      asrEngine.set({
+        ok: false,
+        backend: "faster-whisper",
+        python: "",
+        version: "",
+        reason: `检测转写引擎失败：${e?.message ?? String(e)}`,
+        platform: "unknown",
+      }),
+    )
     .finally(() => asrChecking.set(false));
+}
+
+export function openAsrPanel(): void {
+  openTrSheet("asr");
+  // 正在转写时重新打开面板不能把忙碌态/取消标记清掉，否则会出现并行转写任务。
+  if (!asrBusy()) {
+    asrCancelledReset();
+    refreshAsrEngine();
+  }
 }
 
 function asrCancelledReset(): void {
@@ -475,6 +490,50 @@ function asrCancelledReset(): void {
 
 function fileStem(name: string): string {
   return name.replace(/\.[^.]+$/, "").trim() || "本地转写";
+}
+
+async function runTranscription(bytes: Uint8Array, fileName: string): Promise<void> {
+  if (asrBusy()) return;
+  lastAsrInput = { bytes, fileName };
+  asrError.set(null);
+  asrCancelRequested = false;
+  asrBusy.set(true);
+  asrStatus.set("检测转写引擎…");
+  try {
+    const res = await transcribeAudio(
+      { bytes, fileName },
+      { model: DEFAULT_MODEL, language: DEFAULT_LANGUAGE },
+      {
+        onProgress: (prog) => {
+          if (asrCancelRequested) return;
+          if (prog.state === "running") asrStatus.set(prog.phase ? `${prog.phase} ${Math.round(prog.pct)}%` : `转写中 ${Math.round(prog.pct)}%`);
+          else if (prog.state === "done") asrStatus.set("转写完成");
+          else if (prog.phase) asrStatus.set(prog.phase);
+          else asrStatus.set("准备音频…");
+        },
+        shouldCancel: () => asrCancelRequested,
+      },
+    );
+    if (!res.ok) {
+      if (res.cancelled) showToast("已取消转写");
+      else asrError.set(res.error || "转写失败");
+      return;
+    }
+    const next = segmentsToDoc(res.segments, res.durationSecs);
+    if (next.cues.length === 0) {
+      asrError.set("没有识别出文字");
+      return;
+    }
+    commitTranscript(next, { title: fileStem(fileName), show: "本地转写", date: "" });
+    showToast("转写完成");
+    closeTrSheet();
+  } catch (e: any) {
+    asrError.set(e?.message ?? String(e));
+  } finally {
+    asrCancelRequested = false;
+    asrBusy.set(false);
+    asrStatus.set(null);
+  }
 }
 
 async function pickAudioAndTranscribe(): Promise<void> {
@@ -493,39 +552,9 @@ async function pickAudioAndTranscribe(): Promise<void> {
       asrError.set("音频文件为空");
       return;
     }
-    asrCancelRequested = false;
-    asrBusy.set(true);
-    asrStatus.set("检测转写引擎…");
-    const res = await transcribeAudio(
-      { bytes, fileName: picked.name || "audio" },
-      { model: DEFAULT_MODEL, language: DEFAULT_LANGUAGE },
-      {
-        onProgress: (prog) => {
-          if (prog.state === "running") asrStatus.set(prog.phase ? `${prog.phase} ${Math.round(prog.pct)}%` : `转写中 ${Math.round(prog.pct)}%`);
-          else if (prog.state === "done") asrStatus.set("转写完成");
-          else if (prog.phase) asrStatus.set(prog.phase);
-          else asrStatus.set("准备音频…");
-        },
-        shouldCancel: () => asrCancelRequested,
-      },
-    );
-    if (!res.ok) {
-      if (!res.cancelled) asrError.set(res.error || "转写失败");
-      return;
-    }
-    const next = segmentsToDoc(res.segments, res.durationSecs);
-    if (next.cues.length === 0) {
-      asrError.set("没有识别出文字");
-      return;
-    }
-    commitTranscript(next, { title: fileStem(picked.name || "audio"), show: "本地转写", date: "" });
-    showToast("转写完成");
-    closeTrSheet();
+    await runTranscription(bytes, picked.name || "audio");
   } catch (e: any) {
     asrError.set(e?.message ?? String(e));
-  } finally {
-    asrBusy.set(false);
-    asrStatus.set(null);
   }
 }
 
@@ -534,6 +563,8 @@ export function AsrPanel() {
     const p = resolvedTheme().palette;
     const eng = asrEngine();
     const busy = asrBusy();
+    const checking = asrChecking();
+    const engineOk = !!eng && eng.ok;
     return (
       <View style={{ paddingHorizontal: 20, paddingBottom: 10 }}>
         <SheetLabel text="本集文字稿" />
@@ -558,8 +589,8 @@ export function AsrPanel() {
           />
         </View>
         <SheetLabel text="离线语音转写" />
-        <Txt size={12.5} weight={500} color={p.muted} style={{ marginBottom: 4 }}>
-          {asrChecking()
+        <Txt size={12.5} weight={500} color={p.muted} style={{ marginBottom: 4 }} testID="asr-engine-status">
+          {checking
             ? "正在检测转写引擎…"
             : eng
               ? eng.ok
@@ -567,14 +598,33 @@ export function AsrPanel() {
                 : eng.reason || "本机没有可用的本地转写引擎"
               : "尚未检测"}
         </Txt>
-        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
           <ActionChip
             testID="asr-pick-audio"
             label={busy ? "转写中…" : "选择音频转写"}
             tone="accent"
-            disabled={busy}
+            disabled={busy || checking || !engineOk}
             onPress={() => void pickAudioAndTranscribe()}
           />
+          {!busy ? (
+            <ActionChip
+              testID="asr-retry"
+              label="重试转写"
+              disabled={!engineOk || !lastAsrInput || !asrError()}
+              onPress={() => {
+                const input = lastAsrInput;
+                if (input) void runTranscription(input.bytes, input.fileName);
+              }}
+            />
+          ) : null}
+          {!busy ? (
+            <ActionChip
+              testID="asr-redetect"
+              label={checking ? "检测中…" : "重新检测"}
+              disabled={checking}
+              onPress={refreshAsrEngine}
+            />
+          ) : null}
           {busy ? (
             <ActionChip
               testID="asr-cancel"
@@ -582,6 +632,7 @@ export function AsrPanel() {
               tone="danger"
               onPress={() => {
                 asrCancelRequested = true;
+                asrStatus.set("正在取消…");
               }}
             />
           ) : null}

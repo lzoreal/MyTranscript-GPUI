@@ -1002,9 +1002,12 @@ export const INTENSIVE_HINTS = [
   "合上文字，用一句话复述；写下来就存进本集笔记。",
 ];
 export const INTENSIVE_DONE_HINT = "这集四步都走完了。可以重来，或去下一集。";
+export const INTENSIVE_EMPTY_TOAST = "先播放一集，载入文字稿后再用精听四步。";
 
 export const intensiveProgress = signal<Record<string, boolean[]>>({});
 export const intensiveOpen = signal(false);
+/** 精听「看稿」步骤请求把当前句滚回视野（页面 effect 订阅）。 */
+export const intensiveRevealTick = signal(0);
 
 export function normalizeSteps(raw: any): boolean[] {
   if (!Array.isArray(raw)) return [false, false, false, false];
@@ -1030,7 +1033,8 @@ export function intensiveHint(steps: boolean[]): string {
 }
 
 export function isIntensiveBlind(steps: boolean[]): boolean {
-  return steps[0] === true && steps[1] !== true;
+  // 盲听在「看稿」或「复述」完成后都应解除（旧 NotesController 的 step 3 也会清 blind）。
+  return steps[0] === true && steps[1] !== true && steps[3] !== true;
 }
 
 function persistIntensive(next: Record<string, boolean[]>): void {
@@ -1053,6 +1057,52 @@ export function resetIntensive(episodeId: string): void {
   const next = { ...intensiveProgress() };
   delete next[episodeId];
   persistIntensive(next);
+}
+
+// ---------- word lookup helpers ----------
+
+/** 对齐旧 VocabStore.fallbackMeaning：无词典结果时给出词形提示，不伪造释义。 */
+export function wordFormHint(word: string): string {
+  const w = word.trim().toLowerCase();
+  if (!w) return "";
+  if (w.endsWith("ing") && w.length > 4) return "疑似 -ing 形式，可结合原句判断词义";
+  if (w.endsWith("ed") && w.length > 3) return "疑似 -ed 过去式/过去分词形式";
+  if (w.endsWith("s") && !w.endsWith("ss") && w.length > 4) return "疑似复数或第三人称单数形式";
+  if (w.endsWith("ly") && w.length > 4) return "疑似 -ly 副词形式";
+  return "";
+}
+
+/** 网页词典兜底地址（旧 SystemDictionary 的网页兜底同源）。 */
+export function dictionaryUrl(word: string): string {
+  return `https://cn.bing.com/dict/search?q=${encodeURIComponent(word.trim())}`;
+}
+
+// ---------- episode chapters (RSS chapters of the current podcast episode) ----------
+
+export interface TrChapter {
+  startSec: number;
+  title: string;
+}
+
+export function episodeChapters(
+  trackLike: { podcastId?: string; episodeGuid?: string } | null | undefined,
+  subs: Array<{ id?: string; items?: Array<{ guid?: string; chapters?: Array<{ startSec?: number; title?: string }> }> }> | null | undefined,
+): TrChapter[] {
+  const podcastId = trackLike?.podcastId ?? "";
+  const guid = trackLike?.episodeGuid ?? "";
+  if (!podcastId || !guid || !Array.isArray(subs)) return [];
+  const sub = subs.find((s) => s && s.id === podcastId);
+  const item = sub && Array.isArray(sub.items) ? sub.items.find((it) => it && it.guid === guid) : null;
+  const raw = item && Array.isArray(item.chapters) ? item.chapters : [];
+  const chapters: TrChapter[] = [];
+  for (const ch of raw) {
+    if (!ch) continue;
+    const start = Number(ch.startSec);
+    if (!Number.isFinite(start) || start < 0) continue;
+    chapters.push({ startSec: start, title: typeof ch.title === "string" ? ch.title.trim() : "" });
+  }
+  chapters.sort((a, b) => a.startSec - b.startSec);
+  return chapters.map((ch, i) => ({ ...ch, title: ch.title || `第 ${i + 1} 章` }));
 }
 
 // ---------- bootstrap ----------

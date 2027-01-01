@@ -8,11 +8,13 @@ import { clockLabel } from "../../transcript/document";
 import { currentEpisodeId, transcriptDoc, transcriptMeta } from "../../ai/state";
 import { ActionChip } from "./AndroidUi";
 import {
+  INTENSIVE_EMPTY_TOAST,
   INTENSIVE_NAMES,
   doneCount,
   intensiveHint,
   intensiveOpen,
   intensiveProgress,
+  intensiveRevealTick,
   markIntensiveStep,
   notesFor,
   isIntensiveBlind,
@@ -22,7 +24,13 @@ import {
 } from "./transcriptState";
 import { activeCueIndex, repeatLoop, startRepeatLine, stopRepeat } from "./transcriptPlayback";
 
-const noteDraft = signal("");
+// 复述草稿按单集隔离，切集不会把上一集的草稿带进来。
+const noteDraft = signal<{ episodeId: string; text: string }>({ episodeId: "", text: "" });
+
+function draftFor(episodeId: string): string {
+  const d = noteDraft();
+  return d.episodeId === episodeId ? d.text : "";
+}
 
 export function IntensivePanel() {
   return () => {
@@ -36,18 +44,27 @@ export function IntensivePanel() {
     const notesCount = notesFor(epId).filter((n) => n.kind === "intensive").length;
     const hint = doc.cues.length === 0 ? "文字稿尚未加载。" : intensiveHint(steps);
     void intensiveProgress();
+    const draft = draftFor(epId);
     const markStep = (index: number) => {
+      if (doc.cues.length === 0) {
+        showToast(INTENSIVE_EMPTY_TOAST);
+        return;
+      }
       markIntensiveStep(epId, index);
-      if (index === 2 && doc.cues.length > 0) {
+      if (index === 1) {
+        intensiveRevealTick.set(intensiveRevealTick() + 1);
+      }
+      if (index === 2) {
         const at = Math.min(doc.cues.length - 1, Math.max(0, activeCueIndex(doc, playback().current)));
         const cue = doc.cues[at];
         startRepeatLine(cue.t, cue.end > cue.t ? cue.end : cue.t + 2, 3);
+        showToast("连播 3 遍当前句，跟着读。");
       }
     };
     const saveNote = () => {
-      const body = noteDraft().trim();
+      const body = draft.trim();
       if (!body) {
-        showToast("先写一句复述");
+        showToast("先写一句复述再保存。");
         return;
       }
       addLocalNote({
@@ -61,8 +78,8 @@ export function IntensivePanel() {
         source: `${meta.show || meta.title}`,
         startSec: Math.max(0, playback().current || 0),
       });
-      noteDraft.set("");
-      showToast("已存为笔记");
+      noteDraft.set({ episodeId: epId, text: "" });
+      showToast("复述已存进本集笔记。");
     };
     return (
       <View testID="intensive-panel" style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
@@ -85,7 +102,8 @@ export function IntensivePanel() {
             testID="intensive-reset"
             onPress={() => {
               resetIntensive(epId);
-              noteDraft.set("");
+              noteDraft.set({ episodeId: epId, text: "" });
+              showToast("这集的精听进度已清空。");
             }}
             style={{ paddingHorizontal: 8, paddingVertical: 6, borderRadius: 10, ...pressMotion(r) } as any}
           >
@@ -133,9 +151,9 @@ export function IntensivePanel() {
             >
               <Input
                 testID="intensive-note-input"
-                value={noteDraft()}
+                value={draft}
                 placeholder="复述这一句…"
-                onChange={(e: { value: string }) => noteDraft.set(e.value)}
+                onChange={(e: { value: string }) => noteDraft.set({ episodeId: epId, text: e.value })}
                 style={{
                   height: 38,
                   color: p.ink,

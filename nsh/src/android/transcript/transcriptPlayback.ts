@@ -25,7 +25,9 @@ export function seekToTranscriptTime(sec: number): boolean {
     showToast("直播中无法跳转");
     return false;
   }
-  if (!t || !t.transcript) {
+  // 只有完全没有播放对象时才回落到演示音频；已有真实单集（即使没有 transcript 字段）
+  // 必须直接 seek，不能把正在播的节目替换成演示轨。
+  if (!t) {
     playDemo({ openPlayer: false });
   }
   const now = track();
@@ -40,11 +42,13 @@ export function startRepeatLine(startSec: number, endSec: number, passes = 3): v
   if (!seekToTranscriptTime(startSec)) return;
   repeatLoop.set({ startSec, endSec: Math.max(endSec, startSec + 0.8), left: passes });
   lastLoopAt = Date.now();
-  showToast(`复读 ${passes} 遍`);
+  showToast(`复读当前句 ${passes} 遍`);
 }
 
 export function stopRepeat(): void {
+  if (!repeatLoop()) return;
   repeatLoop.set(null);
+  showToast("已停止复读");
 }
 
 export function toggleRepeatAt(sec: number, endSec: number): void {
@@ -66,7 +70,9 @@ export function tickRepeatLoop(curSec: number): void {
         seekTo(r.startSec);
         if (playback().status !== "playing" && playback().status !== "loading") resumePlayback();
       } else {
+        // 最后一遍播完停在该句句尾（对齐旧 PlaybackRules.repeatTick 的 pause）。
         repeatLoop.set(null);
+        if (playback().status === "playing" || playback().status === "loading") pausePlayback();
       }
     }
   }

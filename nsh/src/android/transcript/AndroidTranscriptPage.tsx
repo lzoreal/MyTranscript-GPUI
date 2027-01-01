@@ -2,8 +2,8 @@
 
 import { Scroll, View, effect, safeArea, signal } from "nsh";
 import { Input } from "nsh/base";
-import { goBack, openScreen, playback, playDemo, resolvedTheme, showToast, track } from "../../store";
-import { IconButton, Txt, pressMotion } from "../../ui";
+import { goBack, openScreen, playback, playDemo, podcastSubscriptions, resolvedTheme, showToast, track } from "../../store";
+import { Icon, IconButton, Txt, pressMotion } from "../../ui";
 import { alpha, luminance } from "../../theme/color";
 import { clockLabel } from "../../transcript/document";
 import { displayName } from "../../transcript/speaker";
@@ -14,7 +14,9 @@ import {
   TR_TABS,
   bookmarksFor,
   closeTrSheet,
+  episodeChapters,
   intensiveOpen,
+  intensiveRevealTick,
   isBookmarked,
   notesFor,
   openLineSheet,
@@ -61,6 +63,7 @@ export function AndroidTranscriptPage() {
   const rowRefs = new Map<number, any>();
   let lastAutoIndex = -100;
   let lastAutoEp = "";
+  let lastIntensiveReveal = intensiveRevealTick();
 
   effect(() => {
     queueMicrotask(() => {
@@ -94,6 +97,22 @@ export function AndroidTranscriptPage() {
     if (repeatLoop() !== null) {
       queueMicrotask(() => tickRepeatLoop(cur));
     }
+  });
+
+  effect(() => {
+    const tick = intensiveRevealTick();
+    if (tick === lastIntensiveReveal) return;
+    lastIntensiveReveal = tick;
+    if (tick <= 0) return;
+    queueMicrotask(() => {
+      const doc = transcriptDoc();
+      if (doc.cues.length === 0) return;
+      trTab.set("text");
+      const t = track();
+      const idx = t && !t.isLive ? Math.min(doc.cues.length - 1, Math.max(0, activeCueIndex(doc, playback().current))) : 0;
+      setTimeout(() => revealNode(rowRefs.get(idx)), 60);
+      setTimeout(() => revealNode(rowRefs.get(idx)), 160);
+    });
   });
 
   effect(() => {
@@ -133,13 +152,17 @@ export function AndroidTranscriptPage() {
     const active = t && !t.isLive ? activeCueIndex(doc, playback().current) : -1;
     const customNames = speakerNames();
     const study = studyStore();
-    const query = trSearchQuery().trim().toLowerCase();
+    const rawQuery = trSearchQuery().trim();
+    const query = rawQuery.toLowerCase();
     void searchQueryVersion();
-    const hits: number[] = query
-      ? doc.cues
-          .map((c, i) => (c.en.toLowerCase().includes(query) || (c.zh ?? "").toLowerCase().includes(query) ? i : -1))
-          .filter((i) => i >= 0)
-      : [];
+    const hitsFor = (raw: string): number[] => {
+      const q = raw.trim().toLowerCase();
+      if (!q) return [];
+      return doc.cues
+        .map((c, i) => (c.en.toLowerCase().includes(q) || (c.zh ?? "").toLowerCase().includes(q) ? i : -1))
+        .filter((i) => i >= 0);
+    };
+    const hits: number[] = hitsFor(rawQuery);
     const hitPos = hits.length > 0 ? Math.min(Math.max(0, searchHitIdx()), hits.length - 1) : -1;
     const activeHitCue = hitPos >= 0 ? hits[hitPos] : -1;
     const blind = blindActiveFor(epId);
@@ -247,15 +270,32 @@ export function AndroidTranscriptPage() {
     const renderSearchBar = () => (
       <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <View style={{ flex: 1, height: 44, borderRadius: 22, paddingHorizontal: 16, justifyContent: "center", backgroundColor: alpha(p.ink, dark ? 0.08 : 0.05) }}>
+          <View
+            style={{
+              flex: 1,
+              height: 44,
+              borderRadius: 22,
+              paddingHorizontal: 16,
+              flexDirection: "row",
+              alignItems: "center",
+              backgroundColor: alpha(p.ink, dark ? 0.08 : 0.05),
+            }}
+          >
             <Input
               testID="tr-search-input"
               value={trSearchQuery()}
               placeholder="本集内查找"
               onChange={(e: { value: string }) => {
-                trSearchQuery.set(e.value);
+                const next = e.value;
+                trSearchQuery.set(next);
                 searchHitIdx.set(0);
                 searchQueryVersion.set(searchQueryVersion() + 1);
+                const nextHits = hitsFor(next);
+                if (nextHits.length > 0) {
+                  const cueIdx = nextHits[0];
+                  setTimeout(() => revealNode(rowRefs.get(cueIdx)), 90);
+                  setTimeout(() => revealNode(rowRefs.get(cueIdx)), 180);
+                }
               }}
               onSubmit={() => {
                 if (hits.length > 0) {
@@ -264,6 +304,7 @@ export function AndroidTranscriptPage() {
                 }
               }}
               style={{
+                flex: 1,
                 height: 42,
                 color: p.ink,
                 placeholderColor: p.dim,
@@ -274,6 +315,21 @@ export function AndroidTranscriptPage() {
                 backgroundColor: "transparent",
               } as any}
             />
+            {trSearchQuery().length > 0 ? (
+              <View
+                role="button"
+                accessibilityLabel="清空查找"
+                testID="tr-search-clear"
+                onPress={() => {
+                  trSearchQuery.set("");
+                  searchHitIdx.set(0);
+                  searchQueryVersion.set(searchQueryVersion() + 1);
+                }}
+                style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", ...pressMotion(r) } as any}
+              >
+                <Icon name="close" size={13} color={p.muted} />
+              </View>
+            ) : null}
           </View>
           <GlyphButton
             name="chevron-left"
@@ -287,19 +343,23 @@ export function AndroidTranscriptPage() {
             color={p.muted}
           />
         </View>
-        {query ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
-            <Txt size={12.5} weight={600} color={hits.length > 0 ? p.accent : p.dim} style={{ flex: 1 }} testID="tr-search-status">
-              {hits.length > 0 ? `${hitPos + 1}/${hits.length} 句` : "没有找到"}
-            </Txt>
-            {hits.length > 0 ? (
-              <>
-                <ActionChip testID="tr-search-prev" label="上一处" height={30} onPress={() => goSearchHit(-1)} />
-                <ActionChip testID="tr-search-next" label="下一处" height={30} onPress={() => goSearchHit(1)} />
-              </>
-            ) : null}
-          </View>
-        ) : null}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
+          <Txt
+            size={12.5}
+            weight={600}
+            color={!query ? p.dim : hits.length > 0 ? p.accent : p.dim}
+            style={{ flex: 1 }}
+            testID="tr-search-status"
+          >
+            {!query ? "输入英文或中文关键词" : hits.length > 0 ? `共 ${hits.length} 句匹配 · 第 ${hitPos + 1} 句` : `没有匹配「${rawQuery}」`}
+          </Txt>
+          {hits.length > 0 ? (
+            <>
+              <ActionChip testID="tr-search-prev" label="上一处" height={30} onPress={() => goSearchHit(-1)} />
+              <ActionChip testID="tr-search-next" label="下一处" height={30} onPress={() => goSearchHit(1)} />
+            </>
+          ) : null}
+        </View>
       </View>
     );
 
@@ -352,6 +412,7 @@ export function AndroidTranscriptPage() {
                     current={i === active}
                     bookmarked={isBookmarked(epId, cue.t)}
                     searchHit={i === activeHitCue ? "active" : hits.includes(i) ? "hit" : "none"}
+                    searchQuery={query}
                     meta={{ episodeId: epId, episodeTitle: meta.title, show: meta.show }}
                     speakerLabel={speakerLabel}
                     lookupEnabled={trLookup()}
@@ -514,13 +575,53 @@ export function AndroidTranscriptPage() {
       );
     };
 
+    const renderSeriesTab = () => {
+      const chapters = episodeChapters(t, podcastSubscriptions());
+      if (chapters.length === 0) return <EmptyHint text="还没有章节" testID="tr-series-empty" />;
+      let curChapter = 0;
+      for (let i = 0; i < chapters.length; i++) {
+        if (chapters[i].startSec <= curSec + 0.05) curChapter = i;
+      }
+      return (
+        <Scroll testID="tr-series-scroll" style={{ flex: 1 }} contentStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 40 }}>
+          <View style={{ gap: 4 }}>
+            {chapters.map((ch, i) => (
+              <View
+                role="button"
+                accessibilityLabel={`跳到章节 ${ch.title}`}
+                testID={`tr-chapter-${i}`}
+                onPress={() => {
+                  seekToTranscriptTime(ch.startSec);
+                  trTab.set("text");
+                }}
+                style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, ...pressMotion(r) } as any}
+              >
+                <Txt
+                  size={15}
+                  weight={i === curChapter ? 700 : 500}
+                  color={i === curChapter ? p.accent : p.ink}
+                  numberOfLines={2}
+                  style={{ flex: 1, paddingRight: 10 }}
+                >
+                  {ch.title}
+                </Txt>
+                <Txt size={12} font="mono" weight={600} color={i === curChapter ? p.accent : p.dim}>
+                  {clockLabel(ch.startSec)}
+                </Txt>
+              </View>
+            ))}
+          </View>
+        </Scroll>
+      );
+    };
+
     const renderPanel = () => {
       const tab = trTab();
       if (tab === "text") return renderTextTab();
       if (tab === "notes") return renderNotesTab();
       if (tab === "marks") return renderMarksTab();
       if (tab === "vocab") return renderVocabTab();
-      return <EmptyHint text="还没有章节" testID="tr-series-empty" />;
+      return renderSeriesTab();
     };
 
     // Focus mode: whole-screen current sentence follower.
@@ -546,6 +647,7 @@ export function AndroidTranscriptPage() {
                 accessibilityLabel="跳到这句"
                 testID="tr-focus-cue"
                 onPress={() => seekToTranscriptTime(cue.t)}
+                onLongPress={() => openLineSheet(idx)}
                 style={{ gap: 10, ...pressMotion(r) } as any}
               >
                 <Txt size={12} font="mono" weight={700} color={p.accent}>
@@ -596,6 +698,8 @@ export function AndroidTranscriptPage() {
               }}
             />
           </View>
+          {trSheet() === "line" ? <LineSheet /> : null}
+          {trSheet() === "note" ? <LineNoteSheet /> : null}
           <WordSheet />
         </View>
       );
