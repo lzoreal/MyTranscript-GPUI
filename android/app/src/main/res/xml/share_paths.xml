@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="share_cards" path="share-cards/" />
+    <!-- 应用内更新：filesDir/updates/ 下已下载的 APK 通过 FileProvider 授权给系统安装器。 -->
+    <files-path name="updates" path="updates/" />
+</paths>

@@ -1,0 +1,242 @@
+{
+ "shows": [
+  {
+   "slug": "crime-junkie",
+   "name": "Crime Junkie",
+   "feed": "https://feeds.simplecast.com/qm_9xx0g",
+   "artwork": "https://image.simplecastcdn.com/images/a1a87b67-2865-4234-a087-b342aa30c358/ae42d51b-df99-4b19-bb3f-09f25598bcdd/3000x3000/crimejunkie-logo-registered.jpg?aid=rss_feed",
+   "description": "Does hearing about a true crime case always leave you scouring the internet for the truth behind the story? Dive into your next mystery with Crime Junkie. Every Monday, join your host Ashley Flowers as she unravels all the details of infamous and underreported true crime cases with her best friend Brit Prawat. From cold cases to missing persons and heroes in our community who seek justice, Crime Junkie is your destination for theories and stories you won’t hear anywhere else. Whether you&apos;re a seasoned true crime enthusiast or new to the genre, you&apos;ll find yourself on the edge of your",
+   "language": "en-us",
+   "categories": [
+    "True Crime",
+    "Society & Culture"
+   ],
+   "episode_count": 534,
+   "transcript_count": 0,
+   "latest_transcript_count": 0,
+   "latest_published_at": "2026-12-07T08:00:00.000Z",
+   "latest": [
+    {
+     "id": "9d77388c-194c-4e5f-b618-f6e0a1de0853",
+     "title": "MISSING: Rosa “Rosita” Camacho",
+     "date": "Mon, 7 Dec 2026 08:00:00 +0000",
+     "duration": "00:51:59",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/cb33e59d-f945-40b7-8e02-bda01fc82003/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=cb33e59d-f945-40b7-8e02-bda01fc82003&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/3da7fd14-ef8c-45cb-bb73-188e3b75bd38/3000x3000/rosa_rosita_camacho.png?aid=rss_feed",
+     "description": "In October 1997, 21-year-old Rosa Delgado and her 4-year-old daughter, Rosa \"Rosita\" Camacho, walked to a neighborhood bodega in Hartford, Connecticut, for milk and diapers and never came home. About a month later, Rosa's remains were found in a New Jersey lake, but there was no sign of Rosita. Now the FBI is asking for Crime Junkies' help in an investigation that has long centered on one of Hartford Police Department's own: Rosita's father.If you know anything about the disappearance of Rosa “Rosita” Camacho, please submit a tip at tips.fbi.gov or call the FBI’s New Haven office at 203-777-63",
+     "transcript": null
+    },
+    {
+     "id": "015d27fc-7ec8-4809-b2a9-50c06e266f2a",
+     "title": "MURDERED: Erica Pedroza",
+     "date": "Mon, 30 Nov 2026 08:00:00 +0000",
+     "duration": "00:44:18",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/c35cd8c5-20e3-418d-870f-5f3da6a9b138/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=c35cd8c5-20e3-418d-870f-5f3da6a9b138&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/4fcf1994-3761-49e6-9842-281aad57c8c5/3000x3000/erica_pedroza_episodic_cover.png?aid=rss_feed",
+     "description": "When 35-year-old Erica Pedroza is found shot in her bed in Camby, Indiana, in July 2023, police quickly hone in on her husband. The problem is that he was at work an hour away all night. But a missing gun, missing cash and his own story keep pointing investigators back to him. Then, a tip from another state threatens to upend the case. So how did he do it? And did he do it alone? Those are the questions we’ll be discussing in this week's episode.&nbsp;If you or someone you know is experiencing domestic violence, help is available through the National Domestic Violence Hotline by texting ‘START",
+     "transcript": null
+    },
+    {
+     "id": "8b82de46-f36a-4787-b7b0-c5e5b77d8aab",
+     "title": "MURDERED: Toni Tedder",
+     "date": "Mon, 23 Nov 2026 08:00:00 +0000",
+     "duration": "01:05:21",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/dfd3788e-7f39-4c17-b7b5-64b2dc6eebb3/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=dfd3788e-7f39-4c17-b7b5-64b2dc6eebb3&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/8751f640-b834-495b-8a0f-a3b6187c8f7c/3000x3000/toni_tedder_episodic_cover.png?aid=rss_feed",
+     "description": "Toni Tedder’s 1990 murder is still unsolved despite there being a credible eye witness and potential evidence left behind. Toni’s attack was brazen, as she was stabbed in the heart while sleeping on the couch in her family’s living room, a seemingly safe place for the teen to be. But even in 2026, detectives disagree on who the strongest suspect is. Today’s investigators are banking on unknown male DNA left behind on Toni’s body being the key to long-awaited answers and justice for the Tedder family.&nbsp;For a deeper dive into some of the other investigations we discuss in this episode, liste",
+     "transcript": null
+    },
+    {
+     "id": "5f120cf3-767a-493e-82e9-24dfbc85730c",
+     "title": "MISSING: Lisa Jameson",
+     "date": "Mon, 16 Nov 2026 08:00:00 +0000",
+     "duration": "01:13:58",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/1b71380c-0285-4064-b26f-362464e5fade/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=1b71380c-0285-4064-b26f-362464e5fade&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/f03e92bf-a14c-46af-934e-985ec28cb9ed/3000x3000/lisa_jameson_show_tile.png?aid=rss_feed",
+     "description": "When Lisa Jameson vanished on her way home from an overnight shift in 1991, she left behind her 2-year-old son and a car that would later turn up at an adult bookstore. Decades of silence later, a song written by her son brought the case back to life. Now, with her original case file destroyed and new questions about what really happened that morning, her family needs Crime Junkies’ help.If you know anything at all about the disappearance of Lisa Jameson from Chandler, Arizona, in 1991, please contact the Gilbert Police Department by calling 480-503-6500. You can also email us at tips@audiochu",
+     "transcript": null
+    },
+    {
+     "id": "695de41a-1d93-4583-857b-137829cf8532",
+     "title": "SERIAL KILLER: Homer Jackson",
+     "date": "Mon, 9 Nov 2026 08:00:00 +0000",
+     "duration": "00:58:41",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/6e0c76a1-632d-453b-bc81-27630004294f/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=6e0c76a1-632d-453b-bc81-27630004294f&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/a861db3e-8a84-4c69-9260-08ef98acfac6/3000x3000/homer_jackson_episodic_cover.png?aid=rss_feed",
+     "description": "In 2008, a single fingerprint from a vacant Portland house linked Homer Lee Jackson III to the 1983 murder of 14-year-old Angela Anderson. Detectives went on to tie him to the deaths of Tonja Harry, Latanga Watts and Lawauna Triplet, and they suspected him in Essie Jackson’s too. But the evidence against him was far less clean than the headlines suggested, and some have wondered whether police actually solved these murders, or just closed them.If you have any information about Homer Jackson - or the deaths of Essie Jackson, Tonja Harry, Angela Anderson, Latanga Watts or Lawauna Triplet - reach",
+     "transcript": null
+    },
+    {
+     "id": "cf65a09e-f94e-41c6-861b-9176b4cbba8a",
+     "title": "MYSTERIOUS DEATH OF: Heather Turner Part 2",
+     "date": "Mon, 2 Nov 2026 08:00:00 +0000",
+     "duration": "01:03:47",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/3810a567-bbe4-4469-a184-e763ed7914c0/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=3810a567-bbe4-4469-a184-e763ed7914c0&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/9b473ee0-8079-43b5-8082-961229c29126/3000x3000/cropped_1792756195079.jpg?aid=rss_feed",
+     "description": "Nine years after Heather Turner was found dead on her bathroom floor in Dallas, Georgia, the questions surrounding her final night haven’t gone away. They’ve only gotten louder. Her husband Andy says they spent the night together before he woke up to the sound of a gunshot. But Heather had been telling people she planned to leave him that very weekend. Then there’s a five-word note, a bathroom wall the coroner said looked washed, and an anonymous source who says something they overheard just before Heather’s service still gives them chills. This is part 2 of Heather Turner’s story.If you or an",
+     "transcript": null
+    },
+    {
+     "id": "90a4e5ac-864c-4b19-aef1-67ef421102f5",
+     "title": "MYSTERIOUS DEATH OF: Heather Turner Part 1",
+     "date": "Mon, 26 Oct 2026 07:00:00 +0000",
+     "duration": "00:44:58",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/31b05471-0084-432d-9c5f-c6e822daadb9/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=31b05471-0084-432d-9c5f-c6e822daadb9&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/884dcca2-837c-4988-91dd-788284f4717b/3000x3000/heather_turner_part_1_episodic_cover.png?aid=rss_feed",
+     "description": "In the early hours of May 4, 2017, responding deputies arrived at a home in Dallas, GA after receiving a report of a woman with a gunshot wound to the head. While it first appeared to be death by suicide, questions started to swirl when the right people looked in the right places. And slowly the truth behind this picture-perfect marriage came to light, showcasing a whole different story behind closed doors. Thanks to people like Mary Alldredge, and other friends and loved ones of Heather, we’ve been able to take a deep dive into the many questions surrounding the mysterious death of Heather Tu",
+     "transcript": null
+    },
+    {
+     "id": "c9773075-6a68-477f-803a-ffe4bba0a930",
+     "title": "MURDERED: Nori Amaya",
+     "date": "Mon, 19 Oct 2026 07:00:00 +0000",
+     "duration": "00:54:07",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/9cb3f776-7e8c-4303-8104-b87ed79b4bf2/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=9cb3f776-7e8c-4303-8104-b87ed79b4bf2&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/1f269751-3d7e-4202-868d-2ba648833b9f/3000x3000/cropped_1791986887034.jpg?aid=rss_feed",
+     "description": "On Halloween night in 2009, 38-year-old D.C. restaurateur and salsa queen Nori Amaya went out dancing, came home alone, and was found strangled in her bed two days later. Police have DNA and hours of surveillance footage, but in a building full of people in Halloween masks, they've never been able to identify her killer. Sixteen years later, the key to solving this case could be a secret someone in Nori's world is still keeping, or something that went missing from her apartment the night she died.If you have any information about the murder of Nori Amaya, please call the Metropolitan Police De",
+     "transcript": null
+    },
+    {
+     "id": "b3c5373d-b7bc-4713-9940-4dfb78bdbd00",
+     "title": "MISSING: Gregory ‘Keith’ Mann Jr.",
+     "date": "Mon, 12 Oct 2026 07:00:00 +0000",
+     "duration": "00:31:15",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/da8fa9b1-0bcb-44c4-8609-3eccd759ad79/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=da8fa9b1-0bcb-44c4-8609-3eccd759ad79&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/48c811b8-e1a7-47fa-bc3a-d0d7a615e84b/3000x3000/cropped_1791751349719.jpg?aid=rss_feed",
+     "description": "It’s the kind of detail that lingers: a meeting, just after midnight… that no one can explain. In May 1997, 20-year-old Keith Mann was building a future—new apartment, new job, new fiancée. But sometime after being dropped off at home late that night, Keith stepped back out into the dark to meet someone. By morning, he was gone. The only thing left behind was a borrowed car from the dealership he’d been working at. Found abandoned in a church parking lot right next to his parent’s home.&nbsp;Decades later, that midnight meeting is still a mystery. No one has ever come forward. If you remember ",
+     "transcript": null
+    },
+    {
+     "id": "8486c4e0-8540-4310-b8fb-9f9a10735e8d",
+     "title": "INFAMOUS: The Horsch House of Horrors",
+     "date": "Mon, 5 Oct 2026 07:00:00 +0000",
+     "duration": "00:58:15",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/895eb0ba-a05b-4111-a5ce-eea27de9259d/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=895eb0ba-a05b-4111-a5ce-eea27de9259d&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/e4081e61-aff3-4161-ae1a-fbc123b74907/3000x3000/cropped_1790798451445.jpg?aid=rss_feed",
+     "description": "It started with a parked car near Philadelphia's Liberty Bell and a woman's voice from inside: \"You're going to hurt me.\" Within hours, investigators were at the door of a boarded-up rowhouse in the city's Olney neighborhood. What they found inside raised more questions than answers, and months later, they're still trying to separate what's real from what was staged. So our team started digging into the house, the men who lived there, and the women whose trails lead back to it.If you want to learn more about Barbara Rotella’s work documenting underreported and underrepresented missing persons ",
+     "transcript": null
+    },
+    {
+     "id": "7f02fc9d-4c35-477d-b0c0-30517cf41e81",
+     "title": "MURDERED: Dorothy “Toby” Tate",
+     "date": "Mon, 28 Sep 2026 07:00:00 +0000",
+     "duration": "00:38:03",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/8f14d300-9474-43f6-974c-d34b2ab94a16/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=8f14d300-9474-43f6-974c-d34b2ab94a16&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/3a9db595-a687-4aec-9c5d-d5fd6ca06973/3000x3000/cropped_1790168734184.jpg?aid=rss_feed",
+     "description": "The murder of 41-year-old Toby Tate is a case that no one thought would ever be resolved – one that spent decades collecting dust in a file box at the San Luis Obispo County Sheriff’s Office. Until two detectives decided to take another look… and all of a sudden, after 40 years, the hazy picture of a fatal 1983 burglary gone wrong started to come into focus, and preserved DNA evidence revealed a twist that no one saw coming.If you know anything about the murder of Dorothy “Toby” Tate or the movements of Charley Sneed or Steven Hardy, please reach out to the San Luis Obispo Sheriff’s Office Det",
+     "transcript": null
+    },
+    {
+     "id": "c3c285c3-0e8a-43ff-8962-b891695c7b4e",
+     "title": "MURDERED: Marina Ramos",
+     "date": "Mon, 21 Sep 2026 07:00:00 +0000",
+     "duration": "00:49:41",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/8b7e92d8-4a45-4c78-85af-329290ad956f/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=8b7e92d8-4a45-4c78-85af-329290ad956f&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/8d602204-102b-442c-9ce1-e5f22b7ab5ba/3000x3000/cropped_1789143770714.jpg?aid=rss_feed",
+     "description": "In 1989, a woman is found brutally murdered in Mohave County, Arizona. Decades later, a detective identifies her as Marina Ramos, and discovers that her two young children disappeared with her. Several pieces of this tangled mystery have since been solved, but the biggest question remains: Who murdered Marina Ramos?&nbsp;If you know anything about the murder of Marina Ramos, please call the Mohave County Sheriff’s Office Special Investigation Unit at (928) 753-0753, extension 4408.&nbsp;Head over to our Crime Junkie YouTube channel to WATCH this episode: https://www.youtube.com/watch?v=vpnjAt5",
+     "transcript": null
+    },
+    {
+     "id": "4ba71557-28b7-4e11-a07f-42d815d0d077",
+     "title": "MYSTERIOUS DEATH OF: Lakesha Thompson",
+     "date": "Mon, 14 Sep 2026 07:00:00 +0000",
+     "duration": "00:50:07",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/90fcf417-8699-4e27-8043-a9990da168ed/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=90fcf417-8699-4e27-8043-a9990da168ed&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/a58b7897-531e-43aa-b709-46064239ea37/3000x3000/cropped_1788879168008.jpg?aid=rss_feed",
+     "description": "In May 2023, Lakesha Thompson’s entire family was upended by a single bullet that took their mother away from them forever. From the beginning, who pulled the trigger has been the question at the forefront of her family’s mind. Investigators determined pretty quickly that it was a self-inflicted wound. Except there are key pieces of evidence at the scene that just don’t line up. Her family has spent years fighting for a second look at the case…only to be told it’s closed… but that doesn’t mean the mystery is solved.If you or anyone you know is thinking about suicide, please be aware that emoti",
+     "transcript": null
+    },
+    {
+     "id": "d0feb532-34e3-4b91-b77c-fbf72674c13a",
+     "title": "UPDATE: The Sodder Children",
+     "date": "Mon, 7 Sep 2026 07:00:00 +0000",
+     "duration": "00:31:03",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/0ef654be-fd50-4c41-8822-0e5974113aba/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=0ef654be-fd50-4c41-8822-0e5974113aba&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/e82603e3-6977-41cd-8b66-d8bcd2e72ff1/3000x3000/copy_of_update_cj_episode_template.jpg?aid=rss_feed",
+     "description": "In 2019, we covered the Sodder children, five siblings who vanished after their family’s home burned down on Christmas morning in 1945. Officials said they died in the fire, but no bodies were ever found. And now, with new information from a family descendant, we’re taking another look at what happened when their parents started asking questions, and why the family spent decades believing the children may have survived.If you have information that you believe could be related to the disappearance of the Sodder children, please contact us at tips@audiochuck.com or Miranda Weeks at 5sodderkids@g",
+     "transcript": null
+    },
+    {
+     "id": "1e907811-2e7f-465e-93f4-bb11a6687bc0",
+     "title": "MYSTERIOUS DEATH OF: Alyssa Romine-Olson Part 2",
+     "date": "Mon, 31 Aug 2026 07:00:00 +0000",
+     "duration": "00:54:49",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/3b020a75-c2af-4fc7-b414-5c492b2ef1b3/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=3b020a75-c2af-4fc7-b414-5c492b2ef1b3&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/e24f471c-76d2-451e-a84c-100bbb2e5f24/3000x3000/copy_of_mysterious_death_of_cj_episode_template_copy_2.jpg?aid=rss_feed",
+     "description": "When 30-year-old Alyssa Romine-Olson is found floating naked and face down in the pond of a Gilbert, Arizona nature preserve in 2016, online coverage makes the case sound like a suicide. But her missing belongings, an undetermined cause of death, and key evidence found at the scene tell a different story. And all roads seem to lead back to one man. But when his alibi is verified, the case takes some shocking turns.If you know anything about the 2016 death of Alyssa Romine-Olson at the Riparian Preserve in Gilbert, Arizona, you can contact the Gilbert Police Department by submitting a tip at Gi",
+     "transcript": null
+    },
+    {
+     "id": "3ff399ef-8523-4c8f-9aaa-664463b59c9b",
+     "title": "CJ SPIRAL: Mica Miller",
+     "date": "Sat, 29 Aug 2026 04:15:00 +0000",
+     "duration": "01:49:38",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/e758a12f-160e-4844-83e3-d94c65f88e2d/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=e758a12f-160e-4844-83e3-d94c65f88e2d&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/c76bc696-10e6-44da-aed6-1d29c27ab52c/7286d8b5-84fd-48a2-a10c-277a95a291a6/3000x3000/cj_spiral.jpg?aid=rss_feed",
+     "description": "Come spiral with us as we recap the biggest true-crime documentary right now, \"Death of the Pastor's Wife.\" The takes are hot, the eyes will roll, and Ashley and Brit will be trauma bonding as they reach back into their churchy upbringing to decode some unhinged religious takes. And of course, Ashley is coming with a bunch of information you won't get in the documentary that might help make sense of how Mica Miller ended up at Lumber River State Park in North Carolina on April 27, 2024.&nbsp; Mica’s Law&nbsp; To learn more about Mica’s Law, please visit passmicaslaw.net National Domestic Viole",
+     "transcript": null
+    },
+    {
+     "id": "508638f9-1f53-4bab-9c37-846b8991a8d4",
+     "title": "MYSTERIOUS DEATH OF: Alyssa Romine-Olson Part 1",
+     "date": "Mon, 24 Aug 2026 07:00:00 +0000",
+     "duration": "00:55:34",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/9cee305b-cd16-48de-a3ec-7e701320ce5c/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=9cee305b-cd16-48de-a3ec-7e701320ce5c&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/de80c906-f7f4-4222-b83e-709ce9e3e6c5/3000x3000/cropped_1789410100592.jpg?aid=rss_feed",
+     "description": "When 30-year-old Alyssa Romine-Olson is found floating naked and face down in the pond of a Gilbert, Arizona nature preserve in 2016, online coverage makes the case sound like a suicide. But her missing belongings, an undetermined cause of death, and key evidence found at the scene tell a different story. And investigators soon realize, nothing in this case is as it seems.If you know anything about the 2016 death of Alyssa Romine-Olson at the Riparian Preserve in Gilbert, Arizona, you can contact the Gilbert Police Department by submitting a tip at GilbertAZ.gov/SubmitATip, in reference to cas",
+     "transcript": null
+    },
+    {
+     "id": "d7fb3720-4b32-40ee-ad4d-5dafc93a61d9",
+     "title": "MURDERED: Bill & Peggy Stephenson",
+     "date": "Mon, 10 Aug 2026 07:00:00 +0000",
+     "duration": "00:41:02",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/39c22534-56e4-41d0-a023-e3eaefab43fe/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=39c22534-56e4-41d0-a023-e3eaefab43fe&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/55df7fc8-39ad-43cf-be81-33470a468631/3000x3000/murdered_cj_episode_template_2.jpg?aid=rss_feed",
+     "description": "In 2011, 74-year-old high school sweethearts Bill and Peggy Stephenson were found murdered inside their Kentucky condo on Memorial Day weekend. Nothing valuable appeared to be missing, but the crime scene was so strange that detectives wondered whether the killer was trying to leave a message. For years, the case pulled investigators in every direction — until one piece of evidence, mailed across the country more than a decade earlier, finally got a hit. If you have any information on the murders of Bill and Peggy Stephenson, please contact the Boone County Sheriff’s Office’s tip line for this",
+     "transcript": null
+    },
+    {
+     "id": "4c5e4ff6-1233-4c7d-9a60-2352049d410f",
+     "title": "MISSING: Kerry O’Brien-Krueger",
+     "date": "Mon, 3 Aug 2026 07:00:00 +0000",
+     "duration": "01:04:26",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/fb50b113-f408-4196-bdfb-5497edef3e75/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=fb50b113-f408-4196-bdfb-5497edef3e75&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/dde8a216-ebb9-4f14-8fc8-01891788e9cc/3000x3000/missing_cj_episode_template.jpg?aid=rss_feed",
+     "description": "When Kerry O’Brien-Krueger vanished in 1989, her husband claimed she left for a work trip that never existed. Decades later, investigators are still untangling shifting stories, missing evidence and some crucial clues that could help reveal what happened - and they need Crime Junkies’ help. If you know anything about the disappearance of Kerry O’Brien-Krueger, call the Racine County Sheriff's Office directly at (262) 930-8254, or if you’d prefer to remain anonymous, call the Crime Stoppers of Racine County at (888) 636-9330. Head over to our Crime Junkie YouTube channel to WATCH this episode: ",
+     "transcript": null
+    },
+    {
+     "id": "5657a434-3009-411c-87b1-6a8433499b4c",
+     "title": "MURDERED: Joyce LePage Part 2",
+     "date": "Mon, 27 Jul 2026 07:00:00 +0000",
+     "duration": "00:46:55",
+     "url": "https://crimejunkiepodcast.com/",
+     "directUrl": "https://dts.podtrac.com/redirect.mp3/rsv.simplecastaudio.com/ec74d48c-cbf1-4764-923e-7d584dce50fa/episodes/a82104ae-1d7f-4072-9b25-c4faf72a6c09/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=ec74d48c-cbf1-4764-923e-7d584dce50fa&amp;awEpisodeId=a82104ae-1d7f-4072-9b25-c4faf72a6c09&amp;feed=qm_9xx0g",
+     "img": "https://image.simplecastcdn.com/images/a2c06945-9e6f-4f67-af63-6487de3bffa4/61cda7ab-9d93-4756-9b75-0892e7e1cf3d/3000x3000/cjjoycelepage2episodiccover.jpg?aid=rss_feed",
+     "description": "In part two of Joyce’s story, we dig deep into the case file and letters left behind by Joyce herself, which reveal even more suspects, including the roommate she’d been avoiding that summer. If you know anything about the murder of Joyce LePage, call the Whitman County Sheriff’s Office at (509) 397-6266. Source materials for this episode cannot be listed here due to character limitations. For a full list of sources, please visit: https://crimejunkiepodcast.com/murdered-joyce-lepage-part-2/ Did you know you can listen to this episode ad-free? Join the Fan Club! Visit https://crimejunkiepodcast",
+     "transcript": null
+    }
+   ]
+  }
+ ]
+}

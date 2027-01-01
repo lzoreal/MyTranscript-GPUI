@@ -1,0 +1,476 @@
+package com.myt.cover.ui
+
+import com.myt.cover.*
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.myt.cover.AppViewModel
+import com.myt.cover.model.TranscriptUiState
+
+private val VideoProgressScrim = Brush.verticalGradient(
+    listOf(Color.Transparent, Color.Black.copy(alpha = 0.66f))
+)
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+fun VideoScreen(vm: AppViewModel, episodeId: String) {
+    val ep = vm.episode(episodeId) ?: return
+    val show = vm.show(ep.showId) ?: return
+    val context = LocalContext.current
+    var sheet by remember(ep.id) { mutableStateOf<String?>(null) }
+    var lineTarget by remember(ep.id) { mutableStateOf<LineTarget?>(null) }
+    val transcriptState = vm.transcriptState
+    val fracDownload = vm.downloadFraction(ep.id)
+    // 控制器连接状态变化时触发重组，让 PlayerView 能及时绑定到新 controller；
+    // derivedStateOf 结果不变时不随 500ms tick 通知根组合。
+    val player by remember(vm) {
+        derivedStateOf { if (vm.playbackState.connected) vm.player() else null }
+    }
+
+    LaunchedEffect(episodeId) {
+        vm.ensureTranscript(ep.id)
+        if (ep.hasVideo) vm.playVideo(ep)
+    }
+
+    val fallbackGradient = remember(show.c2Color) {
+        Brush.linearGradient(listOf(show.c2Color, Color.Black.copy(alpha = 0.92f)))
+    }
+    val coverGradient = remember(show.c1Color, show.c2Color) {
+        Brush.linearGradient(listOf(show.c1Color, show.c2Color))
+    }
+
+    TintBackground(show = show) {
+        Column(Modifier.fillMaxSize()) {
+            CrumbBar(title = "视频播放", onBack = { vm.handleBack() })
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 108.dp),
+            ) {
+                // 16:9 舞台：仅当 RSS 提供真实视频流时渲染视频，否则明确标注无视频流。
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Space.M)
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(Radius.Card))
+                        .background(Color.Black),
+                ) {
+                    if (ep.hasVideo) {
+                        AndroidView(
+                            factory = { ctx ->
+                                PlayerView(ctx).apply {
+                                    useController = false
+                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                                    setKeepContentOnPlayerReset(true)
+                                }
+                            },
+                            update = { view -> view.player = player },
+                            onRelease = { view -> view.player = null },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(Space.S)
+                                .clip(RoundedCornerShape(Radius.Pill))
+                                .background(Color.Black.copy(alpha = 0.52f))
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            MpIcon(MpIconKind.Play, Modifier.size(11.dp), Tokens.T1)
+                            Text("视频", color = Tokens.T1, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold)
+                        }
+                        VideoStagePlayOverlay(vm, ep)
+                        VideoStageStatus(vm, ep)
+                        VideoStageProgress(vm, ep)
+                    } else {
+                        // 没有视频 enclosure：保留音频态的封面，但明确标注无视频流，不伪造画面。
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(fallbackGradient),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(118.dp)
+                                    .clip(RoundedCornerShape(Radius.Control))
+                                    .background(coverGradient),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CoverImage(
+                                    show = show,
+                                    modifier = Modifier.matchParentSize(),
+                                    shape = RoundedCornerShape(Radius.Control),
+                                    monoSize = 30.sp,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(Space.S)
+                                    .clip(RoundedCornerShape(Radius.Pill))
+                                    .background(Color.Black.copy(alpha = 0.52f))
+                                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                MpIcon(MpIconKind.Info, Modifier.size(11.dp), Tokens.T1)
+                                Text("无视频", color = Tokens.T1, fontSize = TypeScale.Meta, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = ep.title,
+                    color = Tokens.T1,
+                    fontSize = TypeScale.Title,
+                    fontWeight = FontWeight.ExtraBold,
+                    lineHeight = 25.sp,
+                    letterSpacing = (-0.4).sp,
+                    modifier = Modifier.padding(start = Space.M, end = Space.M, top = 16.dp),
+                )
+                Text(
+                    text = "${show.name} · ${ep.dateLabel} · ${formatDurationLabel(ep.durationSec)}",
+                    color = Tokens.T2,
+                    fontSize = TypeScale.Caption,
+                    modifier = Modifier.padding(start = Space.M, end = Space.M, top = 6.dp),
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(start = Space.S, end = Space.S, top = 6.dp, bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val downloaded = vm.isDownloaded(ep.id)
+                    VideoActionText("分享") { vm.openEpisodeShare(ep.id) }
+                    VideoActionText(
+                        text = when {
+                            downloaded -> "已下载"
+                            fracDownload != null -> "下载中 ${(fracDownload * 100).toInt()}%"
+                            else -> "下载本集"
+                        },
+                        tint = if (downloaded) Tokens.Accent else Tokens.T2,
+                    ) {
+                        when {
+                            !ep.hasAudio -> vm.toast("该集没有可下载的音频或视频地址")
+                            downloaded -> vm.toast("已下载这一集")
+                            vm.downloadFraction(ep.id) != null -> vm.toast("正在下载这一集…")
+                            else -> vm.startDownload(ep)
+                        }
+                    }
+                    if (ep.hasVideo) {
+                        VideoActionText("从头播放") { vm.playVideo(ep, fromBeginning = true) }
+                    }
+                    VideoActionText("字幕样式") { sheet = "reader" }
+                    VideoActionText("打开播放页") {
+                        if (vm.playbackState.currentMediaId == ep.id) vm.openPlayer() else vm.playAndOpenPlayer(ep)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = Space.M, end = Space.M, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "字幕",
+                        color = Tokens.T1,
+                        fontSize = TypeScale.Title,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.5).sp,
+                    )
+                }
+
+                when (transcriptState) {
+                    is TranscriptUiState.Idle, TranscriptUiState.Loading -> {
+                        Text(
+                            text = "正在加载字幕…",
+                            color = Tokens.T3,
+                            fontSize = TypeScale.Caption,
+                            modifier = Modifier.padding(horizontal = Space.M, vertical = 14.dp),
+                        )
+                    }
+                    is TranscriptUiState.Error -> {
+                        Column(Modifier.padding(horizontal = Space.M, vertical = 10.dp)) {
+                            Text(
+                                text = transcriptState.message,
+                                color = Tokens.T2,
+                                fontSize = TypeScale.Caption,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            PrimaryPill(
+                                text = "重新加载字幕",
+                                primary = false,
+                                height = 36.dp,
+                                fontSize = TypeScale.Caption,
+                                onClick = { vm.loadTranscript(ep.id, force = true) },
+                            )
+                        }
+                    }
+                    is TranscriptUiState.Ready -> {
+                        val result = transcriptState.result
+                        val lines = result.lines
+                        if (lines.isEmpty()) {
+                            EmptyHint("这一集没有可显示的字幕。", icon = MpIconKind.Book)
+                        } else {
+                            VideoSubtitleList(
+                                vm = vm,
+                                ep = ep,
+                                lines = lines,
+                                onLongPress = { line -> lineTarget = LineTarget(ep.id, line.en, line.zh, line.startSec) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        when (sheet) {
+            "reader" -> GlassSheet(title = "字幕样式", onDismiss = { sheet = null }) {
+                ReaderSettingsContent(vm)
+            }
+        }
+        lineTarget?.let { target ->
+            LineActionSheet(vm = vm, target = target, onDismiss = { lineTarget = null })
+        }
+    }
+}
+
+/** 编辑式文字动作：无容器、无描边，靠字重与 Accent 表达主次。 */
+@Composable
+private fun VideoActionText(
+    text: String,
+    tint: Color = Tokens.T2,
+    onClick: () -> Unit,
+) {
+    Text(
+        text = text,
+        color = tint,
+        fontSize = TypeScale.Caption,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .cleanClick(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+    )
+}
+
+/** 舞台中央的播放按钮只订阅播放状态，不带动整页重组。 */
+@Composable
+private fun BoxScope.VideoStagePlayOverlay(vm: AppViewModel, ep: com.myt.cover.model.Episode) {
+    val state = vm.playbackState
+    val videoMode = vm.isVideoActive(ep.id)
+    val playing = videoMode && state.isPlaying
+    if (!playing) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(58.dp)
+                .iconDescription("播放视频")
+                .clip(CircleShape)
+                .cleanClick { vm.toggleVideo(ep) }
+                .background(Color.White.copy(alpha = 0.90f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            MpIcon(MpIconKind.Play, Modifier.size(26.dp), Tokens.Ink)
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.VideoStageStatus(vm: AppViewModel, ep: com.myt.cover.model.Episode) {
+    val state = vm.playbackState
+    val videoMode = vm.isVideoActive(ep.id)
+    if (videoMode && state.error != null) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .clip(RoundedCornerShape(Radius.Tile))
+                .background(Color.Black.copy(alpha = 0.72f))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "视频播放失败：${state.error.take(70)}",
+                color = Tokens.T1,
+                fontSize = TypeScale.Meta,
+            )
+            Spacer(Modifier.height(6.dp))
+            PrimaryPill(
+                text = "重试视频",
+                height = 32.dp,
+                fontSize = TypeScale.Meta,
+                onClick = { vm.playVideo(ep) },
+            )
+        }
+    } else if (videoMode && state.isBuffering) {
+        Text(
+            text = "视频缓冲中…",
+            color = Tokens.T1,
+            fontSize = TypeScale.Meta,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 42.dp)
+                .clip(RoundedCornerShape(Radius.Pill))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** 进度条与时间文本独立订阅 tick。 */
+@Composable
+private fun BoxScope.VideoStageProgress(vm: AppViewModel, ep: com.myt.cover.model.Episode) {
+    val state = vm.playbackState
+    val isCurrent = state.currentMediaId == ep.id
+    val videoMode = vm.isVideoActive(ep.id)
+    val durationMs = (if (isCurrent && state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L).coerceAtLeast(1L)
+    val posMs = (if (videoMode) state.positionMs else vm.progressMs(ep)).coerceIn(0L, durationMs)
+    val fraction = (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    Column(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .background(VideoProgressScrim)
+            .padding(horizontal = Space.S, vertical = 10.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(Radius.Pill))
+                .background(Color.White.copy(alpha = 0.26f)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .background(Color.White),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = formatClock(posMs / 1000L),
+                color = Color.White.copy(alpha = 0.86f),
+                fontSize = TypeScale.Meta,
+            )
+            Text(
+                text = formatClock(durationMs / 1000L),
+                color = Color.White.copy(alpha = 0.86f),
+                fontSize = TypeScale.Meta,
+            )
+        }
+    }
+}
+
+/** 只会展示当前句前后 4 行的字幕窗；只有该子树随 tick 重组。 */
+@Composable
+private fun VideoSubtitleList(
+    vm: AppViewModel,
+    ep: com.myt.cover.model.Episode,
+    lines: List<com.myt.cover.model.TranscriptLine>,
+    onLongPress: (com.myt.cover.model.TranscriptLine) -> Unit,
+) {
+    val state = vm.playbackState
+    val isCurrent = state.currentMediaId == ep.id
+    val videoMode = vm.isVideoActive(ep.id)
+    val durationMs = (if (isCurrent && state.durationMs > 0L) state.durationMs else ep.durationSec * 1000L).coerceAtLeast(1L)
+    val posMs = (if (videoMode) state.positionMs else vm.progressMs(ep)).coerceIn(0L, durationMs)
+    val currentIdx = lines.indexOfLast { it.startSec * 1000.0 <= posMs.toDouble() }.coerceAtLeast(0)
+    val from = (currentIdx - 1).coerceAtLeast(0)
+    val to = (currentIdx + 2).coerceAtMost(lines.lastIndex)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (idx in from..to) {
+            val line = lines[idx]
+            val active = idx == currentIdx && isCurrent
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .cleanCombinedClick(
+                        onClick = {
+                            if (!ep.hasAudio) {
+                                vm.toast("该集没有可播放的音频或视频地址")
+                            } else {
+                                vm.playAndSeek(ep, (line.startSec * 1000.0).toLong())
+                            }
+                        },
+                        onLongClick = { onLongPress(line) },
+                    )
+                    .clip(RoundedCornerShape(Radius.Control))
+                    .background(if (active) Tokens.A14 else Tokens.A06)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = line.en,
+                    color = if (active) Tokens.T1 else Tokens.T2,
+                    fontSize = if (active) TypeScale.Subtitle else TypeScale.Label,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    lineHeight = if (active) 22.sp else 20.sp,
+                )
+                if (vm.bilingual && line.zh.isNotBlank()) {
+                    Text(
+                        text = line.zh,
+                        color = if (active) Tokens.T2 else Tokens.T3,
+                        fontSize = if (active) TypeScale.Caption else TypeScale.Meta,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+            }
+        }
+    }
+}

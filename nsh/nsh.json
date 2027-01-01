@@ -1,0 +1,43 @@
+{
+  "name": "MyTranscript",
+  "id": "com.myt.cover.nsh",
+  "version": "0.1.1",
+  "build": 2,
+  "singleInstance": true,
+  "schemes": ["myt"],
+  "dependencies": {
+    "myt-core": {
+      "path": "ext/myt-core"
+    }
+  },
+  "updater": {
+    "github": "lzoreal/MyTranscript-GPUI"
+  },
+  "capabilities": {
+    "network": { "hosts": ["*"] },
+    "webview": { "hosts": ["*"] },
+    "statusBar": true,
+    "clipboard": true,
+    "picker": true,
+    "share": true,
+    "notifications": true,
+    "mediaSession": true,
+    "audio": true,
+    "application": true,
+    "windows": { "kinds": ["normal", "overlay"], "overlay": true, "max": 4 },
+    "openUrl": { "schemes": ["https", "http", "mailto"] },
+    "host": ["myt.android.*"]
+  },
+  "android": {
+    "libraries": [
+      "android-host/prebuilt/nsh-android-host.aar",
+      "android-host/prebuilt/kotlin-stdlib.jar"
+    ]
+  },
+  "ios": {
+    "infoPlist": {
+      "UIBackgroundModes": ["audio"],
+      "NSMicrophoneUsageDescription": "用于录制语音并转写为文字"
+    }
+  }
+}

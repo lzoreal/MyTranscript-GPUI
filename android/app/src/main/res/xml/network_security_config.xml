@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 公开网络电台存在大量仅 HTTP 的直播流；Android 9+ 默认禁止明文，需全局允许才能播放这些流。 -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

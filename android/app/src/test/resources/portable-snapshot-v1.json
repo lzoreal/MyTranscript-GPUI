@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "exported_at": 1766188800000,
+  "progress": {
+    "ep-001": 180000,
+    "ep-002": 42000
+  },
+  "subscriptions": ["show-a", "show-b"],
+  "favorites": ["ep-001"],
+  "prefs": {
+    "speed": 1.25,
+    "bilingual": true,
+    "autoNext": true,
+    "skipIntro": true,
+    "gapless": false,
+    "seekBackSec": 15,
+    "seekForwardSec": 30,
+    "readerFontSp": 20.0,
+    "readerLead": 1.45,
+    "autoScroll": true,
+    "wallCols": 4,
+    "wallpaper": "tint",
+    "tintStrength": 1.0,
+    "skipAds": false,
+    "skipLevel": "ads",
+    "excerpts": [],
+    "adEdits": {},
+    "intensiveProgress": {},
+    "intensiveCollapsed": false,
+    "notes": []
+  }
+}

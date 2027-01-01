@@ -1,0 +1,17 @@
+[package]
+name = "mt-plugin-protocol"
+version = "0.1.0"
+edition = "2024"
+description = "MyTranscript 插件平台协议：清单、权限、RPC 消息与宿主 UI 组件树（纯逻辑、无 IO）"
+
+[lib]
+name = "mt_plugin_protocol"
+path = "src/lib.rs"
+
+[dependencies]
+mt-core = { path = "../mt-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

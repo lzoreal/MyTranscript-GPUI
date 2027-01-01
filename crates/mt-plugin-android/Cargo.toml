@@ -1,0 +1,20 @@
+[package]
+name = "mt-plugin-android"
+version = "0.1.0"
+edition = "2024"
+description = "Android 插件平台 JNI 桥：产物 libmt_plugin_android.so，供 :plugin_host Service 内的共享 Rust 插件管理器调用"
+
+[lib]
+name = "mt_plugin_android"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+mt-plugin-manager = { path = "../mt-plugin-manager" }
+mt-plugin-embedded = { path = "../mt-plugin-embedded" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+jni = "0.21"
+
+[lints]
+workspace = true

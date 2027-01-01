@@ -1,0 +1,92 @@
+{
+ "route": "#/history",
+ "size": "1120x700",
+ ".sidebar": {
+  "c": "sidebar",
+  "x": 0,
+  "y": 0,
+  "w": 1120,
+  "h": 62,
+  "f": "15px/400",
+  "ls": "normal",
+  "pad": "0px 132px 0px 18px",
+  "gap": "0px"
+ },
+ ".topbar": {
+  "c": "topbar",
+  "x": 0,
+  "y": 62,
+  "w": 1120,
+  "h": 44,
+  "f": "15px/400",
+  "ls": "normal",
+  "pad": "0px 22px",
+  "gap": "16px"
+ },
+ ".page.active": {
+  "c": "page active",
+  "x": 0,
+  "y": 106,
+  "w": 1120,
+  "h": 1819,
+  "f": "15px/400",
+  "ls": "normal",
+  "pad": "26px 26px 46px",
+  "gap": ""
+ },
+ ".ledger-mast": {
+  "c": "ledger-mast",
+  "x": 0,
+  "y": 0,
+  "w": 0,
+  "h": 0,
+  "f": "15px/400",
+  "ls": "normal",
+  "pad": "0px 22px",
+  "gap": "32px"
+ },
+ ".page-head": {
+  "c": "page-head",
+  "x": 0,
+  "y": 0,
+  "w": 0,
+  "h": 0,
+  "f": "15px/400",
+  "ls": "normal",
+  "pad": "0px",
+  "gap": "16px"
+ },
+ ".card": {
+  "c": "card card-pad",
+  "x": 0,
+  "y": 0,
+  "w": 0,
+  "h": 0,
+  "f": "15px/400",
+  "ls": "normal",
+  "pad": "18px",
+  "gap": ""
+ },
+ ".pod-grid": {
+  "c": "pod-grid",
+  "x": 0,
+  "y": 0,
+  "w": 0,
+  "h": 0,
+  "f": "15px/400",
+  "ls": "normal",
+  "pad": "0px",
+  "gap": "0px"
+ },
+ ".mini-main": {
+  "c": "mini-main",
+  "x": 0,
+  "y": 640,
+  "w": 1120,
+  "h": 60,
+  "f": "15px/400",
+  "ls": "normal",
+  "pad": "8px 22px",
+  "gap": "16px"
+ }
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Cover" parent="android:Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#0B1F2E</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">#7FE5C6</item>
+    </style>
+
+    <!-- Android 12+ 及兼容库统一冷启动 Splash：背景与首屏同色，数据就绪后切回 Theme.Cover。 -->
+    <style name="Theme.Cover.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0B1F2E</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.Cover</item>
+    </style>
+</resources>

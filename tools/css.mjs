@@ -1,0 +1,20 @@
+const list = await (await fetch('http://127.0.0.1:9333/json/list')).json();
+const page = list.find(t => /player\.html/.test(t.url));
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+let i = 0, pend = new Map();
+ws.onmessage = e => { const m = JSON.parse(e.data); if (pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } };
+await new Promise(r => (ws.onopen = r));
+const send = (m, pr = {}) => new Promise(r => { const id = ++i; pend.set(id, r); ws.send(JSON.stringify({ id, method: m, params: pr })); });
+const ev = async e => (await send('Runtime.evaluate', { expression: e, returnByValue: true }))?.result?.result?.value;
+await send('Emulation.setDeviceMetricsOverride', { width: 1120, height: 700, deviceScaleFactor: 1, mobile: false });
+const route = process.argv[2] || '#/stats';
+await ev(`location.hash=${JSON.stringify(route)}`);
+await new Promise(r => setTimeout(r, 900));
+const sel = process.argv[3] || '.stat';
+console.log(await ev(`(() => {
+  const e = document.querySelector(${JSON.stringify(sel)});
+  if (!e) return 'none';
+  const s = getComputedStyle(e), b = e.getBoundingClientRect();
+  return JSON.stringify({ rect: [b.x, b.y, b.width, b.height], bg: s.backgroundColor, border: s.border, radius: s.borderRadius, pad: s.padding, gap: s.gap, font: s.fontFamily, shadow: s.boxShadow });
+})()`));
+ws.close(); process.exit(0);

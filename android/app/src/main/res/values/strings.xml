@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MyTranscript</string>
+    <string name="shortcut_inbox">新单集收件箱</string>
+    <string name="shortcut_search">搜索</string>
+    <string name="shortcut_downloads">离线下载</string>
+    <string name="widget_inbox">收件箱</string>
+    <string name="widget_search">搜索</string>
+</resources>
