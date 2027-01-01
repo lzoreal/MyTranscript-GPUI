@@ -1,10 +1,11 @@
 // 原生 QuickJS 插件运行时适配层（myt-core nshm）。
 //
-// 脚本由 Rust 侧的真实 QuickJS 引擎加载执行：桌面端每个插件独立 Runtime/Context，入口为
-// files[entry]（ES Module），注入 mytranscript.providers.register / sources.register /
-// authorize。激活成功后，适配层通过 createPluginHostApi(pluginId) 把脚本注册的提供者/音源
-// 映射为宿主注册表里的转发实现，调用时再回到同一 QuickJS 实例执行。
-// Web / Android 等未编入引擎的平台由 myt-core 明确返回不可用，这里不注入运行时。
+// 脚本由 Rust 侧的真实 QuickJS 引擎加载执行：桌面端（Windows/macOS/Linux）与 Android 端
+// 每个插件独立 Runtime/Context，入口为 files[entry]（ES Module），注入
+// mytranscript.providers.register / sources.register / authorize。激活成功后，适配层通过
+// createPluginHostApi(pluginId) 把脚本注册的提供者/音源映射为宿主注册表里的转发实现，
+// 调用时再回到同一 QuickJS 实例执行。
+// Web / iOS 等未编入引擎的平台由 myt-core 明确返回不可用，这里不注入运行时。
 
 import { QuickJs } from "myt-core";
 import { base64ToBytes, utf8Decode } from "./base64";
@@ -256,7 +257,7 @@ class NativeQuickJsRuntime implements PluginRuntime {
   }
 }
 
-/** 原生 QuickJS 在当前平台是否可用（桌面端为 true，Web/Android/iOS 为 false）。 */
+/** 原生 QuickJS 在当前平台是否可用（桌面端与 Android 为 true，Web/iOS 为 false）。 */
 export function nativeQuickJsAvailable(): boolean {
   try {
     return QuickJs.available() === true;

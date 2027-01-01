@@ -764,3 +764,219 @@ pub fn invoke(plugin_id: &str, method: &str, params_json: &str) -> Result<String
         instance.invoke(method, params_json)
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(plugin_id: &str, source: &str, extra: JsonValue) -> String {
+        let mut cfg = json!({
+            "pluginId": plugin_id,
+            "entry": "main.mjs",
+            "source": source,
+            "provides": ["media.home", "audio.music"],
+            "permissions": ["network.http", "audio.music"],
+            "granted": [],
+            "timeoutMs": 2000,
+        });
+        if let (Some(target), Some(extra)) = (cfg.as_object_mut(), extra.as_object()) {
+            for (key, value) in extra {
+                target.insert(key.clone(), value.clone());
+            }
+        }
+        cfg.to_string()
+    }
+
+    const SAMPLE_PLUGIN: &str = r#"
+import { providers, sources, authorize, pluginId } from "mytranscript";
+import { greet } from "./lib/hello.js";
+
+let deactivated = false;
+
+export default {
+  activate(api) {
+    providers.register("media.home", {
+      async search(payload) {
+        if (payload.fail) throw new Error("search exploded");
+        return { plugin: pluginId, items: [{ id: "t1", title: greet(payload.query || "home") }] };
+      },
+      async ping(payload) { return { pong: payload.value ?? null, deactivated }; },
+    });
+    sources.register({
+      async search(query, options) { return { query, page: options.page ?? 1 }; },
+      async getStream(track, quality) { return { url: "https://example.test/" + track.id + "." + quality, from: authorize("network.http") || "granted" }; },
+    });
+  },
+  deactivate() { deactivated = true; },
+};
+"#;
+
+    const LIB_MODULE: &str = r#"
+export function greet(name) { return "hello " + name; }
+"#;
+
+    #[test]
+    fn activates_executes_providers_and_sources() {
+        let id = "test.android.quickjs.providers";
+        let _ = deactivate(id);
+        let extra = json!({
+            "granted": ["network.http"],
+            "files": { "main.mjs": SAMPLE_PLUGIN, "lib/hello.js": LIB_MODULE },
+        });
+        let report = activate(&config(id, "", extra)).expect("activation should succeed");
+        let parsed: JsonValue = serde_json::from_str(&report).unwrap();
+        assert_eq!(parsed["ok"], true);
+        assert!(is_active(id));
+        let roles: Vec<&str> = parsed["registrations"]["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["role"].as_str().unwrap())
+            .collect();
+        assert!(roles.contains(&"media.home"));
+        let source_methods: Vec<&str> = parsed["registrations"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m.as_str().unwrap())
+            .collect();
+        assert!(source_methods.contains(&"getStream"));
+
+        // provider method call (async + relative module import)
+        let out = invoke(id, "media.home.search", r#"{"query":"radio"}"#).expect("provider invoke");
+        let value: JsonValue = serde_json::from_str(&out).unwrap();
+        assert_eq!(value["plugin"], id);
+        assert_eq!(value["items"][0]["title"], "hello radio");
+
+        // sources.getStream returns an object without any host fetch
+        let out = invoke(id, "sources.getStream", r#"{"track":{"id":"abc"},"quality":"320"}"#)
+            .expect("source invoke");
+        let value: JsonValue = serde_json::from_str(&out).unwrap();
+        assert_eq!(value["url"], "https://example.test/abc.320");
+
+        // script errors surface as readable messages instead of panicking
+        let err = invoke(id, "media.home.search", r#"{"fail":true}"#).unwrap_err();
+        assert!(err.contains("search exploded"), "unexpected error: {err}");
+
+        // unknown methods / roles are rejected
+        assert!(invoke(id, "media.home.nope", "{}").unwrap_err().contains("未实现"));
+        assert!(invoke(id, "sources.missing", "{}").unwrap_err().contains("未实现方法"));
+
+        assert!(deactivate(id));
+        assert!(!is_active(id));
+        assert!(!deactivate(id));
+        assert!(invoke(id, "media.home.ping", "{}").unwrap_err().contains("未激活"));
+    }
+
+    #[test]
+    fn authorization_tracks_grants_and_rejects_undeclared_permissions() {
+        let id = "test.android.quickjs.grants";
+        let _ = deactivate(id);
+        let source = r#"
+import { providers, authorize } from "mytranscript";
+export default {
+  activate() {
+    providers.register("audio.music", {
+      async check() {
+        authorize("network.http");
+        return { ok: true };
+      },
+    });
+  },
+};
+"#;
+        // granted contains network.http (declared) plus an undeclared item that must be trimmed
+        let extra = json!({ "granted": ["network.http", "filesystem.write"] });
+        activate(&config(id, source, extra)).expect("activate");
+        assert!(invoke(id, "audio.music.check", "{}").is_ok());
+        // revoke: the script call must now fail with the permission message
+        assert!(update_grants(id, r#"[]"#));
+        let err = invoke(id, "audio.music.check", "{}").unwrap_err();
+        assert!(err.contains("未授予权限"), "unexpected error: {err}");
+        // restore through direct grant update
+        assert!(update_grants(id, r#"["network.http"]"#));
+        assert!(invoke(id, "audio.music.check", "{}").is_ok());
+        // undeclared permission cannot be granted at activation time
+        let id2 = "test.android.quickjs.undeclared";
+        activate(&config(id2, source, json!({ "granted": ["filesystem.write"] }))).expect("activate");
+        let err = invoke(id2, "audio.music.check", "{}").unwrap_err();
+        assert!(err.contains("未授予权限"), "unexpected error: {err}");
+        assert_eq!(update_grants("missing.plugin", "[]"), false);
+        deactivate(id);
+        deactivate(id2);
+    }
+
+    #[test]
+    fn timeout_interrupts_infinite_loops() {
+        let id = "test.android.quickjs.timeout";
+        let _ = deactivate(id);
+        let source = r#"
+import { providers } from "mytranscript";
+export default {
+  activate() {
+    providers.register("media.home", {
+      async spin() { for (;;) {} },
+    });
+  },
+};
+"#;
+        activate(&config(id, source, json!({ "timeoutMs": 120 }))).expect("activate");
+        let err = invoke(id, "media.home.spin", "{}").unwrap_err();
+        assert!(err.contains("超时"), "unexpected error: {err}");
+        // the runtime stays usable after an interrupt
+        deactivate(id);
+        let spin_activate = r#"
+import { providers } from "mytranscript";
+export default {
+  activate() {
+    providers.register("media.home", { async ping() { return { ok: true }; } });
+    while (true) {}
+  },
+};
+"#;
+        let err = activate(&config(id, spin_activate, json!({ "timeoutMs": 120 }))).unwrap_err();
+        assert!(err.contains("超时"), "unexpected error: {err}");
+        assert!(!is_active(id));
+    }
+
+    #[test]
+    fn reactivation_replaces_previous_instance_and_restores_after_restart() {
+        let id = "test.android.quickjs.restart";
+        let _ = deactivate(id);
+        let v1 = r#"
+import { providers } from "mytranscript";
+export default { activate() { providers.register("media.home", { async version() { return { v: 1 }; } }); } };
+"#;
+        let v2 = r#"
+import { providers } from "mytranscript";
+export default { activate() { providers.register("media.home", { async version() { return { v: 2 }; } }); } };
+"#;
+        activate(&config(id, v1, json!({}))).expect("v1");
+        let out = invoke(id, "media.home.version", "{}").unwrap();
+        assert_eq!(out, r#"{"v":1}"#);
+        // simulate restart: process drops all instances, plugin is re-activated from persisted package
+        assert!(deactivate(id));
+        activate(&config(id, v2, json!({}))).expect("v2");
+        let out = invoke(id, "media.home.version", "{}").unwrap();
+        assert_eq!(out, r#"{"v":2}"#);
+        // activating again while active replaces the old instance
+        activate(&config(id, v1, json!({}))).expect("v1 again");
+        let out = invoke(id, "media.home.version", "{}").unwrap();
+        assert_eq!(out, r#"{"v":1}"#);
+        deactivate(id);
+    }
+
+    #[test]
+    fn rejects_bad_config_and_invalid_invoke_params() {
+        assert!(activate("not json").unwrap_err().contains("合法 JSON"));
+        let err = activate(&config("test.android.quickjs.bad", "export default {};", json!({ "entry": "missing.mjs", "source": "" })))
+            .unwrap_err();
+        assert!(err.contains("缺少入口脚本"), "unexpected error: {err}");
+        let id = "test.android.quickjs.params";
+        activate(&config(id, "export default {};", json!({}))).expect("activate");
+        let err = invoke(id, "media.home.x", "not-json").unwrap_err();
+        assert!(err.contains("入参不是合法 JSON"), "unexpected error: {err}");
+        assert!(invoke(id, "", "{}").unwrap_err().contains("不能为空"));
+        deactivate(id);
+    }
+}
