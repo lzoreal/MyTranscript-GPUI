@@ -355,7 +355,13 @@ jobs:
             Write-Host '[ok] update manifest generated (unsigned): latest.json'
           }
           $notes = @(Get-ChildItem -LiteralPath $out -File -Filter 'notes*.md' -ErrorAction SilentlyContinue)
-          if ($notes.Count -eq 0) { throw 'nsh update-manifest did not write a notes*.md file beside latest.json' }
+          if ($notes.Count -eq 0) {
+            # nsh 0.12 embeds the untagged --notes text into latest.json but does not
+            # always emit notes.md beside it; publish CHANGES.md under the asset name
+            # expected by the release collector.
+            Copy-Item -LiteralPath 'CHANGES.md' -Destination (Join-Path $out 'notes.md')
+            $notes = @(Get-Item -LiteralPath (Join-Path $out 'notes.md'))
+          }
           Write-Host "Manifest files: latest.json, $(($notes | ForEach-Object Name) -join ', ')"
 
       - name: Upload workflow artifacts
@@ -413,7 +419,10 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           cd release-out
-          files=(*.apk MyTranscript-*-windows-x86_64.zip MyTranscript-*-windows-x86_64-setup.exe latest.json latest.json.sig notes*.md SHA256SUMS.txt)
+          files=(*.apk MyTranscript-*-windows-x86_64.zip MyTranscript-*-windows-x86_64-setup.exe latest.json notes*.md SHA256SUMS.txt)
+          if [ -f latest.json.sig ]; then
+            files+=(latest.json.sig)
+          fi
           if [ "${#files[@]}" -eq 0 ]; then
             echo "::error::no release assets collected"
             exit 1
