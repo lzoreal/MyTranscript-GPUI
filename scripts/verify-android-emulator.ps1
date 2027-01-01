@@ -7,7 +7,8 @@
 .DESCRIPTION
   This script never kills processes, uninstalls other apps, or clears user data.
   If no adb device is online it only reports the environment (and optionally
-  attempts `adb connect 127.0.0.1:7555` for MuMu). Exit codes:
+  attempts `adb connect` to MuMu endpoints, including the port reported by
+  MuMuManager on MuMu 15). Exit codes:
     0 = smoke test completed (or dry run succeeded)
     2 = blocked: no online adb device and/or no APK found
     1 = an adb/install/launch step failed
@@ -19,7 +20,7 @@
   adb device serial when multiple devices are connected.
 
 .PARAMETER ConnectMuMu
-  Try `adb connect 127.0.0.1:7555` before listing devices.
+  Try `adb connect` to MuMu endpoints (MuMuManager-reported port, 16384, 7555) before listing devices.
 
 .PARAMETER OutDir
   Output folder for screenshots/logcat/dumps. Default: artifacts/android-verify.
@@ -101,9 +102,38 @@ if (-not $adb) {
 $script:Adb = $adb
 
 if ($ConnectMuMu) {
-  Write-Info "Trying MuMu adb endpoint 127.0.0.1:7555 ..."
-  $r = Invoke-Adb @("connect", "127.0.0.1:7555") -AllowFail
-  Write-Info $r.Output
+  $endpoints = New-Object System.Collections.Generic.List[string]
+  $mumuManager = "D:\Program Files\Netease\MuMu\nx_main\MuMuManager.exe"
+  if (Test-Path -LiteralPath $mumuManager) {
+    foreach ($mgrArgs in @(@("info", "-v", "0"), @("info", "-v", "all"))) {
+      try {
+        $raw = (& $mumuManager @mgrArgs 2>$null | Out-String).Trim()
+        if (-not $raw.StartsWith("{")) { continue }
+        $parsed = $raw | ConvertFrom-Json
+        $items = @()
+        if ($parsed.PSObject.Properties.Name -contains "adb_port") {
+          $items = @($parsed)
+        } else {
+          $items = @($parsed.PSObject.Properties | ForEach-Object { $_.Value })
+        }
+        foreach ($item in $items) {
+          if ($item.adb_host_ip -and $item.adb_port) {
+            $endpoints.Add("$($item.adb_host_ip):$($item.adb_port)")
+          }
+        }
+      } catch {
+        # MuMuManager may not be running; fall back to the well-known ports below.
+      }
+    }
+  }
+  foreach ($fallback in @("127.0.0.1:16384", "127.0.0.1:7555")) {
+    $endpoints.Add($fallback)
+  }
+  foreach ($endpoint in ($endpoints | Select-Object -Unique)) {
+    Write-Info "Trying MuMu adb endpoint $endpoint ..."
+    $r = Invoke-Adb @("connect", $endpoint) -AllowFail
+    Write-Info $r.Output
+  }
 }
 
 $devices = (Invoke-Adb @("devices")).Output -split "`r?`n" |
