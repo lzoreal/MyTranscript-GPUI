@@ -9,7 +9,7 @@ import type { ListeningLog } from "../../study/listening";
 import type { VocabItem } from "../../study/srs";
 import { cleanWord } from "../../study/srs";
 import type { Excerpt } from "../../study/excerpts";
-import type { ReaderPrefs, LocalBookmark, LocalNote } from "../transcript/transcriptState";
+import type { ReaderPrefs, LocalBookmark, LocalNote, UnifiedBookmark, UnifiedNote } from "../transcript/transcriptState";
 import type { AdPlayerSettings } from "../../ai/adplayer";
 import { parseRuleEntries, type RuleEntry } from "../../ai/rules";
 import type { RadioSort, RadioGroupBy } from "../../content/radio";
@@ -62,6 +62,12 @@ export interface BackupPreferences {
   speakerNames: Record<string, string>;
 }
 
+export interface BackupNotes {
+  version: number;
+  bookmarks: UnifiedBookmark[];
+  notes: UnifiedNote[];
+}
+
 export interface BackupData {
   subscriptions: PodcastSubscription[];
   library: {
@@ -85,6 +91,8 @@ export interface BackupData {
     intensiveProgress: Record<string, boolean[]>;
   };
   preferences: BackupPreferences;
+  /** Canonical unified notes/bookmarks (round 9); optional so old snapshots without this section still parse. */
+  notes?: BackupNotes;
 }
 
 export interface BackupSnapshot {
@@ -135,6 +143,8 @@ const LIMIT = {
   savedEpisodes: 5000,
   bookmarks: 2000,
   notes: 2000,
+  unifiedBookmarks: 5000,
+  unifiedNotes: 5000,
   inboxKeys: 10000,
   listening: 50000,
   vocab: 10000,
@@ -823,6 +833,372 @@ function parseLocalNote(raw: unknown, path: string, c: Validator): LocalNote | n
   };
 }
 
+function parseUnifiedBookmark(raw: unknown, path: string, c: Validator): UnifiedBookmark | null {
+  if (!isObject(raw)) {
+    c.add(path, "应为对象");
+    return null;
+  }
+  const id = readString(raw, "id", `${path}.id`, c, { required: true, nonEmpty: true, max: 500 });
+  const episodeId = readString(raw, "episodeId", `${path}.episodeId`, c, { required: true, nonEmpty: true, max: 1024 });
+  const subId = readString(raw, "subId", `${path}.subId`, c, { max: 256 }) ?? "";
+  const guid = readString(raw, "guid", `${path}.guid`, c, { max: 1024 }) ?? "";
+  const episodeTitle = readString(raw, "episodeTitle", `${path}.episodeTitle`, c, { max: 2000 }) ?? "";
+  const show = readString(raw, "show", `${path}.show`, c, { max: 1000 }) ?? "";
+  const startSec = readNumber(raw, "startSec", `${path}.startSec`, c, { required: true, min: 0, max: 1e7 });
+  const endSec = readNumber(raw, "endSec", `${path}.endSec`, c, { min: 0, max: 1e7 }) ?? 0;
+  const quote = readString(raw, "quote", `${path}.quote`, c, { max: 50000 }) ?? "";
+  const zh = readString(raw, "zh", `${path}.zh`, c, { max: 50000 }) ?? "";
+  const source = readString(raw, "source", `${path}.source`, c, { max: 1000 }) ?? "";
+  const title = readString(raw, "title", `${path}.title`, c, { max: 500 }) ?? "";
+  const createdAt = readNumber(raw, "createdAt", `${path}.createdAt`, c, { min: 0 }) ?? 0;
+  const origin = readString(raw, "origin", `${path}.origin`, c, { required: true, allowed: ["library", "transcript"] }) as
+    | "library"
+    | "transcript"
+    | undefined;
+  if (id === undefined || episodeId === undefined || startSec === undefined || origin === undefined) return null;
+  return { id, episodeId, subId, guid, episodeTitle, show, startSec, endSec, quote, zh, source, title, createdAt, origin };
+}
+
+function parseUnifiedNote(raw: unknown, path: string, c: Validator): UnifiedNote | null {
+  if (!isObject(raw)) {
+    c.add(path, "应为对象");
+    return null;
+  }
+  const id = readString(raw, "id", `${path}.id`, c, { required: true, nonEmpty: true, max: 500 });
+  const episodeId = readString(raw, "episodeId", `${path}.episodeId`, c, { required: true, nonEmpty: true, max: 1024 });
+  const subId = readString(raw, "subId", `${path}.subId`, c, { max: 256 }) ?? "";
+  const guid = readString(raw, "guid", `${path}.guid`, c, { max: 1024 }) ?? "";
+  const episodeTitle = readString(raw, "episodeTitle", `${path}.episodeTitle`, c, { max: 2000 }) ?? "";
+  const show = readString(raw, "show", `${path}.show`, c, { max: 1000 }) ?? "";
+  const kind = readString(raw, "kind", `${path}.kind`, c, { required: true, allowed: ["episode", "line", "intensive"] }) as
+    | "episode"
+    | "line"
+    | "intensive"
+    | undefined;
+  const title = readString(raw, "title", `${path}.title`, c, { max: 500 }) ?? "";
+  const body = readString(raw, "body", `${path}.body`, c, { required: true, max: 100000 });
+  const quote = readString(raw, "quote", `${path}.quote`, c, { max: 50000 }) ?? "";
+  const source = readString(raw, "source", `${path}.source`, c, { max: 1000 }) ?? "";
+  const startSec = readNumber(raw, "startSec", `${path}.startSec`, c, { min: 0, max: 1e7 }) ?? 0;
+  const createdAt = readNumber(raw, "createdAt", `${path}.createdAt`, c, { min: 0 }) ?? 0;
+  const updatedAt = readNumber(raw, "updatedAt", `${path}.updatedAt`, c, { min: 0 }) ?? createdAt;
+  const origin = readString(raw, "origin", `${path}.origin`, c, { required: true, allowed: ["library", "transcript"] }) as
+    | "library"
+    | "transcript"
+    | undefined;
+  if (id === undefined || episodeId === undefined || kind === undefined || body === undefined || origin === undefined) return null;
+  return { id, episodeId, subId, guid, episodeTitle, show, kind, title, body, quote, source, startSec, createdAt, updatedAt, origin };
+}
+
+// ---------- Unified notes normalization (shared by snapshot create & parse) ----------
+
+function normKeyText(s: string): string {
+  return s.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function backupBookmarkKey(b: UnifiedBookmark): string {
+  return `${b.episodeId.trim()}@${b.startSec.toFixed(2)}@${normKeyText(b.quote)}`;
+}
+
+function backupNoteKey(n: UnifiedNote): string {
+  return `${n.episodeId.trim()}@${Math.round(n.createdAt)}@${normKeyText(n.body)}@${normKeyText(n.quote)}`;
+}
+
+function mergeBackupBookmarkPair(a: UnifiedBookmark, b: UnifiedBookmark): UnifiedBookmark {
+  const primary = a.createdAt > b.createdAt || (a.createdAt === b.createdAt && a.id <= b.id) ? a : b;
+  const secondary = primary === a ? b : a;
+  return {
+    id: primary.id,
+    episodeId: primary.episodeId,
+    subId: primary.subId || secondary.subId,
+    guid: primary.guid || secondary.guid,
+    episodeTitle: primary.episodeTitle || secondary.episodeTitle,
+    show: primary.show || secondary.show,
+    startSec: primary.startSec,
+    endSec: primary.endSec || secondary.endSec,
+    quote: primary.quote || secondary.quote,
+    zh: primary.zh || secondary.zh,
+    source: primary.source || secondary.source,
+    title: primary.title || secondary.title,
+    createdAt: Math.max(a.createdAt, b.createdAt),
+    origin: primary.origin,
+  };
+}
+
+function mergeBackupNotePair(a: UnifiedNote, b: UnifiedNote): UnifiedNote {
+  const newerA = a.updatedAt || a.createdAt;
+  const newerB = b.updatedAt || b.createdAt;
+  const primary =
+    newerA > newerB ||
+    (newerA === newerB && (a.createdAt > b.createdAt || (a.createdAt === b.createdAt && a.id <= b.id)))
+      ? a
+      : b;
+  const secondary = primary === a ? b : a;
+  return {
+    id: primary.id,
+    episodeId: primary.episodeId,
+    subId: primary.subId || secondary.subId,
+    guid: primary.guid || secondary.guid,
+    episodeTitle: primary.episodeTitle || secondary.episodeTitle,
+    show: primary.show || secondary.show,
+    kind: primary.kind,
+    title: primary.title || secondary.title,
+    body: primary.body || secondary.body,
+    quote: primary.quote || secondary.quote,
+    source: primary.source || secondary.source,
+    startSec: primary.startSec || secondary.startSec,
+    createdAt: primary.createdAt || secondary.createdAt,
+    updatedAt: Math.max(a.updatedAt || a.createdAt, b.updatedAt || b.createdAt),
+    origin: primary.origin,
+  };
+}
+
+function mergeBackupBookmarks(lists: UnifiedBookmark[][]): UnifiedBookmark[] {
+  const byId = new Map<string, UnifiedBookmark>();
+  const order: string[] = [];
+  for (const list of lists) {
+    for (const rec of list) {
+      const prev = byId.get(rec.id);
+      if (prev) byId.set(rec.id, mergeBackupBookmarkPair(prev, rec));
+      else {
+        byId.set(rec.id, rec);
+        order.push(rec.id);
+      }
+    }
+  }
+  const byKey = new Map<string, string>();
+  const out: UnifiedBookmark[] = [];
+  for (const id of order) {
+    const rec = byId.get(id)!;
+    const key = backupBookmarkKey(rec);
+    const prevId = byKey.get(key);
+    if (prevId) {
+      const idx = out.findIndex((x) => x.id === prevId);
+      if (idx >= 0) {
+        const merged = mergeBackupBookmarkPair(out[idx], rec);
+        out[idx] = merged;
+        byKey.set(key, merged.id);
+      }
+    } else {
+      byKey.set(key, rec.id);
+      out.push(rec);
+    }
+  }
+  return out;
+}
+
+function mergeBackupNotes(lists: UnifiedNote[][]): UnifiedNote[] {
+  const byId = new Map<string, UnifiedNote>();
+  const order: string[] = [];
+  for (const list of lists) {
+    for (const rec of list) {
+      const prev = byId.get(rec.id);
+      if (prev) byId.set(rec.id, mergeBackupNotePair(prev, rec));
+      else {
+        byId.set(rec.id, rec);
+        order.push(rec.id);
+      }
+    }
+  }
+  const byKey = new Map<string, string>();
+  const out: UnifiedNote[] = [];
+  for (const id of order) {
+    const rec = byId.get(id)!;
+    const key = backupNoteKey(rec);
+    const prevId = byKey.get(key);
+    if (prevId) {
+      const idx = out.findIndex((x) => x.id === prevId);
+      if (idx >= 0) {
+        const merged = mergeBackupNotePair(out[idx], rec);
+        out[idx] = merged;
+        byKey.set(key, merged.id);
+      }
+    } else {
+      byKey.set(key, rec.id);
+      out.push(rec);
+    }
+  }
+  return out;
+}
+
+function fromLibraryBookmark(b: BookmarkRecord): UnifiedBookmark {
+  return {
+    id: b.id,
+    episodeId: b.episodeId,
+    subId: b.subId,
+    guid: b.guid,
+    episodeTitle: b.episodeTitle,
+    show: b.show,
+    startSec: b.startSec,
+    endSec: b.endSec,
+    quote: b.text,
+    zh: b.zh,
+    source: "",
+    title: "",
+    createdAt: b.createdAt,
+    origin: "library",
+  };
+}
+
+function fromTranscriptBookmark(b: LocalBookmark): UnifiedBookmark {
+  return {
+    id: b.id,
+    episodeId: b.episodeId,
+    subId: "",
+    guid: "",
+    episodeTitle: "",
+    show: "",
+    startSec: b.startSec,
+    endSec: 0,
+    quote: b.quote,
+    zh: b.zh,
+    source: b.source,
+    title: "",
+    createdAt: b.createdAt,
+    origin: "transcript",
+  };
+}
+
+function toLibraryBookmark(b: UnifiedBookmark): BookmarkRecord {
+  return {
+    id: b.id,
+    episodeId: b.episodeId,
+    episodeTitle: b.episodeTitle,
+    show: b.show,
+    subId: b.subId,
+    guid: b.guid,
+    startSec: b.startSec,
+    endSec: b.endSec,
+    text: b.quote,
+    zh: b.zh,
+    createdAt: b.createdAt,
+  };
+}
+
+function toTranscriptBookmark(b: UnifiedBookmark): LocalBookmark {
+  return {
+    id: b.id,
+    episodeId: b.episodeId,
+    startSec: b.startSec,
+    quote: b.quote,
+    zh: b.zh,
+    source: b.source,
+    createdAt: b.createdAt,
+  };
+}
+
+function fromLibraryNote(n: EpisodeNote): UnifiedNote {
+  return {
+    id: n.id,
+    episodeId: n.episodeId,
+    subId: n.subId,
+    guid: n.guid,
+    episodeTitle: n.episodeTitle,
+    show: n.show,
+    kind: "episode",
+    title: "",
+    body: n.body,
+    quote: "",
+    source: "",
+    startSec: 0,
+    createdAt: n.createdAt,
+    updatedAt: n.createdAt,
+    origin: "library",
+  };
+}
+
+function fromTranscriptNote(n: LocalNote): UnifiedNote {
+  return {
+    id: n.id,
+    episodeId: n.episodeId,
+    subId: "",
+    guid: "",
+    episodeTitle: n.episodeTitle,
+    show: n.show,
+    kind: n.kind === "intensive" ? "intensive" : "line",
+    title: n.title,
+    body: n.body,
+    quote: n.quote,
+    source: n.source,
+    startSec: n.startSec,
+    createdAt: n.at,
+    updatedAt: n.at,
+    origin: "transcript",
+  };
+}
+
+function toLibraryNote(n: UnifiedNote): EpisodeNote {
+  return {
+    id: n.id,
+    episodeId: n.episodeId,
+    subId: n.subId,
+    guid: n.guid,
+    episodeTitle: n.episodeTitle,
+    show: n.show,
+    body: n.body,
+    createdAt: n.createdAt,
+  };
+}
+
+function toTranscriptNote(n: UnifiedNote): LocalNote {
+  return {
+    id: n.id,
+    episodeId: n.episodeId,
+    episodeTitle: n.episodeTitle,
+    show: n.show,
+    kind: n.kind === "intensive" ? "intensive" : "line",
+    title: n.title,
+    body: n.body,
+    quote: n.quote,
+    source: n.source,
+    startSec: n.startSec,
+    at: n.createdAt,
+  };
+}
+
+/**
+ * Merge legacy `library/bookmarks|notes` + `reading/bookmarks|notes` with the canonical `notes` section,
+ * dedupe (id + episode/time/content) and regenerate both legacy partitions for old restore paths.
+ */
+export function normalizeBackupData(data: BackupData): BackupData {
+  const notesSection = data.notes;
+  const canonicalBookmarks = mergeBackupBookmarks([
+    data.library.bookmarks.map(fromLibraryBookmark),
+    data.reading.bookmarks.map(fromTranscriptBookmark),
+    notesSection ? notesSection.bookmarks : [],
+  ]).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+  const canonicalNotes = mergeBackupNotes([
+    data.library.notes.map(fromLibraryNote),
+    data.reading.notes.map(fromTranscriptNote),
+    notesSection ? notesSection.notes : [],
+  ]).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+  return {
+    subscriptions: data.subscriptions,
+    library: {
+      followed: data.library.followed,
+      favorites: data.library.favorites,
+      history: data.library.history,
+      episodeFavorites: data.library.episodeFavorites,
+      bookmarks: canonicalBookmarks.filter((b) => b.origin === "library").map(toLibraryBookmark),
+      notes: canonicalNotes.filter((n) => n.origin === "library").map(toLibraryNote),
+      inbox: data.library.inbox,
+      downloadPrefs: data.library.downloadPrefs,
+      records: data.library.records,
+    },
+    listening: data.listening,
+    study: data.study,
+    excerpts: data.excerpts,
+    reading: {
+      readerPrefs: data.reading.readerPrefs,
+      bookmarks: canonicalBookmarks.filter((b) => b.origin === "transcript").map(toTranscriptBookmark),
+      notes: canonicalNotes.filter((n) => n.origin === "transcript").map(toTranscriptNote),
+      intensiveProgress: data.reading.intensiveProgress,
+    },
+    preferences: data.preferences,
+    notes: { version: 2, bookmarks: canonicalBookmarks, notes: canonicalNotes },
+  };
+}
+
 function parseAiPrefs(raw: RawObj, path: string, c: Validator): BackupAiPreferences {
   const llm = readObject(raw, "llm", `${path}.llm`, c, true);
   const llmOut = {
@@ -1051,6 +1427,20 @@ export function parseSnapshot(text: string): ParseSnapshotResult {
     };
   }
 
+  let notesSection: BackupNotes | undefined;
+  if (dataRaw["notes"] !== undefined) {
+    const np = "data.notes";
+    const notesRaw = readObject(dataRaw, "notes", np, c, true);
+    if (notesRaw) {
+      readNumber(notesRaw, "version", `${np}.version`, c, { min: 1, max: 10, integer: true });
+      const nBookmarks =
+        readArray(notesRaw, "bookmarks", `${np}.bookmarks`, c, LIMIT.unifiedBookmarks, (v, p) => parseUnifiedBookmark(v, p, c), { required: true }) ?? [];
+      const nNotes =
+        readArray(notesRaw, "notes", `${np}.notes`, c, LIMIT.unifiedNotes, (v, p) => parseUnifiedNote(v, p, c), { required: true }) ?? [];
+      notesSection = { version: 2, bookmarks: nBookmarks, notes: nNotes };
+    }
+  }
+
   const preferencesRaw = readObject(dataRaw, "preferences", "data.preferences", c, true);
   const preferences: BackupPreferences = preferencesRaw
     ? parsePreferences(preferencesRaw, "data.preferences", c)
@@ -1067,6 +1457,16 @@ export function parseSnapshot(text: string): ParseSnapshotResult {
       };
 
   if (c.total > 0) return { ok: false, errors: c.finalize() };
+  const normalizedData = normalizeBackupData({
+    subscriptions,
+    library,
+    listening,
+    study,
+    excerpts,
+    reading,
+    preferences,
+    notes: notesSection,
+  });
   return {
     ok: true,
     snapshot: {
@@ -1075,7 +1475,7 @@ export function parseSnapshot(text: string): ParseSnapshotResult {
       schemaVersion: BACKUP_SCHEMA_VERSION,
       exportedAt: exportedAt ?? new Date(0).toISOString(),
       skipped,
-      data: { subscriptions, library, listening, study, excerpts, reading, preferences },
+      data: normalizedData,
     },
   };
 }
@@ -1092,7 +1492,7 @@ export function createSnapshot(data: BackupData, nowMs: number = Date.now()): Ba
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: date.toISOString(),
     skipped: [...SKIPPED_SENSITIVE_FIELDS],
-    data: clone,
+    data: normalizeBackupData(clone),
   };
 }
 
@@ -1161,6 +1561,7 @@ export function emptyBackupData(): BackupData {
       rules: [],
       speakerNames: {},
     },
+    notes: { version: 2, bookmarks: [], notes: [] },
   };
 }
 
@@ -1284,6 +1685,7 @@ export function mergeRules(local: readonly RuleEntry[], incoming: readonly RuleE
 // ---------- Restore report ----------
 
 export function restoreReportFor(data: BackupData): RestoreReport {
+  const canonical = normalizeBackupData(data).notes ?? { version: 2, bookmarks: [], notes: [] };
   const report: RestoreReport = {
     subscriptions: data.subscriptions.length,
     following: data.library.followed.length,
@@ -1291,10 +1693,10 @@ export function restoreReportFor(data: BackupData): RestoreReport {
     history: data.library.history.length,
     playbackRecords: data.library.records.length,
     episodeFavorites: data.library.episodeFavorites.length,
-    bookmarks: data.library.bookmarks.length,
-    notes: data.library.notes.length,
-    readingBookmarks: data.reading.bookmarks.length,
-    readingNotes: data.reading.notes.length,
+    bookmarks: canonical.bookmarks.length,
+    notes: canonical.notes.length,
+    readingBookmarks: 0,
+    readingNotes: 0,
     listeningEntries: data.listening.entries.length,
     listeningFinished: data.listening.finished.length,
     vocab: data.study.vocab.length,
