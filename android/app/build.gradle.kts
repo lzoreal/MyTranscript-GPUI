@@ -146,14 +146,14 @@ composeCompiler {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2025.10.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
 
-    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.core:core-splashscreen:1.2.0")
     // 显式声明 profileinstaller，release 包安装随包下发的 baseline-prof.txt。
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
-    implementation("androidx.work:work-runtime-ktx:2.10.5")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
     baselineProfile(project(":baselineprofile"))
     implementation("androidx.activity:activity-compose:1.11.0")
 
@@ -162,7 +162,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     // 真实液态玻璃后景采样/模糊/折射/内阴影管线（Apache-2.0，版本按当前 Compose 1.9.4 对齐）。
-    implementation("io.github.kyant0:backdrop:1.0.0")
+    implementation("io.github.kyant0:backdrop:2.0.2")
 
     implementation("androidx.media3:media3-exoplayer:1.8.1")
     // HLS 电台流（.m3u8）：DefaultMediaSourceFactory 通过反射加载 HlsMediaSource，缺模块会 ClassNotFoundException。
@@ -172,10 +172,10 @@ dependencies {
 
     implementation("com.alphacephei:vosk-android:0.3.75")
     // HyperOS 焦点通知短时 XMSF 校验旁路（Apache-2.0，仅调用未公开的 updateAurogonUidRule）。
-    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.2")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20261213")
     // 界面冒烟：Robolectric 跑真实 Compose 组合（本机无可用模拟器/真机时的页面验收证据）。
     // 只跑 LEGACY 图形模式（语义树/点击断言，不做像素截图），不拉 165MB 的 nativeruntime-dist-compat；
     // android-all 运行时取本机已有的 SDK 36 instrumented 包（~/.m2），不重复下载。
